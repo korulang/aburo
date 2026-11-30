@@ -161,7 +161,9 @@ The bridge automatically mints a durable invocation-derived binding for the resu
 
 Automatic minting is session memory, not permission to drop a value inside a chain.
 
-**OPEN:** the exact deterministic minting algorithm, collision behavior, display format, and whether same-chain references to auto-minted names are ever admitted. The conservative design is that same-chain composition requires explicit `: name` binding.
+**RULED:** an explicit `: name` binding suppresses automatic minting for that invocation result. The explicit name is the only language-visible binding introduced for that result. Suppression does not erase the bridge-owned invocation record, custody state, or opaque reference/handle; it suppresses only the extra minted binding name.
+
+**OPEN:** the exact deterministic minting algorithm for unnamed results, collision behavior, display format, and whether same-chain references to auto-minted names are ever admitted. The conservative design is that same-chain composition requires explicit `: name` binding.
 
 ### 3.2 Discard — PROPOSED
 
@@ -271,13 +273,21 @@ Explicit aliases produced by an item may be visible to later sibling items in th
 
 ### 6.3 Durable bridge scope — INHERITED, RULED direction
 
-Every dispatch may receive a durable bridge-minted name that survives the turn. Durable memory is what makes partial, incremental agent-authored programs possible.
+Durable memory is what makes partial, incremental agent-authored programs possible. A dispatch therefore produces bridge-owned memory of its result even when no language-visible binding name is minted. That memory includes invocation provenance, custody state, and an opaque bridge reference/handle where the result is referenceable.
 
-The exact relationship between explicit aliases and durable names must be specified mechanically:
+**RULED:** explicit aliases and automatic minted bindings are names in a language runtime's binding environment. Opaque references are bridge-owned identity/custody handles. A reference is not a binding, and a binding is not ownership. Explicit `: name` suppresses the automatic minted binding name but does not suppress the bridge-owned result record or reference.
 
-- aliases are ergonomic names;
-- durable names are bridge-owned canonical names;
-- neither implies resource ownership transfer.
+Neither aliases, minted bindings, nor references imply resource ownership transfer by themselves. Ownership and custody transitions remain contract-governed bridge operations.
+
+### 6.4 Shared bridges and opaque references — RULED north-star direction
+
+The resource bridge is a multi-runtime capability membrane, not an Aburo-private object. Multiple language runtimes in one process — initially Aburo runtimes, potentially Lua, Python, compiled Koru, or other embeddings — may connect to the same bridge and cooperate through its capabilities. A resource or result produced under one runtime must be transferable to another runtime only as an explicit opaque bridge reference, never as a runtime-internal pointer or imported module object.
+
+This direction makes the bridge a sandbox boundary as well as a composition substrate. A Lua or Python runtime exposed only through bridge capabilities can be locked down to the vocabulary, resources, budgets, and custody rules the bridge chooses to expose. The same is true for a second Aburo runtime.
+
+Serializable references are attractive because they make cross-runtime transfer, persistence, inspection, and controlled delegation possible. They are also dangerous for the same reason: a reference is a capability. Serialization, transmission, revocation, expiration, and authority amplification must therefore be explicit bridge semantics rather than accidental byte encoding.
+
+**OPEN:** reference representation, serialization format, identity lifetime, revocation/expiration, cross-runtime custody transfer, conflict resolution, and whether non-resource plain values use the same reference machinery or a separate value representation.
 
 ## 7. User-defined verbs — RULED direction
 
@@ -696,6 +706,10 @@ These cases must become executable probes before implementation choices harden.
 | C-088 | unterminated or unbalanced quoted branch name | refused as malformed branch syntax |
 | C-089 | unchanged program re-rendered from program representation | byte-identical output required |
 | C-090 | surgical program transformation | only intended source/provenance regions change |
+| C-091 | explicit `: name` direct binding | suppresses automatic minted binding name |
+| C-092 | bridge result record after explicit binding | retained as opaque reference/custody memory |
+| C-093 | same opaque reference shared by two connected runtimes | required north-star behavior; exact protocol pending |
+| C-094 | runtime-internal pointer crossing bridge/runtime boundary | refused/impossible |
 
 ## 17. Immediate implementation order
 

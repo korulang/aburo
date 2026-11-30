@@ -24,6 +24,14 @@ _Avoid_: parse output, AST, IR until ruled
 The resource verbs and capabilities available to an Aburo program because the composed bridge exposes them. They are operative by presence in the bridge environment, never by source import or module qualification inside Aburo.
 _Avoid_: imports, modules, imported capabilities
 
+**Binding**:
+A language-visible name in one runtime's binding environment. A binding is ergonomic access to a value or result; it is not ownership and not the same thing as a bridge reference.
+_Avoid_: variable, pointer, handle when language naming is meant
+
+**Bridge reference**:
+An opaque bridge-owned identity or custody handle for a result or resource. A bridge reference may be serializable or transferable across runtimes under explicit bridge rules; it is not a language-visible binding name by itself.
+_Avoid_: canonical name, binding, pointer
+
 ## Example dialogue
 
 Dev: “Should the evaluator consume the parse record directly?”
