@@ -19,31 +19,28 @@ The root green implementation board remains:
 
 Running the red board from `parser-red/` gives it its own `.koru-regressions/latest.json`; it does not clobber the root board's ledger. Generated artifacts and ledgers are ignored at either level.
 
-## Measured against current mainline Koru
+## Measured progression
 
-Current `/Users/larsde/src/koru/zig-out/bin/koruc`:
+Before the upstream `parser-lit-escape` fix landed in the local Koru integration branch, current `/Users/larsde/src/koru/zig-out/bin/koruc` produced:
 
 ```text
 RESULTS: 0/3 passed, 3 failed
 ```
 
-The three reds are the intended oracle rows:
+The three reds were the intended oracle rows:
 
 - X-001 — missing Aburo per-item itemization/recovery;
 - LIT-NEWLINE — upstream `std/parser:lit` escape defect;
 - REGEX-MULTIPATTERN — upstream `std/regex:scan` multi-pattern refusal.
 
-The first complete red-board run wrote its own ledger and classified all three rows as NEW failures. The root ledger still contains only the green itemizer case.
-
-## Measured against the upstream `parser-lit-escape` branch
-
-With `/Users/larsde/src/koru-parser-lit/zig-out/bin` first on `PATH`, the same mainline red board reports:
+After `parser-lit-escape` was fast-forwarded into `/Users/larsde/src/koru` branch `recwar/collapse-land` as `8a63230a8`, the same unmodified red board produced:
 
 ```text
 RESULTS: 1/3 passed, 2 failed
+FIXED parser red upstream lit newline — was ✗, now ✓
 ```
 
-The flipped row is exactly `parser red upstream lit newline`. The remaining reds are X-001 and REGEX-MULTIPATTERN. This is the intended challenge-driven progression: the oracle did not change; the upstream substrate moved.
+The remaining reds are X-001 and REGEX-MULTIPATTERN. This is the intended challenge-driven progression: the oracle did not change; the upstream substrate moved, and the runner ledger recorded the flip as FIXED.
 
 ## Boundary
 
