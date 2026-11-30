@@ -36,6 +36,10 @@ _Avoid_: canonical name, binding, pointer
 Immutable serializable data that can cross a runtime boundary by value rather than by custody reference. Plain values may be internally shared for efficiency but carry no resource authority.
 _Avoid_: resource, handle, bridge object when copied data is meant
 
+**Resource activation**:
+A live bridge-hosted custodied entity behind an opaque bridge reference. It carries contract state, obligations, provenance, and lifecycle metadata until discharged or expired under explicit bridge policy.
+_Avoid_: object, pointer, variable, silo when the hosted entity itself is meant
+
 ## Example dialogue
 
 Dev: “Should the evaluator consume the parse record directly?”

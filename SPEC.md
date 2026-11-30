@@ -289,7 +289,11 @@ Serializable references are attractive because they make cross-runtime transfer,
 
 **RULED:** plain immutable values are not bridge resources merely because they cross a runtime boundary. Integers, booleans, characters, immutable text, and immutable data structures cross by value/serialization or ordinary call representation. They may be interned or shared as an implementation optimization, but semantically they are copied data, not custodied authority.
 
-**OPEN:** reference representation, serialization format, identity lifetime, revocation/expiration, cross-runtime custody transfer, and conflict resolution.
+**RULED:** custodied or capability-bearing entities — files, sockets, processes, transactions, connections, stateful host objects, and other non-copyable world objects — live in the bridge as first-class resource activations behind opaque references. A resource activation carries its contract state machine, phantom/custody obligations, transition history, provenance, and operational metadata such as creation and last-touch evidence where available.
+
+The bridge may support lifecycle policies such as idle expiration, memory-pressure eviction, or time-based auto-discharge. These are operator/bridge policies, not hidden language semantics. They must be explicit, observable, contract-respecting, and machine-inspectable. Auto-discharge must never silently fabricate success, erase evidence, or violate a visible obligation; subsequent use of a discharged reference must produce the ruled custody failure.
+
+**OPEN:** reference representation, serialization format, identity lifetime, revocation/expiration, cross-runtime custody transfer, conflict resolution, lifecycle-policy surface, history retention bounds, memory-pressure behavior, and the exact taxonomy of which opaque world objects count as resource activations.
 
 ## 7. User-defined verbs — RULED direction
 
@@ -713,6 +717,9 @@ These cases must become executable probes before implementation choices harden.
 | C-093 | same opaque reference shared by two connected runtimes | required north-star behavior; exact protocol pending |
 | C-094 | runtime-internal pointer crossing bridge/runtime boundary | refused/impossible |
 | C-095 | plain immutable value passed between runtimes | crosses by value/serialization, not custody reference |
+| C-096 | file handle represented through bridge | opaque reference to contract-stateful resource activation required |
+| C-097 | resource activation lifecycle evidence | state/history/provenance/last-touch metadata machine-inspectable where available |
+| C-098 | use after policy-driven auto-discharge | machine-inspectable custody failure; no fabricated success |
 
 ## 17. Immediate implementation order
 
