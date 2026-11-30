@@ -546,6 +546,12 @@ An agent fluent in Aburo will find parts of Koru familiar. A Koru programmer wil
 
 ## 15. Compile-time potential — PROPOSED
 
+### 15.0 Program representation preservation — RULED architectural constraint
+
+No architecture seam may irreversibly discard information required for program introspection, transformation, or source reconstruction. Parse evidence, lowering, execution input, and any later first-class program values must preserve enough structure, token/trivia evidence, and provenance for an unchanged program to render byte-identically and for a surgical transformation to cite exactly what it changed.
+
+This is not a license for unconstrained self-modifying execution. The long-term surface is an explicit, capability-controlled program-building and transformation protocol: structural constructors and destructors, lossless source/token evidence, node provenance, replacement/splice operations, and deterministic rendering. The constraint is architectural now because a one-way lowering pipeline that destroys source structure would make the later Lisp-like surface impossible to retrofit honestly.
+
 Aburo's smallness creates a possible compile-time role, but interpretation alone does not create metaprogramming power. The Lisp lesson is precise: self-manipulation becomes powerful when programs are manipulable as first-class data. Aburo must not assume that merely being interpreted makes it macro-capable.
 
 The long-term opportunity is real. Koru compile-time transforms currently manipulate ASTs primarily through Zig procs and compiler-internal objects. If Aburo gains a deterministic evaluation lane and a first-class program/AST representation, user-space transforms could increasingly become Aburo programs rather than Zig code. Zig would remain the host boundary and performance substrate, while language-level transformation logic moves into Aburo.
@@ -688,6 +694,8 @@ These cases must become executable probes before implementation choices harden.
 | C-086 | `switch()` guard dispatch | legal; first true guard wins, `default` closes |
 | C-087 | `| [pattern] binding` and ``| `pattern` binding`` | equivalent opaque branch-name encodings |
 | C-088 | unterminated or unbalanced quoted branch name | refused as malformed branch syntax |
+| C-089 | unchanged program re-rendered from program representation | byte-identical output required |
+| C-090 | surgical program transformation | only intended source/provenance regions change |
 
 ## 17. Immediate implementation order
 

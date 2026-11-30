@@ -38,6 +38,7 @@ Produce exactly one artifact in `capabilities/tracer-verticals/` following that 
 - what each seam must never know;
 - which machine-readable failures originate at each seam;
 - where `parse_api`'s flat evidence is sufficient and where execution input must differ;
+- what program-representation information is preserved, transformed, or irreversibly lost at each seam, including source/token/trivia evidence and provenance needed for byte-identical rendering or surgical transformation;
 - open questions that require user ruling rather than implementation invention.
 
 Hard done-gates:
