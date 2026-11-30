@@ -36,12 +36,12 @@ Source provenance must survive through lowering as opaque correlation/citation e
 
 1. Verb resolution precedence among language constructs, user-defined verbs, and ambient bridge vocabulary.
 2. Durable minting algorithm, collision behavior, display format, and visibility **for unnamed results**. Explicit `: name` now suppresses the automatic minted binding name while the bridge-owned result record/reference remains.
-3. Exact value representation and argument expression structure, including the boundary between plain values and opaque bridge references.
+3. Exact argument expression structure and plain-value representation details. The plane split is now ruled: plain immutable values cross by value/serialization; custodied or capability-bearing entities use opaque bridge references.
 4. Whether bare invocation of a branchful verb is zero-branch prediction or validation refusal.
 5. Public machine failure vocabulary and payloads.
 6. Budget/interruption/cancellation surface.
 7. Observability event/correlation schema.
-8. Serializable reference format, lifetime, revocation, cross-runtime transfer, and custody ownership.
+8. Serializable reference format, lifetime, revocation, cross-runtime transfer, custody ownership, lifecycle-policy surface, and history retention bounds.
 
 ## Consequence
 
