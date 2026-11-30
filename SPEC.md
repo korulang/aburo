@@ -77,13 +77,25 @@ Sibling items are failure-isolated. A parse, validation, dispatch, or unhandled-
 
 Leniency means partial programs may run and failures become inspectable outcomes. It does not mean accepting semantically incoherent composition.
 
-### 2.3 Phantom obligations — RULED direction
+### 2.3 Runtime phantom custody — RULED direction
 
-Aburo must track phantom obligations, but does not expose phantom-obligation creation, issuance, or discharge syntax in the language surface. Obligations originate in Koru-side resource contracts and are carried by the resource bridge as metadata associated with values and bindings.
+Aburo tracks phantom obligations as runtime custody state, not as surface type syntax. User-defined verb parameters may name a resource's base type, but do not annotate phantom state. A pressure form is:
 
-Ordinary verb dispatch is the only discharge mechanism visible to Aburo. When a resource verb consumes or discharges an obligation according to its contract, the runtime/bridge records that transition. Aburo authors cannot fabricate obligations, cannot discharge them by syntax alone, and cannot annotate phantom state manually.
+```text
+count-lines { file: *File } = ...
+```
 
-This preserves the Koru obligation discipline without importing Koru's phantom type syntax. Exact runtime enforcement boundaries remain **OPEN**: especially outstanding-obligation reporting, turn/session end behavior, and contract projection through user-defined verbs.
+This means “a file resource,” not “a file in any particular phantom state.” Koru-style parameter annotations such as `*File<opened>` are not part of the initial Aburo surface.
+
+Obligations originate in Koru-side resource contracts and are carried by the bridge as metadata associated with resource handles and bindings. Ordinary verb dispatch is the only discharge mechanism visible to Aburo. When a resource verb consumes or discharges a resource according to its contract, the bridge records that transition. Aburo authors cannot fabricate obligations, discharge them by syntax alone, or annotate phantom state manually.
+
+The consequence is deliberate: resource custody errors are runtime failures rather than static guarantees. A double close, use-after-close, or use of a resource in the wrong custody state must fail as a machine-inspectable runtime outcome. Aliases do not create independent custody; discharging a resource invalidates the shared handle for all aliases.
+
+Discharged resources are no longer live or dispatchable. The bridge may retain tombstone/provenance information for inspection even when the live resource is gone; erasing all evidence is not required and would weaken diagnostics.
+
+Aburo runtime teardown must drain any live resources that were not explicitly drained. Teardown must use deterministic dependency-aware ordering, but its exact mechanism and reporting surface remain **OPEN**. Automatic teardown is a safety boundary, not permission to hide outstanding-resource information.
+
+This is not Koru's static phantom proof system. In particular, a base-typed user-defined verb does not by itself tell callers whether it borrows or consumes a resource. Runtime custody checking is the authoritative initial enforcement model. Static or inferred custody projection through user-defined verbs may become possible later, but is not required for the first implementation.
 
 ## 3. Invocation and direct values
 
@@ -617,6 +629,12 @@ These cases must become executable probes before implementation choices harden.
 | C-064 | surface syntax for issuing/discharging phantom obligations | outside language |
 | C-065 | bridge-issued obligation carried through explicit binding | required; runtime representation pending |
 | C-066 | ordinary resource verb discharging an obligation by contract | required; enforcement boundary pending |
+| C-067 | `count-lines { file: *File }` base-typed resource parameter | legal pressure shape; exact grammar pending |
+| C-068 | phantom annotation such as `*File<opened>` in Aburo verb head | outside initial surface |
+| C-069 | double discharge of one resource | machine-inspectable runtime failure |
+| C-070 | use-after-discharge through any alias | machine-inspectable runtime failure |
+| C-071 | runtime teardown with live resources | deterministic dependency-aware drain required |
+| C-072 | user-defined verb borrow/consume custody in projected contract | not statically guaranteed initially |
 
 ## 17. Immediate implementation order
 
