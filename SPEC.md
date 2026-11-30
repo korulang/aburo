@@ -209,7 +209,52 @@ The exact relationship between explicit aliases and durable names must be specif
 - durable names are bridge-owned canonical names;
 - neither implies resource ownership transfer.
 
-## 7. Effect branches and control forms
+## 7. User-defined verbs — RULED direction
+
+Aburo verbs are defined directly by their implementation head and result marker. No separate declaration keyword is required when the implementation shape is unambiguous. The implementation is the source of truth; the public verb declaration is a derived projection that remains introspectable.
+
+The three implementation markers are semantic, not decorative:
+
+- `=` introduces a subflow implementation;
+- `->` produces one direct value;
+- `=>` produces a named outcome branch.
+
+Canonical pressure examples:
+
+```text
+sum { a: i32, b: i32 } -> a + b
+```
+
+```text
+answer {} -> 32[i64]
+```
+
+```text
+forward {} => branch-b
+```
+
+A definition with no `->` or `=>` result production is void-shaped. Result *shape* is always inferable from these markers: void, direct value, or outcome-producing. Exact result *type* is inferable where the implementation is mechanically closed; otherwise it may require explicit local ascription. The contract must be computed without executing the verb.
+
+Postfix type ascription such as `32[i64]` is the canonical pressure form for attaching type information locally to a produced value. This keeps type information at the value-producing site instead of requiring a redundant remote declaration. Its exact grammar remains subject to conformance pinning, but the direction is ruled.
+
+Branch-producing implementations obey a small outcome algebra:
+
+- one implementation cannot mix direct `->` production with outcome `=>` production;
+- distinct branch names may carry distinct payload shapes;
+- every production of the same branch name must agree in payload shape and type;
+- branch payloads may be simple values or structured values;
+- `=> branch-name value` and `=> branch-name { complex: value, other: thing }` are the canonical pressure forms.
+
+Aburo inherits Koru's canonicalization rules for degenerate wrappers:
+
+- **Unary product collapse.** A complex/record type containing exactly one value collapses to that value's type. `{ illegal: i32 }` is canonically `i32`; the wrapper adds no discriminating power.
+- **Unary outcome collapse.** A verb with exactly one continuation branch must use direct `->` shape instead. A singleton outcome is not meaningfully an alternative outcome set.
+
+Together these rules make projected contracts deterministic. Without them, two implementations with the same meaning could expose different public shapes merely because one carried a unary wrapper.
+
+The initial user-defined verb surface deliberately excludes Koru's broader control machinery: no effect branches, optional branches, panic branches, or arbitrary compile-time control forms. `when`-style guards versus pattern matching remain **OPEN** and must be decided from executable pressure, especially the Advent of Code workloads, rather than imported merely because Koru is expressive enough to support them.
+
+## 8. Effect branches and control forms
 
 Koru distinguishes terminal outcome arms (`|`) from effect branches (`!`). The distinction is meaningful:
 
@@ -235,7 +280,7 @@ This is **not established Aburo syntax**. It must be designed and probed indepen
 
 Loops in Aburo must be explicitly bounded or budgeted. Remote side effects inside loops are especially cost-sensitive and must not be hidden by syntax.
 
-## 8. Values, expressions, and source text — MIXED
+## 9. Values, expressions, and source text — MIXED
 
 The exact initial value model is open. It must be specified before implementation. Expected candidates include scalar values, structured values, resource references, and text values, but no type list is ratified here.
 
@@ -246,7 +291,7 @@ The exact initial value model is open. It must be specified before implementatio
 
 They do not import Koru's compile-time transformation semantics merely by existing. Their exact literal spellings, evaluation rules, and relationship to program values remain **OPEN**.
 
-## 9. Parsing architecture — PROPOSED direction
+## 10. Parsing architecture — PROPOSED direction
 
 Aburo should use layered parsing:
 
@@ -260,7 +305,7 @@ This is not a fallback arrangement. Regex is the terminal layer; parser machiner
 
 The grammar must become machine-readable. The conformance corpus must pin both accepted and refused programs.
 
-## 10. Error and outcome vocabulary — OPEN shape, RULED posture
+## 11. Error and outcome vocabulary — OPEN shape, RULED posture
 
 Errors are surface, not afterthought. The minimum semantic classes are expected to include:
 
@@ -273,7 +318,7 @@ Errors are surface, not afterthought. The minimum semantic classes are expected 
 
 Exact names, payloads, and rendering are open. They must be teachable and machine-inspectable rather than prose-only.
 
-## 11. Introspection and observability — OPEN
+## 12. Introspection and observability — OPEN
 
 The prior bridge exposed vocabulary, grammar, state, bindings, and observer channels. Those are useful pressures but not automatically Aburo doctrine.
 
@@ -286,7 +331,7 @@ The new surface must distinguish:
 
 No fetch-a-manual escape hatches. The surface must compute what the operator needs.
 
-## 12. Relationship to Koru — RULED
+## 13. Relationship to Koru — RULED
 
 Aburo is not compiled Koru. It may reuse canonical-Koru spelling where that spelling serves Aburo's semantics, but transfer is a benefit rather than a promise.
 
@@ -296,7 +341,7 @@ The accurate formulation is:
 
 An agent fluent in Aburo will find parts of Koru familiar. A Koru programmer will find parts of Aburo familiar. Neither is a complete substitute for the other.
 
-## 13. Compile-time potential — PROPOSED
+## 14. Compile-time potential — PROPOSED
 
 Aburo's smallness creates a possible compile-time role, but interpretation alone does not create metaprogramming power. The Lisp lesson is precise: self-manipulation becomes powerful when programs are manipulable as first-class data. Aburo must not assume that merely being interpreted makes it macro-capable.
 
@@ -316,7 +361,7 @@ The compile-time lane must not silently gain resource-bridge side effects. Effec
 
 This is a north-star compatibility goal, not an initial implementation requirement. The first Aburo nucleus remains resource-bridge interpretation. Compile-time use becomes credible only after the core evaluator, value model, and program representation are stable.
 
-### 13.1 Compiler bootstrap trajectory — ASPIRATIONAL
+### 14.1 Compiler bootstrap trajectory — ASPIRATIONAL
 
 The longer arc is not merely “Aburo can run during compile time.” It is a migration path for Koru's implementation itself.
 
@@ -346,7 +391,7 @@ This must not become a big-bang rewrite. The migration order is deliberately inc
 
 The measure of success is not how little Zig exists. It is whether Zig has been reduced to the honest host boundary while language semantics are written in the language family itself.
 
-## 14. Initial conformance matrix
+## 15. Initial conformance matrix
 
 These cases must become executable probes before implementation choices harden.
 
@@ -373,8 +418,17 @@ These cases must become executable probes before implementation choices harden.
 | C-019 | `Expression` and `Source` forms | accepted as language forms; exact spellings pending |
 | C-020 | complete-program mode with incomplete tail | refused as incomplete |
 | C-021 | partial/session mode with incomplete tail | admitted as partial composition boundary |
+| C-022 | `sum { a: i32, b: i32 } -> a + b` | keywordless direct verb definition; projected contract |
+| C-023 | `answer {} -> 32[i64]` | direct verb definition with local type ascription |
+| C-024 | `name {} = ...` | keywordless subflow verb definition |
+| C-025 | `forward {} => branch-b` | outcome-forwarding verb definition |
+| C-026 | direct `->` mixed with outcome `=>` in one implementation | refused |
+| C-027 | same branch name produced with inconsistent payload types | refused |
+| C-028 | unary complex payload `{ illegal: i32 }` | canonically collapses to `i32` |
+| C-029 | unary continuation-only verb shape | refused; direct `->` required |
+| C-030 | distinct branch names with distinct payload shapes | legal when each branch is internally consistent |
 
-## 15. Immediate implementation order
+## 16. Immediate implementation order
 
 The first implementation milestone is not the old interpreter ported. It is a nucleus:
 
