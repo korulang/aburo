@@ -34,7 +34,7 @@ The specification is a draft seeded from design discussion and measured behavior
 
 Aburo should be implemented in pure Koru. It is not a freestanding host-native interpreter: Aburo runs through a Koru resource bridge, and the bridge is part of the language's execution contract. Whatever substrate Koru itself uses beneath that bridge is an implementation detail, not part of Aburo's language surface.
 
-Execution is bridge-composed. Aburo's parser and evaluator are reusable implementation machinery, but there is no worldless Aburo runtime: a program runs only when Aburo is composed with a Koru resource bridge carrying a vocabulary. That bridge is more general than Aburo and may also be used directly by compiled Koru programs. A small Koru program can therefore expose the resources of a world — files, parsing, puzzle capabilities, application services — and then let Aburo compose them.
+Execution is bridge-first. Aburo has its own parser, evaluator, and runtime machinery, but its resource execution is meant to be composed with a Koru resource bridge carrying a vocabulary. That bridge is more general than Aburo and may also be used directly by compiled Koru programs. It is closer to a contractful capability interface than a raw FFI boundary: it carries outcomes, effects, resource custody, lifecycle metadata, and machine-inspectable failures. A small Koru program can expose the resources of a world — files, parsing, puzzle capabilities, application services — and then let Aburo compose them.
 
 The parser should use `std/regex` for terminal recognition and `std/parser` for grammatical structure where practical, extending them where Aburo's partial-input and error-recovery semantics require it.
 

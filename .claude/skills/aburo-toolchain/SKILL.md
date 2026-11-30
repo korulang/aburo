@@ -49,7 +49,7 @@ There is no compile/test/lint command yet. Do not invent one as a placeholder. T
 - **Nested captures are required and always named.** Capture fields are fully qualified in reads and writes; unqualified capture routing is ruled out. Capture root names share the state-container uniqueness rule.
 - **State-container root names are unique per program/session.** Store/store, grid/grid, and store/grid collisions are refused rather than resolved through shadowing.
 - **No import system.** Programs are single top-to-bottom units; capabilities come from bridge vocabulary, not source imports.
-- **No worldless runtime.** Aburo evaluator machinery is reusable, but execution requires composition with a Koru resource bridge; that bridge may also serve compiled Koru programs directly.
+- **Bridge-first, not worldless-impossible.** Aburo has runtime machinery; pure worldless execution is outside the initial milestone, but resource dispatch requires a Koru resource bridge. That bridge may also serve compiled Koru programs directly and is stronger than a raw FFI boundary.
 - **Phantom custody is runtime-tracked, not statically spelled.** Resource parameters use base types; ordinary resource verbs discharge through the bridge; use-after-close/double-close are machine-inspectable runtime failures; teardown auto-drains only canonical resources and must never choose between ambiguous dischargers.
 - **The compile-time vision is aspirational.** Program manipulation and compiler migration must not distort the first resource-bridge nucleus.
 - **The membrane gate is mandatory.** Every commit needs both `## World Model` and `## Membrane` sections.
