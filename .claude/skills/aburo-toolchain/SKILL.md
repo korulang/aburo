@@ -1,0 +1,55 @@
+---
+name: aburo-toolchain
+description: Orientation map for the Aburo language repository — current state, source of truth, verification posture, and project-specific traps. Read first before working here.
+---
+
+# aburo-toolchain — the existing-scene map
+
+This repository is currently **spec-first, pre-implementation**. There is no build command, no test suite, and no executable Aburo implementation in this repo yet.
+
+## Source of truth order
+
+1. `SPEC.md` — the language contract. Authority markers matter: RULED, INHERITED, PROPOSED, ASPIRATIONAL, OPEN.
+2. `SCENE.md` — the slow north star and what the project says no to.
+3. `README.md` — public identity and implementation thesis.
+4. `.claude/ARBITER_DRIVEN_DEVELOPMENT.md` — the working methodology.
+5. `concepts/` — durable belief lineage once the membrane grows.
+
+When prose and executable probes eventually disagree, the executable probe wins after review. Until probes exist, do not treat prior Koru-bridge implementation behavior as Aburo doctrine; it is evidence marked INHERITED at most.
+
+## Commands that exist now
+
+```bash
+git status --short
+git log --oneline
+node .claude/skills/membrane/hooks/test/hook-test.mjs .git/hooks/commit-msg.cjs
+```
+
+There is no compile/test/lint command yet. Do not invent one as a placeholder. The first real verification surface should be the conformance harness for `SPEC.md` cases C-001 onward.
+
+## Canonical standard
+
+`SPEC.md` is the canonical standard-in-progress. The 18-case conformance matrix is the minimum executable discrimination surface for the first implementation nucleus. `SCENE.md` is the product boundary. Every subagent must read both before writing language semantics.
+
+## Project traps
+
+- **Do not port the old interpreter wholesale.** It is reference evidence, not the authority.
+- **Do not teach implicit `ok`.** Direct results bind with `): name`; `ok` was a synthetic implementation accident.
+- **`produce() |> ...` is illegal.** A direct value crossing a pipe must be explicitly bound.
+- **Trailing `|>` does not merge newline items.** Itemization is structural.
+- **Automatic durable minting is not hidden dataflow.** It makes terminal bare calls inspectable; it does not excuse dropping a value inside a chain.
+- **Aburo's implementation contract is pure Koru.** Zig may appear in compiler-bootstrap discussion, but it is not Aburo's language surface.
+- **Do not invent syntax.** OPEN means unresolved, not permission to improvise.
+- **The compile-time vision is aspirational.** Program manipulation and compiler migration must not distort the first resource-bridge nucleus.
+- **The membrane gate is mandatory.** Every commit needs both `## World Model` and `## Membrane` sections.
+
+## Immediate seam
+
+The first implementation seam is the executable nucleus:
+
+1. machine-readable lexical/item grammar;
+2. direct invocation parsing;
+3. `): name` direct-result binding;
+4. branch-arm structure;
+5. sibling itemization;
+6. conformance probes C-001 through C-004 before broader execution.
