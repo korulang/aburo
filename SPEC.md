@@ -36,7 +36,7 @@ Aburo deliberately does **not** promise:
 
 An Aburo reply is a **turn**. A turn contains one or more **items**.
 
-### 2.1 Items — RUED direction, inherited mechanics
+### 2.1 Items — RULED direction, inherited mechanics
 
 A physical line that begins an invocation starts a new sibling item. A line beginning with `|` or `!` belongs to the outcome/effect structure of the preceding invocation.
 
@@ -243,7 +243,7 @@ The exact initial value model is open. It must be specified before implementatio
 
 They do not import Koru's compile-time transformation semantics.
 
-## 9. Parsing architecture — RULED direction
+## 9. Parsing architecture — PROPOSED direction
 
 Aburo should use layered parsing:
 
