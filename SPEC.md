@@ -328,6 +328,8 @@ The target is not “no Zig.” The target is a smaller Zig boundary:
 - migration happens one pass, one transform, or one grammar fragment at a time;
 - the existing compiler and parser remain the oracle until the replacement is proven.
 
+The experimental `ccomp` backend widens this trajectory: C can become a portable compiler artifact rather than a hand-written implementation language. A future chain may be Zig-hosted Koru/Aburo development, C emission through `ccomp`, then compilation through CompCert or another C toolchain. CompCert is attractive because verified compilation, small dependency surfaces, and bootstrap portability may matter as much as raw compile-time speed. Its use carries no automatic performance claim: compile-speed and generated-code performance must be gated against correctness first and then measured. CompCert verifies compilation of the C input within its semantics; it does not prove that the generated C correctly implements Koru.
+
 A central missing capability is first-class program manipulation. Koru can already pass a `*Program` into compile-time tors, but the language does not yet provide a humane way to inspect, decompose, transform, and reconstruct that program. Aburo's compile-time subset should be designed around exactly that gap. If Aburo can manipulate programs as values, it becomes the missing user-space layer between Koru's composition model and the compiler's Zig internals.
 
 This must not become a big-bang rewrite. The migration order is deliberately incremental:
