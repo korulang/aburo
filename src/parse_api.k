@@ -68,6 +68,13 @@ arm-kind = switch()
 // open paren at depth >= 1 inside a line is nested invocation structure, and
 // such a line must never project executable invocation rows. Returns 1 when
 // nested invocation structure is present, else 0.
+//
+// Retiring pressure: this byte scan is a conformance-slice implementation, not
+// the permanent ownership shape. It is currently equivalent to grammatical
+// nested-invocation recognition only because untyped argument text cannot
+// contain parentheses at all. When literals, opacity-aware argument grammar,
+// or richer expression punctuation land, nested recognition must come from
+// typed parse/tree/projection evidence rather than this scan.
 tor nest-walk { line: string, end: i64, i: i64, depth: i64 } -> i64
 nest-walk = switch()
 | [i >= end] -> 0
