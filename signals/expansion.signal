@@ -1,0 +1,6 @@
+name: expansion
+kind: inferred
+shape: categorical
+face: in
+membrane: true
+note: new evidence or a user ruling widened an existing belief's scope without contradicting it
