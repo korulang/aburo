@@ -20,6 +20,10 @@ _Avoid_: AST, parse tree, evaluator record when used loosely
 The representation the evaluator actually consumes to dispatch invocations, resolve bindings, and produce outcomes. Its exact shape is unresolved and must not be assumed to be the same as parse evidence.
 _Avoid_: parse output, AST, IR until ruled
 
+**Ambient vocabulary**:
+The resource verbs and capabilities available to an Aburo program because the composed bridge exposes them. They are operative by presence in the bridge environment, never by source import or module qualification inside Aburo.
+_Avoid_: imports, modules, imported capabilities
+
 ## Example dialogue
 
 Dev: “Should the evaluator consume the parse record directly?”
