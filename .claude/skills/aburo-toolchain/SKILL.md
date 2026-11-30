@@ -38,7 +38,7 @@ There is no compile/test/lint command yet. Do not invent one as a placeholder. T
 - **`produce() |> ...` is illegal.** A direct value crossing a pipe must be explicitly bound.
 - **Trailing `|>` does not merge newline items.** Itemization is structural.
 - **Automatic durable minting is not hidden dataflow.** It makes terminal bare calls inspectable; it does not excuse dropping a value inside a chain.
-- **Aburo's implementation contract is pure Koru.** Zig may appear in compiler-bootstrap discussion, but it is not Aburo's language surface.
+- **Aburo's implementation contract is pure Koru.** The authored implementation tree is `.k` only — no Zig source files in this repo. Zig may exist beneath the Koru toolchain, but it is not Aburo's language surface.
 - **Do not invent syntax.** OPEN means unresolved, not permission to improvise.
 - **User-defined verbs are implementation-defined.** `=`, `->`, and `=>` are semantic implementation markers; public verb contracts are projected, not restated.
 - **`if`, `for`, and `while` are language-owned control constructs.** Exact grammar is still open; `while` must remain budgeted/interruptible.

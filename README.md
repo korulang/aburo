@@ -32,7 +32,7 @@ The specification is a draft seeded from design discussion and measured behavior
 
 ## Intended implementation thesis
 
-Aburo should be implemented in pure Koru. It is not a freestanding host-native interpreter: Aburo runs through a Koru resource bridge, and the bridge is part of the language's execution contract. Whatever substrate Koru itself uses beneath that bridge is an implementation detail, not part of Aburo's language surface.
+Aburo should be implemented in pure Koru. It is not a freestanding host-native interpreter: Aburo runs through a Koru resource bridge, and the bridge is part of the language's execution contract. The authored implementation tree is `.k` Koru source only — no Zig source files in this repository. Whatever substrate Koru itself uses beneath that bridge is an implementation detail, not part of Aburo's language surface.
 
 Execution is bridge-first. Aburo has its own parser, evaluator, and runtime machinery, but it has no FFI and no native host-resource interface outside the Koru resource bridge. It cannot mint resources or cause external side effects except through bridge dispatch. That bridge is more general than Aburo and may also be used directly by compiled Koru programs. It is closer to a contractful capability interface than a raw FFI boundary: it carries outcomes, effects, resource custody, lifecycle metadata, and machine-inspectable failures. A small Koru program can expose the resources of a world — files, parsing, puzzle capabilities, application services — and then let Aburo compose them.
 
