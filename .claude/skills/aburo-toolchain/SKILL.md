@@ -48,6 +48,8 @@ There is no compile/test/lint command yet. Do not invent one as a placeholder. T
 - **No general mutable variables.** `const` is immutable naming; capture/store/grid are first-class language constructs; `stored` writes update store/grid; no reactivity, proto machinery, SOA contract, or heap-list type.
 - **Nested captures are required and always named.** Capture fields are fully qualified in reads and writes; unqualified capture routing is ruled out. Capture root names share the state-container uniqueness rule.
 - **State-container root names are unique per program/session.** Store/store, grid/grid, and store/grid collisions are refused rather than resolved through shadowing.
+- **No import system.** Programs are single top-to-bottom units; capabilities come from bridge vocabulary, not source imports.
+- **Phantom obligations are tracked, not spelled.** Koru-side contracts issue them; ordinary resource verbs discharge them; Aburo has no phantom annotation/discharge syntax.
 - **The compile-time vision is aspirational.** Program manipulation and compiler migration must not distort the first resource-bridge nucleus.
 - **The membrane gate is mandatory.** Every commit needs both `## World Model` and `## Membrane` sections.
 

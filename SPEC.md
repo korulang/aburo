@@ -35,6 +35,14 @@ Aburo deliberately does **not** promise:
 
 `Expression` and `Source` may exist as text-carrying surfaces. Their presence does not imply comptime evaluation or open metaprogramming.
 
+### 1.1 Single-unit programs — RULED direction
+
+Aburo has no import system and no module graph. A program is a single unit processed top to bottom. Resource capabilities enter through the bridge's vocabulary; they are not imported as source modules. User-defined verbs are part of the same unit and become available after their definition. Forward references are not part of the initial execution model.
+
+This does not prevent growth through the resource bridge. Reusable implementation belongs in Koru-backed resource verbs, not in an Aburo source-import system.
+
+**OPEN:** whether user-defined verbs persist across bridge turns or are scoped only to the program/turn in which they are defined.
+
 ## 2. The execution model
 
 An Aburo reply is a **turn**. A turn contains one or more **items**.
@@ -68,6 +76,14 @@ This is one item with two outcome arms.
 Sibling items are failure-isolated. A parse, validation, dispatch, or unhandled-branch boundary in one item does not retroactively invalidate sibling items in the same turn.
 
 Leniency means partial programs may run and failures become inspectable outcomes. It does not mean accepting semantically incoherent composition.
+
+### 2.3 Phantom obligations — RULED direction
+
+Aburo must track phantom obligations, but does not expose phantom-obligation creation, issuance, or discharge syntax in the language surface. Obligations originate in Koru-side resource contracts and are carried by the resource bridge as metadata associated with values and bindings.
+
+Ordinary verb dispatch is the only discharge mechanism visible to Aburo. When a resource verb consumes or discharges an obligation according to its contract, the runtime/bridge records that transition. Aburo authors cannot fabricate obligations, cannot discharge them by syntax alone, and cannot annotate phantom state manually.
+
+This preserves the Koru obligation discipline without importing Koru's phantom type syntax. Exact runtime enforcement boundaries remain **OPEN**: especially outstanding-obligation reporting, turn/session end behavior, and contract projection through user-defined verbs.
 
 ## 3. Invocation and direct values
 
@@ -596,6 +612,11 @@ These cases must become executable probes before implementation choices harden.
 | C-059 | store/grid root-name collision in one program/session | refused |
 | C-060 | same-kind store/store or grid/grid root-name collision | refused |
 | C-061 | capture root-name collision with another live state container | refused |
+| C-062 | source import/module syntax | outside language; no import system |
+| C-063 | use of a user-defined verb before its definition | refused as unknown/unavailable in top-to-bottom unit |
+| C-064 | surface syntax for issuing/discharging phantom obligations | outside language |
+| C-065 | bridge-issued obligation carried through explicit binding | required; runtime representation pending |
+| C-066 | ordinary resource verb discharging an obligation by contract | required; enforcement boundary pending |
 
 ## 17. Immediate implementation order
 
