@@ -235,16 +235,16 @@ This is **not established Aburo syntax**. It must be designed and probed indepen
 
 Loops in Aburo must be explicitly bounded or budgeted. Remote side effects inside loops are especially cost-sensitive and must not be hidden by syntax.
 
-## 8. Values, expressions, and source text — OPEN
+## 8. Values, expressions, and source text — MIXED
 
 The exact initial value model is open. It must be specified before implementation. Expected candidates include scalar values, structured values, resource references, and text values, but no type list is ratified here.
 
-`Expression` and `Source` are treated as text-carrying forms at Aburo's level:
+**RULED:** `Expression` and `Source` are part of the Aburo language. They are first-class text-carrying forms, valued for their syntax as well as their implementation utility:
 
 - `Expression` captures expression-shaped text;
 - `Source` captures source/prose/block text.
 
-They do not import Koru's compile-time transformation semantics.
+They do not import Koru's compile-time transformation semantics merely by existing. Their exact literal spellings, evaluation rules, and relationship to program values remain **OPEN**.
 
 ## 9. Parsing architecture — PROPOSED direction
 
@@ -255,6 +255,8 @@ Aburo should use layered parsing:
 3. Aburo-specific itemization/recovery for partial programs and turn semantics.
 
 This is not a fallback arrangement. Regex is the terminal layer; parser machinery is the structural layer. The open problem is that current `std/parser` is strict and whole-input-oriented, while Aburo requires partial-input operation, per-item recovery, and useful boundary diagnostics.
+
+**RULED:** the parser must have a complete-program mode in addition to its partial/session mode. Complete mode demands a complete syntactic program and rejects incomplete composition boundaries. Partial/session mode remains the normal resource-bridge posture; complete mode exists for files, generated programs, conformance oracles, and any context where an unfinished tail is a defect rather than an open continuation.
 
 The grammar must become machine-readable. The conformance corpus must pin both accepted and refused programs.
 
@@ -368,6 +370,9 @@ These cases must become executable probes before implementation choices harden.
 | C-016 | blank/comment/indentation combinations | open pending grammar |
 | C-017 | effect-branch spelling `! each` | open pending control-form ruling |
 | C-018 | block-bodied loop shape | open pending control-form ruling |
+| C-019 | `Expression` and `Source` forms | accepted as language forms; exact spellings pending |
+| C-020 | complete-program mode with incomplete tail | refused as incomplete |
+| C-021 | partial/session mode with incomplete tail | admitted as partial composition boundary |
 
 ## 15. Immediate implementation order
 
