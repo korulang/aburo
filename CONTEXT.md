@@ -44,6 +44,14 @@ _Avoid_: object, pointer, variable, silo when the hosted entity itself is meant
 The small typed grammar allowed inside invocation arguments. It is for named fields, literals, binding references, and field access; it is not a general expression language and never contains nested invocation.
 _Avoid_: expression language, argument AST when used loosely
 
+**Bridge attachment**:
+One runtime's governed connection to a resource bridge. Authority is enforced against the attachment and its session/custody context, not merely against source text.
+_Avoid_: runtime, connection, session when the security/dispatch relation is meant
+
+**Grammar profile**:
+The active language and vocabulary surface exposed to one bridge attachment. It shapes what can be expressed conveniently but does not by itself grant dispatch authority.
+_Avoid_: security boundary, import set, module surface
+
 ## Example dialogue
 
 Dev: “Should the evaluator consume the parse record directly?”

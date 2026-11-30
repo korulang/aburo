@@ -297,6 +297,20 @@ The bridge may support lifecycle policies such as idle expiration, memory-pressu
 
 **OPEN:** reference representation, serialization format, identity lifetime, revocation/expiration, cross-runtime custody transfer, conflict resolution, lifecycle-policy surface, history retention bounds, memory-pressure behavior, and the exact taxonomy of which opaque world objects count as resource activations.
 
+### 6.5 Bridge attachments and grammar profiles — RULED direction
+
+One resource bridge may serve multiple runtime attachments. Each attachment has one active grammar/vocabulary profile at a time; different attachments may use different grammars even when they share the same bridge. This is deliberately a `1:N` bridge-to-grammar/runtime relationship.
+
+**RULED:** grammar shapes expression but is not the enforcement root. A grammar/profile controls what a runtime can conveniently parse, write, and understand. Dispatch authority is enforced by the bridge against the attachment/session, its vocabulary profile, its reference custody, and explicit transfer rules. A runtime must not gain power merely by guessing, copying, scraping, serializing, or constructing a verb name or resource reference outside its grammar.
+
+This preserves both deployment shapes: bridge-per-runtime for strong isolation, and shared-bridge/separate-profiles for cooperating runtimes with partitioned authority. Security boundaries live in bridge policy and reference custody; grammar remains a teaching and expression surface.
+
+### 6.6 Drain substrate — RULED direction
+
+`std/store` is drain-discipline evidence, not the literal activation substrate of the resource bridge. The bridge should copy its discipline — canonical discharger discovery, explicit drain behavior, deterministic participant ordering, drain-refusal diagnostics, and machine-inspectable teardown evidence — while implementing its own dynamic heterogeneous activation registry.
+
+For the initial AoC nucleus, deterministic teardown/drain is required; Orleans-style generational drain, idle timers, and memory-pressure eviction are future policy work rather than current requirements.
+
 ## 7. User-defined verbs — RULED direction
 
 Aburo verbs are defined directly by their implementation head and result marker. No separate declaration keyword is required when the implementation shape is unambiguous. The implementation is the source of truth; the public verb declaration is a derived projection that remains introspectable.
@@ -755,6 +769,10 @@ These cases must become executable probes before implementation choices harden.
 | C-100 | explicit chain decomposition of nested invocation pressure | required |
 | C-101 | closure or anonymous function in argument expression | outside initial surface |
 | C-102 | serialized bridge reference after issuing bridge/process death | invalid or tombstoned; no generic resource reconstitution |
+| C-103 | one bridge serving multiple runtime attachments/grammars | required north-star behavior |
+| C-104 | verb outside attachment grammar/profile dispatched by crafted path | refused by bridge authority enforcement |
+| C-105 | reference guessed/copied without legal transfer | refused or invalid under bridge custody rules |
+| C-106 | bridge teardown with live activations | deterministic drain orchestration required |
 
 ## 17. Immediate implementation order
 
