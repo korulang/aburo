@@ -342,7 +342,57 @@ Initial effect producers are language-owned constructs such as `for`, or host/re
 
 Effect branches do not remove budgeting requirements. A producer may be long-running or effectively unbounded even when it is yield-only, so interruption, cancellation, and execution budgets remain mandatory. Remote side effects inside loops and effect handlers remain especially cost-sensitive and must not be hidden by syntax.
 
-## 9. Values, expressions, and source text — MIXED
+## 9. State, naming, and collections — RULED direction
+
+Aburo does not provide general mutable variables. State is explicit and containerized. The initial state model separates four kinds of names:
+
+- **const** — immutable naming of values;
+- **capture** — scoped mutable accumulator/state cells;
+- **store/grid** — mutable collection structures;
+- **bridge bindings** — durable names for invocation results and resources, distinct from local computation state.
+
+### 9.1 `const` — immutable naming
+
+`const { ... }` is inherited as a pressure form for immutable naming. It introduces names for values; it is not a mutable assignment mechanism and does not permit rebinding.
+
+Canonical pressure shape:
+
+```text
+const {
+    name: "Claude"
+    count: 42[i32]
+}
+```
+
+The exact scope rules are **OPEN**: module scope, verb-local scope, and turn/session scope must not be conflated. The ruling is semantic: `const` names are immutable after introduction.
+
+### 9.2 `capture` — explicit mutable state
+
+`capture` is a first-class language concept in Aburo rather than a user-space control-library construct. It is the canonical mechanism for accumulator-style mutable state. This is deliberately narrower than general variables: mutation has a container, a scope, and an observable protocol.
+
+The exact grammar and update protocol remain **OPEN**, but the design pressure is Koru's capture model: seed the state, update it explicitly, and read the terminal value explicitly. Snapshot-style updates are the desired direction because they avoid casual ordering-dependent partial mutation.
+
+Capture semantics must be reconciled with yield-only effect branches. Updates inside `!` handlers must have deterministic ordering and cancellation behavior. Asynchronous or concurrent mutation semantics are not part of the initial surface.
+
+### 9.3 `store` and `grid` — first-class collections
+
+`store` and `grid` are first-class Aburo collection concepts, but not initially grammar keywords by default. They may be builtin types, builtin verbs, or language forms if the grammar requires it; that distinction remains **OPEN**.
+
+Their initial Aburo versions deliberately exclude Koru's advanced machinery:
+
+- no reactivity/watch machinery;
+- no proto support;
+- no compiler-level type-state machinery.
+
+The desired semantic split is simple: a store is a dynamic mutable collection; a grid is a fixed structured collection. Exact capacity, indexing, insertion, removal, iteration, and ownership semantics must be derived from real workloads, especially Advent of Code.
+
+### 9.4 No general assignment
+
+Aburo does not need ordinary variable assignment to be a useful interpreted language. Immutable `const` naming, explicit capture cells, mutable collections, and bridge bindings cover distinct state responsibilities without making every name potentially mutable.
+
+This is not a purity posture. It is an explicitness posture: mutation exists, but it is visible, scoped, and containerized.
+
+## 10. Values, expressions, and source text — MIXED
 
 The exact initial value model is open. It must be specified before implementation. Expected candidates include scalar values, structured values, resource references, and text values, but no type list is ratified here.
 
@@ -353,7 +403,7 @@ The exact initial value model is open. It must be specified before implementatio
 
 They do not import Koru's compile-time transformation semantics merely by existing. Their exact literal spellings, evaluation rules, and relationship to program values remain **OPEN**.
 
-## 10. Parsing architecture — PROPOSED direction
+## 11. Parsing architecture — PROPOSED direction
 
 Aburo should use layered parsing:
 
@@ -367,7 +417,7 @@ This is not a fallback arrangement. Regex is the terminal layer; parser machiner
 
 The grammar must become machine-readable. The conformance corpus must pin both accepted and refused programs.
 
-## 11. Error and outcome vocabulary — OPEN shape, RULED posture
+## 12. Error and outcome vocabulary — OPEN shape, RULED posture
 
 Errors are surface, not afterthought. The minimum semantic classes are expected to include:
 
@@ -380,7 +430,7 @@ Errors are surface, not afterthought. The minimum semantic classes are expected 
 
 Exact names, payloads, and rendering are open. They must be teachable and machine-inspectable rather than prose-only.
 
-## 12. Introspection and observability — OPEN
+## 13. Introspection and observability — OPEN
 
 The prior bridge exposed vocabulary, grammar, state, bindings, and observer channels. Those are useful pressures but not automatically Aburo doctrine.
 
@@ -393,7 +443,7 @@ The new surface must distinguish:
 
 No fetch-a-manual escape hatches. The surface must compute what the operator needs.
 
-## 13. Relationship to Koru — RULED
+## 14. Relationship to Koru — RULED
 
 Aburo is not compiled Koru. It may reuse canonical-Koru spelling where that spelling serves Aburo's semantics, but transfer is a benefit rather than a promise.
 
@@ -403,7 +453,7 @@ The accurate formulation is:
 
 An agent fluent in Aburo will find parts of Koru familiar. A Koru programmer will find parts of Aburo familiar. Neither is a complete substitute for the other.
 
-## 14. Compile-time potential — PROPOSED
+## 15. Compile-time potential — PROPOSED
 
 Aburo's smallness creates a possible compile-time role, but interpretation alone does not create metaprogramming power. The Lisp lesson is precise: self-manipulation becomes powerful when programs are manipulable as first-class data. Aburo must not assume that merely being interpreted makes it macro-capable.
 
@@ -423,7 +473,7 @@ The compile-time lane must not silently gain resource-bridge side effects. Effec
 
 This is a north-star compatibility goal, not an initial implementation requirement. The first Aburo nucleus remains resource-bridge interpretation. Compile-time use becomes credible only after the core evaluator, value model, and program representation are stable.
 
-### 14.1 Compiler bootstrap trajectory — ASPIRATIONAL
+### 15.1 Compiler bootstrap trajectory — ASPIRATIONAL
 
 The longer arc is not merely “Aburo can run during compile time.” It is a migration path for Koru's implementation itself.
 
@@ -453,7 +503,7 @@ This must not become a big-bang rewrite. The migration order is deliberately inc
 
 The measure of success is not how little Zig exists. It is whether Zig has been reduced to the honest host boundary while language semantics are written in the language family itself.
 
-## 15. Initial conformance matrix
+## 16. Initial conformance matrix
 
 These cases must become executable probes before implementation choices harden.
 
@@ -501,8 +551,15 @@ These cases must become executable probes before implementation choices harden.
 | C-040 | arbitrary user-defined effect-producing verb | outside initial surface |
 | C-041 | flat single-line mixed effect/outcome protocol | open pending layout grammar; ownership must not be guessed |
 | C-042 | multi-line `! each` plus `| done` protocol | canonical mixed-protocol shape |
+| C-043 | `const { ... }` immutable naming | required; exact scope grammar pending |
+| C-044 | rebinding a `const` name | refused |
+| C-045 | capture seed/update/terminal-read shape | required; exact grammar pending |
+| C-046 | capture update inside a yield-only effect handler | deterministic ordering required; exact semantics pending |
+| C-047 | first-class `store` collection | required; exact construction/access grammar pending |
+| C-048 | first-class `grid` collection | required; exact construction/access grammar pending |
+| C-049 | store/grid reactivity or proto machinery | outside initial surface |
 
-## 16. Immediate implementation order
+## 17. Immediate implementation order
 
 The first implementation milestone is not the old interpreter ported. It is a nucleus:
 
