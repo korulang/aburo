@@ -5,7 +5,7 @@ description: Orientation map for the Aburo language repository — current state
 
 # aburo-toolchain — the existing-scene map
 
-This repository is currently **spec-first, pre-implementation**. There is no build command, no test suite, and no executable Aburo implementation in this repo yet.
+This repository is **spec-first with a first executable implementation slice**. `src/itemizer.k` is a pure `.k` structural itemizer, and `suite.k` is a Koru-native conformance suite using the adjacent koru-libs `koru/regressions` runner. There is no evaluator, resource-bridge dispatch, durable binding model, or execution semantics yet.
 
 ## Source of truth order
 
@@ -20,12 +20,14 @@ When prose and executable probes eventually disagree, the executable probe wins 
 ## Commands that exist now
 
 ```bash
+/Users/larsde/src/koru/zig-out/bin/koruc suite.k test
+/Users/larsde/src/koru/zig-out/bin/koruc suite.k test --tag aburo-itemizer
 git status --short
 git log --oneline
 node .claude/skills/membrane/hooks/test/hook-test.mjs .git/hooks/commit-msg.cjs
 ```
 
-There is no compile/test/lint command yet. Do not invent one as a placeholder. The first real verification surface should be the conformance harness for `SPEC.md` cases C-001 onward.
+The full unfiltered suite is the ledger-writing board: it updates `.koru-regressions/latest.json` and compares the previous complete run as NEW/FIXED/REGRESSION. A filtered run never writes the ledger. A filter matching no cases is refused rather than silently green. Generated `backend.zig`, `build.zig`, `a.out`, `.zig-cache`, `zig-out`, and ledger files are local build/test artifacts, not authored source.
 
 ## Canonical standard
 

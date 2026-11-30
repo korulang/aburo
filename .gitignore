@@ -1,0 +1,14 @@
+# koru-regressions runner state — local history, never suite truth
+.koru-regressions/
+
+# koruc generated compiler/build artifacts
+zig-out/
+.zig-cache/
+a.out
+backend.zig
+backend_output_emitted.zig
+build.zig
+build_backend.zig
+compiler_env.json
+output_emitted.zig
+program.ast.json
