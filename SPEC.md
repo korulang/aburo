@@ -7,6 +7,7 @@ Status: **pre-implementation design contract**. This document distinguishes what
 - **RULED** — Lars explicitly endorsed this direction in the design discussion. These are fixed unless he reverses them.
 - **INHERITED** — behavior measured in the prior Koru resource-bridge interpreter. Evidence, not destiny.
 - **PROPOSED** — a coherent design recommendation awaiting explicit acceptance or implementation proof.
+- **ASPIRATIONAL** — a desired future direction recorded to shape design choices, not a capability claim or committed roadmap.
 - **OPEN** — unresolved. Do not treat prose here as permission to improvise.
 
 The previous interpreter is reference material. This specification is the authority for the new implementation once pinned by executable conformance probes.
@@ -310,6 +311,34 @@ Required capabilities before that is real:
 The compile-time lane must not silently gain resource-bridge side effects. Effects available to ordinary Aburo sessions are not automatically available during compilation; compilation requires explicit capabilities and reproducibility.
 
 This is a north-star compatibility goal, not an initial implementation requirement. The first Aburo nucleus remains resource-bridge interpretation. Compile-time use becomes credible only after the core evaluator, value model, and program representation are stable.
+
+### 13.1 Compiler bootstrap trajectory — ASPIRATIONAL
+
+The longer arc is not merely “Aburo can run during compile time.” It is a migration path for Koru's implementation itself.
+
+Koru's frontend parser is currently hand-written Zig. Aburo's parser work is a stepping stone toward replacing that arrangement incrementally: first prove regex terminals plus `std/parser` structure on Aburo, then use the same machinery to specify and implement larger Koru-family grammars. The existing Zig parser remains the behavioral oracle while the new parser is brought up beside it.
+
+This is plausible because Koru's compiler is already partly arranged as a Koru program. `koru_std/compiler.kz` models backend compilation as explicit compiler flows — for example `coordinate` composes context creation, elaboration, and analysis, while `analysis` composes release-gate and validation passes. The beautiful part of that architecture is that compiler passes are already visible as Koru composition. The ugly part is that too much of their meaningful work still escapes into Zig procs.
+
+The target is not “no Zig.” The target is a smaller Zig boundary:
+
+- Zig performs host effects, memory/runtime primitives, and performance-critical substrate work;
+- Koru/Aburo expresses compiler semantics, passes, transformations, and program manipulation;
+- compiler objects are exposed as structured capabilities rather than raw implementation details;
+- migration happens one pass, one transform, or one grammar fragment at a time;
+- the existing compiler and parser remain the oracle until the replacement is proven.
+
+A central missing capability is first-class program manipulation. Koru can already pass a `*Program` into compile-time tors, but the language does not yet provide a humane way to inspect, decompose, transform, and reconstruct that program. Aburo's compile-time subset should be designed around exactly that gap. If Aburo can manipulate programs as values, it becomes the missing user-space layer between Koru's composition model and the compiler's Zig internals.
+
+This must not become a big-bang rewrite. The migration order is deliberately incremental:
+
+1. Aburo evaluates its own small language kernel;
+2. Aburo gains first-class program values and deterministic evaluation;
+3. selected compile-time transforms move from Zig into Aburo;
+4. parser fragments are generated or interpreted through the shared regex/parser machinery;
+5. compiler passes migrate only where the oracle proves semantic parity.
+
+The measure of success is not how little Zig exists. It is whether Zig has been reduced to the honest host boundary while language semantics are written in the language family itself.
 
 ## 14. Initial conformance matrix
 
