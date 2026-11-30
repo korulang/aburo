@@ -44,7 +44,18 @@ std/parser:grammar(aburo-line)
     | `[a-z][a-z-]*` x |> std/parser:lit("(") |> std/parser:sub(callargs): a |> std/parser:lit(")")
     | `[a-z][a-z-]*` x |> std/parser:lit("()")
 ! callargs a |> std/parser:match(a)
+    | arglabel l |> std/parser:sub(argsep): s |> std/parser:sub(argnest): n
+    | arglabel l |> std/parser:sub(argsep): s |> std/parser:sub(argref): r
     | `[^()\n]+` x -> x
+! arglabel l |> std/parser:match(l)
+    | `[a-z][a-z-]*` x -> x
+! argsep s |> std/parser:match(s)
+    | `[ \t]*:[ \t]*` x -> x
+! argref r |> std/parser:match(r)
+    | `[a-z_][a-z0-9_]*` x -> x
+! argnest n |> std/parser:match(n)
+    | `[a-z][a-z-]*` x |> std/parser:lit("(") |> std/parser:sub(callargs): a |> std/parser:lit(")")
+    | `[a-z][a-z-]*` x |> std/parser:lit("()")
 ! bindsep s |> std/parser:match(s)
     | `[ \t]*:[ \t]*` x -> x
 ! binding b |> std/parser:match(b)

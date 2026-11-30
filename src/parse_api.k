@@ -60,11 +60,34 @@ arm-kind = switch()
 | [line[0] == '|'] -> 0
 | default -> -1
 
+// Nested-invocation recognition. SPEC §10.1 rules nested invocation illegal
+// inside argument expressions as a language-shaping rule, distinct from
+// malformed structure. The strict grammar now RECOGNIZES the nested shape as
+// grammatical structure (so the refusal class is separable from structural
+// noise); this byte-level depth scan is the projection's legality gate: an
+// open paren at depth >= 1 inside a line is nested invocation structure, and
+// such a line must never project executable invocation rows. Returns 1 when
+// nested invocation structure is present, else 0.
+tor nest-walk { line: string, end: i64, i: i64, depth: i64 } -> i64
+nest-walk = switch()
+| [i >= end] -> 0
+| [line[@intCast(i)] == 40 and depth >= 1] -> 1
+| [line[@intCast(i)] == 40] |> nest-walk(line, end, i: i + 1, depth: depth + 1): r -> r
+| [line[@intCast(i)] == 41] |> nest-walk(line, end, i: i + 1, depth: @max(0, depth - 1)): r -> r
+| default |> nest-walk(line, end, i: i + 1, depth): r -> r
+
+tor nested-invocation { line: string } -> i64
+nested-invocation = nest-walk(line, end: @as(i64, @intCast(line.len)), i: 0, depth: 0): r -> r
+
 // Complete strict lines project. Trailing-pipe lines also project completed
 // prefix calls because itemization explicitly classifies that tail as a
-// partial composition boundary rather than malformed structure.
-tor scan-ok { shape: i64, cls: i64 } -> i64
+// partial composition boundary rather than malformed structure. Lines carrying
+// nested invocation structure never project: the shape is grammatical but
+// ruled illegal (SPEC §10.1), so executable rows would be a lie about what
+// may run.
+tor scan-ok { shape: i64, cls: i64, nested: i64 } -> i64
 scan-ok = switch()
+| [nested == 1] -> 0
 | [shape == 0] -> 1
 | [@divTrunc(cls, 10) == 1] -> 1
 | default -> 0
@@ -195,7 +218,8 @@ parse = aburo/itemizer:itemize(source, mode): items
             |> scan-arm(line): arm
             |> arm-kind(line): armkind
             |> arm-line(line): isarmline
-            |> scan-ok(shape, cls): scanokline
+            |> nested-invocation(line): nestedline
+            |> scan-ok(shape, cls, nested: nestedline): scanokline
             |> cap16(n: a.nextitem): itemcap
             |> cap32(n: a.nextarm): armcap
             |> item-hit(a.pos, next: a.nextitem, items.count, start:  items.starts[@as(usize, @intCast(itemcap))]): itemhit
