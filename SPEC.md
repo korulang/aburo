@@ -328,7 +328,7 @@ The initial user-defined verb surface deliberately excludes Koru's broader bidir
 
 ### 8.1 Language-owned structured control — RULED direction
 
-Aburo does not inherit Koru's user-space keyword machinery for its initial control forms. Implementing that machinery would import precisely the open compile-time/control-form complexity Aburo is deliberately avoiding. Instead, `if`, `for`, and `while` are language-owned structured control constructs.
+Aburo does not inherit Koru's user-space keyword machinery for its initial control forms. Implementing that machinery would import precisely the open compile-time/control-form complexity Aburo is deliberately avoiding. Instead, `if`, `switch`, `for`, and `while` are language-owned structured control constructs.
 
 This is an ownership ruling, not yet a final grammar ruling. Their exact spellings, block structure, expression/statement status, and relationship to wire items must be pinned by conformance probes. The ruling is that these forms belong to the core language rather than to user-defined control-flow machinery.
 
@@ -343,7 +343,20 @@ The reasons are structural:
 
 Koru's additional `@`/`#` looping machinery and its recursion-to-`while` rewriting machinery are not part of the initial Aburo surface. This defers the transformation/optimization machinery; it does not by itself rule whether recursive verb invocation is legal. If recursion is admitted, it must remain depth- and resource-budgeted like every other potentially unbounded execution form.
 
-Guards remain open. General pattern matching is explicitly deferred for the initial surface because outcome branches already discriminate branchful results. `if`, `for`, and `while` answer the prior question: how native Aburo computation controls execution at all.
+`switch` is ruled into the initial control surface as scope-wide guard dispatch with no scrutinee. It walks pattern branches in written order; each branch guard is evaluated in the ambient binding scope; the first true guard wins; `default` is the guardless final arm. Semantically it is the flattened form of the nested `if` / `else if` / `else` staircase, with the same ordering and short-circuiting discipline.
+
+The branch-name substrate behind this is ruled as well. A quoted branch name may be spelled either:
+
+```text
+| [pattern] binding |> ...
+| `pattern` binding |> ...
+```
+
+The two spellings are equivalent source encodings of one arbitrary branch-name string. The glyphs never enter the semantic branch name. Backtick form is verbatim text; bracket form uses balanced-bracket scanning so nested bracketed text remains part of the name. This substrate exists because transform-like dispatch surfaces need branch names that are data rather than identifiers. It does **not** by itself admit general pattern matching.
+
+General destructuring pattern matching remains deferred for the initial surface because outcome branches already discriminate branchful results. Guarded `switch` dispatch is now ruled because it answers ordinary multi-way native computation without requiring a scrutinee or nested `if` chains.
+
+`if`, `switch`, `for`, and `while` answer the prior question: how native Aburo computation controls execution at all.
 
 ### 8.2 Yield-only effect branches — RULED direction
 
@@ -672,6 +685,9 @@ These cases must become executable probes before implementation choices harden.
 | C-083 | FFI/native host interface outside the Koru resource bridge | outside language |
 | C-084 | minting a resource without bridge dispatch | impossible in supported architecture |
 | C-085 | external side effect without bridge dispatch | impossible in supported architecture |
+| C-086 | `switch()` guard dispatch | legal; first true guard wins, `default` closes |
+| C-087 | `| [pattern] binding` and ``| `pattern` binding`` | equivalent opaque branch-name encodings |
+| C-088 | unterminated or unbalanced quoted branch name | refused as malformed branch syntax |
 
 ## 17. Immediate implementation order
 
