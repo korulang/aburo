@@ -1,0 +1,28 @@
+# Aburo
+
+Aburo is a pure-Koru language implementation project building a tracer-bullet-driven parser, evaluator, runtime, and resource-bridge nucleus. Its glossary exists to keep architecture discussions aligned around ownership boundaries rather than implementation convenience.
+
+## Language
+
+**Seam**:
+An ownership boundary in the architecture. A seam defines what one component knows, what it must never know, what data crosses it, and which failures belong on each side.
+_Avoid_: layer, phase, stage when ownership is meant
+
+**Vertical**:
+A thin executable tracer bullet that crosses every relevant seam for one ruled behavior. A vertical exists to prove that the seams are roughly aligned before components grow into the wrong shape.
+_Avoid_: milestone, slice, vertical layer
+
+**Parse evidence**:
+Source-global machine-readable facts produced by parsing, such as spans, ownership indices, ordering, verdicts, and refusal classes. Parse evidence is not automatically execution input.
+_Avoid_: AST, parse tree, evaluator record when used loosely
+
+**Execution input**:
+The representation the evaluator actually consumes to dispatch invocations, resolve bindings, and produce outcomes. Its exact shape is unresolved and must not be assumed to be the same as parse evidence.
+_Avoid_: parse output, AST, IR until ruled
+
+## Example dialogue
+
+Dev: “Should the evaluator consume the parse record directly?”
+Domain expert: “Not by assumption. The parse record is parse evidence; execution input is a separate seam until we prove they coincide.”
+Dev: “Then how do we keep the design honest?”
+Domain expert: “Pick one vertical, such as `produce(): p |> consume(value: p)`, and trace it through every seam without letting one component steal another component's responsibility.”
