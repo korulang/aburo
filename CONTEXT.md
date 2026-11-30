@@ -32,6 +32,10 @@ _Avoid_: variable, pointer, handle when language naming is meant
 An opaque bridge-owned identity or custody handle for a result or resource. A bridge reference may be serializable or transferable across runtimes under explicit bridge rules; it is not a language-visible binding name by itself.
 _Avoid_: canonical name, binding, pointer
 
+**Plain value**:
+Immutable serializable data that can cross a runtime boundary by value rather than by custody reference. Plain values may be internally shared for efficiency but carry no resource authority.
+_Avoid_: resource, handle, bridge object when copied data is meant
+
 ## Example dialogue
 
 Dev: “Should the evaluator consume the parse record directly?”

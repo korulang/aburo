@@ -287,7 +287,9 @@ This direction makes the bridge a sandbox boundary as well as a composition subs
 
 Serializable references are attractive because they make cross-runtime transfer, persistence, inspection, and controlled delegation possible. They are also dangerous for the same reason: a reference is a capability. Serialization, transmission, revocation, expiration, and authority amplification must therefore be explicit bridge semantics rather than accidental byte encoding.
 
-**OPEN:** reference representation, serialization format, identity lifetime, revocation/expiration, cross-runtime custody transfer, conflict resolution, and whether non-resource plain values use the same reference machinery or a separate value representation.
+**RULED:** plain immutable values are not bridge resources merely because they cross a runtime boundary. Integers, booleans, characters, immutable text, and immutable data structures cross by value/serialization or ordinary call representation. They may be interned or shared as an implementation optimization, but semantically they are copied data, not custodied authority.
+
+**OPEN:** reference representation, serialization format, identity lifetime, revocation/expiration, cross-runtime custody transfer, and conflict resolution.
 
 ## 7. User-defined verbs — RULED direction
 
@@ -710,6 +712,7 @@ These cases must become executable probes before implementation choices harden.
 | C-092 | bridge result record after explicit binding | retained as opaque reference/custody memory |
 | C-093 | same opaque reference shared by two connected runtimes | required north-star behavior; exact protocol pending |
 | C-094 | runtime-internal pointer crossing bridge/runtime boundary | refused/impossible |
+| C-095 | plain immutable value passed between runtimes | crosses by value/serialization, not custody reference |
 
 ## 17. Immediate implementation order
 
