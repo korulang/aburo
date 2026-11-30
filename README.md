@@ -1,0 +1,37 @@
+# Aburo
+
+Aburo is an interpreted composition language for persistent resource bridges.
+
+It is a Koru-family language, implemented in Koru, but it is **not Koru**. Koru is the older sibling: compiled, static, open-ended, and comptime-capable. Aburo is the younger sibling: interactive, partial, lenient in execution, strict in meaning, and designed for agents and humans operating live resources.
+
+The name comes from Yoruba **àbúrò**, meaning a younger sibling. The relationship is the point: Aburo shares Koru's invocation-and-composition lineage without pretending to be a subset, profile, wire encoding, or starter version of Koru.
+
+## Design center
+
+Aburo programs are partial compositions sent to a resource bridge. They name values explicitly, compose outcome branches, coexist as independent items in one turn, and leave durable results available in the bridge environment.
+
+Aburo exists to make resource control legible:
+
+```text
+produce(): payload |> consume(value: payload)
+```
+
+```text
+fetch-repository(owner: "korulang", name: "koru")
+| found repo |> inspect(repo)
+| missing _ |> report-missing()
+```
+
+The surface is intentionally small. Aburo does not aim to reproduce Koru's comptime system, open effect machinery, or full general-purpose control-flow extensibility. Selected control forms may exist as closed interpreter primitives when they serve resource composition.
+
+## Status
+
+This repository currently contains the pre-implementation language contract in `SPEC.md`. There is no implementation here yet.
+
+The specification is a draft seeded from design discussion and measured behavior in the prior Koru resource-bridge interpreter. It is normative only where it says so; open questions are marked explicitly rather than hidden.
+
+## Intended implementation thesis
+
+Aburo should be written in as much pure Koru as possible. Koru is the implementation language; Zig is only the host boundary for effects that genuinely require it. The parser should use `std/regex` for terminal recognition and `std/parser` for grammatical structure where practical, extending them where Aburo's partial-input and error-recovery semantics require it.
+
+That implementation work is itself a forcing function for Koru's standard library. It should not be treated as a port of the existing bridge interpreter. The existing interpreter is evidence and reference material, not the design authority.

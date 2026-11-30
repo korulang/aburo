@@ -1,0 +1,331 @@
+# Aburo language specification — draft 0
+
+Status: **pre-implementation design contract**. This document distinguishes what is settled from what is inherited, proposed, or still open. It is not yet backed by an implementation or conformance suite in this repository.
+
+## 0. Authority markers
+
+- **RULED** — Lars explicitly endorsed this direction in the design discussion. These are fixed unless he reverses them.
+- **INHERITED** — behavior measured in the prior Koru resource-bridge interpreter. Evidence, not destiny.
+- **PROPOSED** — a coherent design recommendation awaiting explicit acceptance or implementation proof.
+- **OPEN** — unresolved. Do not treat prose here as permission to improvise.
+
+The previous interpreter is reference material. This specification is the authority for the new implementation once pinned by executable conformance probes.
+
+## 1. Purpose and boundary
+
+Aburo is an interpreted composition language for partial programs operating persistent resource bridges.
+
+Aburo is **RULED**:
+
+- a separate language in the Koru family, not a Koru profile or wire encoding;
+- implemented in as much pure Koru as practical;
+- small, inspectable, teachable, and bounded;
+- lenient in execution while strict about dataflow and meaning.
+
+Aburo deliberately does **not** promise:
+
+- Koru's comptime system;
+- Koru's open compile-time extensibility;
+- arbitrary user-defined control forms;
+- complete subflow parity;
+- full compiled-Koru semantics.
+
+`Expression` and `Source` may exist as text-carrying surfaces. Their presence does not imply comptime evaluation or open metaprogramming.
+
+## 2. The execution model
+
+An Aburo reply is a **turn**. A turn contains one or more **items**.
+
+### 2.1 Items — RUED direction, inherited mechanics
+
+A physical line that begins an invocation starts a new sibling item. A line beginning with `|` or `!` belongs to the outcome/effect structure of the preceding invocation.
+
+```text
+get-user(id: 7)
+get-reservation(id: 9)
+get-policy(name: "cancel")
+```
+
+These are three independent items in one turn.
+
+```text
+fetch-user(id: 7)
+| found user |> inspect(user)
+| missing _ |> report-missing()
+```
+
+This is one item with two outcome arms.
+
+**RULED:** a trailing `|>` does not merge later physical lines into one continuation. Itemization is structural and happens before validation/execution. A trailing pipe may mark an open partial composition, but it is not an inter-line connective.
+
+**OPEN:** the exact treatment of blank lines, comments, indentation, and lines beginning with effect markers before any invocation.
+
+### 2.2 Failure isolation — RULED direction
+
+Sibling items are failure-isolated. A parse, validation, dispatch, or unhandled-branch boundary in one item does not retroactively invalidate sibling items in the same turn.
+
+Leniency means partial programs may run and failures become inspectable outcomes. It does not mean accepting semantically incoherent composition.
+
+## 3. Invocation and direct values
+
+The basic invocation spelling is:
+
+```text
+verb(field: value)
+```
+
+A direct `-> T` result may be explicitly bound with the canonical Koru-style spelling:
+
+```text
+produce(): payload
+```
+
+This binding is required when the value continues through a composition:
+
+```text
+produce(): payload |> consume(value: payload)
+```
+
+**RULED:** this is illegal:
+
+```text
+produce() |> consume(value: ...)
+```
+
+The pipe composes dataflow. If a produced value crosses a pipe, the program must name its disposition. Automatic bridge minting does not excuse hidden dataflow.
+
+### 3.1 Automatic durable binding — RULED direction
+
+A complete bare item is legal:
+
+```text
+produce()
+```
+
+The bridge automatically mints a durable invocation-derived binding for the result. That binding may be used by later items or later turns where the bridge contract makes it visible.
+
+Automatic minting is session memory, not permission to drop a value inside a chain.
+
+**OPEN:** the exact deterministic minting algorithm, collision behavior, display format, and whether same-chain references to auto-minted names are ever admitted. The conservative design is that same-chain composition requires explicit `: name` binding.
+
+### 3.2 Discard — PROPOSED
+
+Explicit discard may be spelled with `_` where a binding would otherwise appear:
+
+```text
+produce(): _
+```
+
+The meaning is deliberate non-aliasing, not destruction. The bridge still owns and preserves the resource/result according to its durable semantics.
+
+**OPEN:** whether `: _` is accepted for direct results, and whether it differs in any way from simply omitting a terminal binding.
+
+## 4. Outcome branches
+
+Branchful invocations use outcome arms:
+
+```text
+fetch-user(id: 7) | found user |> inspect(user)
+```
+
+Multiple arms may be written across lines in one item:
+
+```text
+fetch-user(id: 7)
+| found user |> inspect(user)
+| missing _ |> report-missing()
+```
+
+**RULED:** multi-arm handling is essential. A resource protocol cannot be predictive-only.
+
+### 4.1 Predictive single-branch composition — RULED direction
+
+A chain may predict one branch:
+
+```text
+fetch-user(id: 7) | found user |> inspect(user)
+```
+
+If `missing` fires instead, this chain stops at that boundary and reports `unhandled-branch`. The payload remains inspectable through bridge memory. Sibling items are not poisoned.
+
+The correct term is **unhandled-branch**: the branch fired; the arm was absent.
+
+### 4.2 Arm bindings
+
+An arm binding is an alias:
+
+```text
+| found repo |> use(repo)
+```
+
+It does not own the resource independently of the bridge. The invocation result still exists in bridge memory according to the durable-binding rules.
+
+The underscore form:
+
+```text
+| missing _ |> recover()
+```
+
+means the convenient alias is deliberately declined. It does not mean the result vanished, and it is not what makes the branch handled. The arm's existence is what handles the branch.
+
+## 5. No implicit `ok` doctrine — RULED direction
+
+The prior bridge used a synthetic `ok` outcome so direct `-> T` returns could be chained as:
+
+```text
+produce() | ok payload |> consume(value: payload)
+```
+
+That spelling is rejected as the taught Aburo surface. A direct result is not a branch outcome. Aburo's canonical spelling is:
+
+```text
+produce(): payload |> consume(value: payload)
+```
+
+**OPEN:** whether legacy `| ok` remains temporarily accepted for migration, or is refused immediately once `): name` exists. It must not remain equally taught doctrine.
+
+## 6. Binding lifetimes
+
+Aburo has three distinct binding scopes.
+
+### 6.1 Item scope — INHERITED
+
+Bindings created inside one continuation chain are available along that chain according to the composition structure.
+
+### 6.2 Turn scope — INHERITED, PROPOSED to preserve
+
+Explicit aliases produced by an item may be visible to later sibling items in the same turn. This allows independent items to compose through bridge memory without requiring one physically nested chain.
+
+### 6.3 Durable bridge scope — INHERITED, RULED direction
+
+Every dispatch may receive a durable bridge-minted name that survives the turn. Durable memory is what makes partial, incremental agent-authored programs possible.
+
+The exact relationship between explicit aliases and durable names must be specified mechanically:
+
+- aliases are ergonomic names;
+- durable names are bridge-owned canonical names;
+- neither implies resource ownership transfer.
+
+## 7. Effect branches and control forms
+
+Koru distinguishes terminal outcome arms (`|`) from effect branches (`!`). The distinction is meaningful:
+
+- `| branch` selects or predicts an outcome;
+- `! effect` receives repeated or open-ended effect delivery.
+
+Canonical Koru's `for` uses effect delivery such as `! each`. Aburo may need effect-branch-shaped control forms, but it does not inherit Koru's open effect machinery.
+
+**RULED direction:** if Aburo exposes effect branches, the `!` distinction must remain visible. Repeated effect delivery must not be collapsed into ordinary terminal outcome syntax.
+
+**OPEN:** whether Aburo exposes arbitrary `!` effect branches, exposes only a closed set of control primitives, or implements common repetition through a block-bodied builtin shape.
+
+A possible closed form under consideration is:
+
+```text
+for(1..4) {
+    ...
+}
+| done |> ...
+```
+
+This is **not established Aburo syntax**. It must be designed and probed independently rather than assumed from canonical Koru. Measured canonical Koru currently requires `! each` or `! reverse-each` for traversal delivery; the bare block form shape-checks in one probe but fails full compilation with KORU120.
+
+Loops in Aburo must be explicitly bounded or budgeted. Remote side effects inside loops are especially cost-sensitive and must not be hidden by syntax.
+
+## 8. Values, expressions, and source text — OPEN
+
+The exact initial value model is open. It must be specified before implementation. Expected candidates include scalar values, structured values, resource references, and text values, but no type list is ratified here.
+
+`Expression` and `Source` are treated as text-carrying forms at Aburo's level:
+
+- `Expression` captures expression-shaped text;
+- `Source` captures source/prose/block text.
+
+They do not import Koru's compile-time transformation semantics.
+
+## 9. Parsing architecture — RULED direction
+
+Aburo should use layered parsing:
+
+1. `std/regex` for terminal recognition;
+2. `std/parser` for structural grammar where practical;
+3. Aburo-specific itemization/recovery for partial programs and turn semantics.
+
+This is not a fallback arrangement. Regex is the terminal layer; parser machinery is the structural layer. The open problem is that current `std/parser` is strict and whole-input-oriented, while Aburo requires partial-input operation, per-item recovery, and useful boundary diagnostics.
+
+The grammar must become machine-readable. The conformance corpus must pin both accepted and refused programs.
+
+## 10. Error and outcome vocabulary — OPEN shape, RULED posture
+
+Errors are surface, not afterthought. The minimum semantic classes are expected to include:
+
+- parse errors;
+- validation errors;
+- dispatch errors;
+- unhandled branches;
+- partial compositions;
+- scope/capability refusals.
+
+Exact names, payloads, and rendering are open. They must be teachable and machine-inspectable rather than prose-only.
+
+## 11. Introspection and observability — OPEN
+
+The prior bridge exposed vocabulary, grammar, state, bindings, and observer channels. Those are useful pressures but not automatically Aburo doctrine.
+
+The new surface must distinguish:
+
+- declared application vocabulary;
+- bridge/runtime introspection;
+- observability for agents and humans;
+- harness diagnostics that must never masquerade as language.
+
+No fetch-a-manual escape hatches. The surface must compute what the operator needs.
+
+## 12. Relationship to Koru — RULED
+
+Aburo is not compiled Koru. It may reuse canonical-Koru spelling where that spelling serves Aburo's semantics, but transfer is a benefit rather than a promise.
+
+The accurate formulation is:
+
+> Aburo uses Koru-family invocation and composition shapes, interpreted as partial programs over persistent resource bridges.
+
+An agent fluent in Aburo will find parts of Koru familiar. A Koru programmer will find parts of Aburo familiar. Neither is a complete substitute for the other.
+
+## 13. Initial conformance matrix
+
+These cases must become executable probes before implementation choices harden.
+
+| id | case | expected status |
+|---|---|---|
+| C-001 | bare `produce()` as complete item | legal; durable mint |
+| C-002 | `produce(): p` | legal; explicit binding |
+| C-003 | `produce(): p |> consume(value: p)` | legal chain |
+| C-004 | `produce() |> consume(...)` | refused; missing direct binding |
+| C-005 | `produce() | ok p |> ...` | rejected or legacy-only; never taught |
+| C-006 | newline-separated invocations | sibling items |
+| C-007 | leading `|` lines | same item's outcome structure |
+| C-008 | `fetch(...) | found x |> use(x)` | predictive branch chain |
+| C-009 | multi-line `| found` / `| missing` arms | one item, alternative handling |
+| C-010 | unpredicted branch fires | chain boundary `unhandled-branch`; siblings survive |
+| C-011 | `| branch _` | explicit alias discard; result still bridge-preserved |
+| C-012 | trailing `|>` before newline item | does not merge items |
+| C-013 | void tor followed by bare `|>` | legal if truly no result/outcome |
+| C-014 | arm on void tor | refused; nothing to arm |
+| C-015 | terminal `: _` | open pending explicit ruling |
+| C-016 | blank/comment/indentation combinations | open pending grammar |
+| C-017 | effect-branch spelling `! each` | open pending control-form ruling |
+| C-018 | block-bodied loop shape | open pending control-form ruling |
+
+## 14. Immediate implementation order
+
+The first implementation milestone is not the old interpreter ported. It is a nucleus:
+
+1. implement the machine-readable lexical/item grammar;
+2. implement direct invocation and `: name` binding;
+3. implement outcome arms and predictive continuation;
+4. implement sibling itemization and failure isolation;
+5. implement one host-dispatch seam;
+6. implement durable bridge bindings;
+7. run the conformance matrix against real execution.
+
+Only after that nucleus exists should control forms, richer expressions, subflow-like definition, introspection, or comptime use be considered.
