@@ -47,6 +47,7 @@ There is no compile/test/lint command yet. Do not invent one as a placeholder. T
 - **No Koru destructuring or forced punning in arm bindings.** Bind the whole payload and access fields explicitly as `binding.a`.
 - **No general mutable variables.** `const` is immutable naming; capture/store/grid are first-class language constructs; `stored` writes update store/grid; no reactivity, proto machinery, SOA contract, or heap-list type.
 - **Nested captures are required.** Live capture field names cannot shadow; unqualified `captured` fields route to their owning cell and may span multiple cells in one snapshot update.
+- **State-container root names are unique per program/session.** Store/store, grid/grid, and store/grid collisions are refused rather than resolved through shadowing.
 - **The compile-time vision is aspirational.** Program manipulation and compiler migration must not distort the first resource-bridge nucleus.
 - **The membrane gate is mandatory.** Every commit needs both `## World Model` and `## Membrane` sections.
 

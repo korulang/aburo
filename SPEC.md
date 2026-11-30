@@ -397,6 +397,8 @@ Grid dimensions may be expression-shaped text. A spelling such as `4x5` is canon
 
 Both stores and grids require explicit indexing and iteration. Both use the `stored` keyword for structured writes, paralleling capture's explicit update discipline. Koru evidence uses spellings in the family of `std/grid:stored { cells[i].v: value }`; Aburo inherits the semantic shape, not the library namespace. Exact grammar remains subject to conformance pinning, but first-class `stored` writes are the ruled direction.
 
+Store and grid root names are unique within one Aburo program/session. This is intentionally stricter than a general lexical-shadowing model. Aburo is meant for small composition programs, and the cost of choosing distinct state-container names is low compared with the cost of ambiguous or resolution-dependent `stored` writes. The rule applies to store/store, grid/grid, and store/grid collisions alike. Independent programs or sessions may reuse the same names; a future module/library system may revisit the boundary, but the initial language refuses collision rather than inventing qualification machinery.
+
 Their initial Aburo versions deliberately exclude Koru's advanced machinery:
 
 - no reactivity/watch machinery;
@@ -587,6 +589,8 @@ These cases must become executable probes before implementation choices harden.
 | C-056 | nested captures with unique field names | legal and required |
 | C-057 | shadowing a live nested-capture field name | refused |
 | C-058 | one `captured` update spanning multiple live capture cells | legal; pre-update snapshot semantics |
+| C-059 | store/grid root-name collision in one program/session | refused |
+| C-060 | same-kind store/store or grid/grid root-name collision | refused |
 
 ## 17. Immediate implementation order
 
