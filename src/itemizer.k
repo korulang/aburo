@@ -138,15 +138,12 @@ trailing-pipe = tpipe(s: line, start: 0, end: @as(i64, @intCast(line.len))): t -
 // class: 0 blank, 1 invocation-start, 2 outcome-arm, 3 effect-arm,
 // 4 whitespace-led/open-layout. The tens digit is trailing-pipe.
 pub tor classify-line { line: string } -> i64
-classify-line = trailing-pipe(line): t |> if(line.len == 0)
-| then -> 0
-| else |> if(line[0] == '|')
-    | then -> 2 + t * 10
-    | else |> if(line[0] == '!')
-        | then -> 3 + t * 10
-        | else |> if(line[0] == ' ' or line[0] == '\t')
-            | then -> 4 + t * 10
-            | else -> 1 + t * 10
+classify-line = trailing-pipe(line): t |> switch()
+| [line.len == 0] -> 0
+| [line[0] == '|'] -> 2 + t * 10
+| [line[0] == '!'] -> 3 + t * 10
+| [line[0] == ' ' or line[0] == '\t'] -> 4 + t * 10
+| default -> 1 + t * 10
 
 pub tor closed-state { paren: i64, brace: i64, bracket: i64, quote: i64, backtick: i64 } -> i64
 closed-state = if(paren == 0 and brace == 0 and bracket == 0 and quote == 0 and backtick == 0)
