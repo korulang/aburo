@@ -23,6 +23,8 @@ When prose and executable probes eventually disagree, the executable probe wins 
 /Users/larsde/src/koru/zig-out/bin/koruc suite.k test
 /Users/larsde/src/koru/zig-out/bin/koruc suite.k test --tag aburo-itemizer
 (cd parser-red && /Users/larsde/src/koru/zig-out/bin/koruc suite.k test)
+(cd span-red && /Users/larsde/src/koru/zig-out/bin/koruc suite.k test)
+(cd semantic-parse-red && /Users/larsde/src/koru/zig-out/bin/koruc suite.k test)
 git status --short
 git log --oneline
 node .claude/skills/membrane/hooks/test/hook-test.mjs .git/hooks/commit-msg.cjs
@@ -30,7 +32,9 @@ node .claude/skills/membrane/hooks/test/hook-test.mjs .git/hooks/commit-msg.cjs
 
 The full unfiltered suite is the ledger-writing board: it updates `.koru-regressions/latest.json` and compares the previous complete run as NEW/FIXED/REGRESSION. A filtered run never writes the ledger. A filter matching no cases is refused rather than silently green. Generated `backend.zig`, `build.zig`, `a.out`, `.zig-cache`, `zig-out`, and ledger files are local build/test artifacts, not authored source.
 
-There are two boards. The root `suite.k` is the green implementation board: rows there mean the implementation currently satisfies them. `parser-red/suite.k` is the red oracle board: rows there name missing implementation or upstream substrate gaps and are expected to fail until the system moves. Run the red board from inside `parser-red/` so it gets its own ledger and does not clobber the root board.
+There are four current boards. The root `suite.k` is the green implementation board: rows there mean the implementation currently satisfies them. `parser-red/suite.k`, `span-red/suite.k`, and `semantic-parse-red/suite.k` began as independent falsifier boards and are now green progression records. Run each subdirectory board from inside its own directory so it gets its own ledger and does not clobber the root board.
+
+`src/itemizer.k` now uses Koru's guard-dispatch `switch()` for ordered classification and scanner state dispatch. That means the current implementation depends on the upstream `switch` feature; do not "fix" it back into nested `if` chains. If `switch` misbehaves, pin the upstream Koru gap rather than routing around it in Aburo.
 
 ## Canonical standard
 
@@ -61,11 +65,4 @@ There are two boards. The root `suite.k` is the green implementation board: rows
 
 ## Immediate seam
 
-The first implementation seam is the executable nucleus:
-
-1. machine-readable lexical/item grammar;
-2. direct invocation parsing;
-3. `): name` direct-result binding;
-4. branch-arm structure;
-5. sibling itemization;
-6. conformance probes C-001 through C-004 before broader execution.
+The current implementation seam is the consumable parse API needed by the evaluator nucleus. Already landed: machine-readable structural itemization, direct invocation/binding grammar evidence, outcome/effect arm ownership spans, sibling failure isolation, complete/partial verdicts, and span-bearing parse-tree evidence. Still absent: evaluator, host dispatch seam, durable bridge bindings, vocabulary validation, and execution semantics.
