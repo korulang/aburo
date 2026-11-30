@@ -310,6 +310,24 @@ for(1..4)
 
 The same shape serves streaming resources as well as language-owned iteration. Lines from a file, regex matches, socket messages, progress events, chunks, and other resource deliveries are not special control forms; they are `0..N` effect deliveries followed by terminal outcomes.
 
+Mixed effect/outcome protocols expose a real layout constraint. A flat single-line spelling such as:
+
+```text
+for(1..N) ! each i |> print(i) | done |> finish()
+```
+
+is structurally ambiguous: `| done` could belong to the outer `for`, or to a branchful invocation inside the `! each` handler. Aburo cannot resolve that ownership through type or vocabulary information, because partial programs must remain parseable before dispatch and before the meaning of every verb is known. Arm ownership must therefore be syntactic.
+
+The canonical mixed-protocol shape is multi-line, with effect and outcome arms appearing as their own leading lines:
+
+```text
+for(1..N)
+! each i |> print(i)
+| done |> finish()
+```
+
+This is consistent with Aburo's existing newline itemization. The exact indentation and nesting rules for branchful handlers remain **OPEN** and must be pinned before the grammar is implemented. Single-line mixed effect/outcome protocols are not a promised surface.
+
 Initial Aburo effect branches are **yield-only**. The handler receives each typed delivery, but cannot return a value or continuation back into the producer. Koru's bidirectional generator shape:
 
 ```text
@@ -481,6 +499,8 @@ These cases must become executable probes before implementation choices harden.
 | C-038 | `! effect a |> do(a): c => branch c` | refused; bidirectional effect return unsupported |
 | C-039 | same effect name with inconsistent delivery payload types | refused |
 | C-040 | arbitrary user-defined effect-producing verb | outside initial surface |
+| C-041 | flat single-line mixed effect/outcome protocol | open pending layout grammar; ownership must not be guessed |
+| C-042 | multi-line `! each` plus `| done` protocol | canonical mixed-protocol shape |
 
 ## 16. Immediate implementation order
 
