@@ -42,6 +42,7 @@ There is no compile/test/lint command yet. Do not invent one as a placeholder. T
 - **Do not invent syntax.** OPEN means unresolved, not permission to improvise.
 - **User-defined verbs are implementation-defined.** `=`, `->`, and `=>` are semantic implementation markers; public verb contracts are projected, not restated.
 - **`if`, `for`, and `while` are language-owned control constructs.** Exact grammar is still open; `while` must remain budgeted/interruptible.
+- **Yield-only effect branches are initial surface.** `! each`/`| done` style repeated delivery is legal, but handlers cannot return continuations into producers; bidirectional Koru effects are out of scope.
 - **No Koru destructuring or forced punning in arm bindings.** Bind the whole payload and access fields explicitly as `binding.a`.
 - **The compile-time vision is aspirational.** Program manipulation and compiler migration must not distort the first resource-bridge nucleus.
 - **The membrane gate is mandatory.** Every commit needs both `## World Model` and `## Membrane` sections.

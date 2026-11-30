@@ -270,7 +270,7 @@ Aburo inherits Koru's canonicalization rules for degenerate wrappers:
 
 Together these rules make projected contracts deterministic. Without them, two implementations with the same meaning could expose different public shapes merely because one carried a unary wrapper.
 
-The initial user-defined verb surface deliberately excludes Koru's broader control machinery: no effect branches, optional branches, panic branches, or arbitrary compile-time control forms. `when`-style guards versus pattern matching remain **OPEN** and must be decided from executable pressure, especially the Advent of Code workloads, rather than imported merely because Koru is expressive enough to support them. Structured control is separate from that question and is ruled below.
+The initial user-defined verb surface deliberately excludes Koru's broader bidirectional control machinery: no effect production with values returned into the producer, optional branches, panic branches, or arbitrary compile-time control forms. Simple consume-side yield-only effect branches are part of the initial language and are ruled in §8.2. `when`-style guards versus pattern matching remain **OPEN** and must be decided from executable pressure, especially the Advent of Code workloads, rather than imported merely because Koru is expressive enough to support them. Structured control is separate from that question and is ruled below.
 
 ## 8. Control forms
 
@@ -293,31 +293,36 @@ Koru's additional `@`/`#` looping machinery and its recursion-to-`while` rewriti
 
 Guards remain open. General pattern matching is explicitly deferred for the initial surface because outcome branches already discriminate branchful results. `if`, `for`, and `while` answer the prior question: how native Aburo computation controls execution at all.
 
-### 8.2 Effect branches and open control machinery
+### 8.2 Yield-only effect branches — RULED direction
 
-Koru distinguishes terminal outcome arms (`|`) from effect branches (`!`). The distinction is meaningful:
+Koru distinguishes terminal outcome arms (`|`) from effect branches (`!`). The distinction is fundamental and Aburo preserves it:
 
-- `| branch` selects or predicts an outcome;
-- `! effect` receives repeated or open-ended effect delivery.
+- `| branch` selects or predicts a terminal outcome;
+- `! effect` receives repeated or open-ended delivery.
 
-Canonical Koru's `for` uses effect delivery such as `! each`. Aburo may need effect-branch-shaped control forms, but it does not inherit Koru's open effect machinery.
-
-**RULED direction:** if Aburo exposes effect branches, the `!` distinction must remain visible. Repeated effect delivery must not be collapsed into ordinary terminal outcome syntax.
-
-**OPEN:** whether Aburo exposes arbitrary `!` effect branches, exposes only a closed set of control primitives, or implements common repetition through a block-bodied builtin shape.
-
-A possible closed form under consideration is:
+Aburo includes simple consume-side effect branches in the initial language. An effect arm may fire zero or more times before a terminal outcome fires:
 
 ```text
-for(1..4) {
-    ...
-}
-| done |> ...
+for(1..4)
+! each i |> use(i)
+| done d |> use(d)
 ```
 
-This is **not established Aburo syntax**. It must be designed and probed independently rather than assumed from canonical Koru. Measured canonical Koru currently requires `! each` or `! reverse-each` for traversal delivery; the bare block form shape-checks in one probe but fails full compilation with KORU120.
+The same shape serves streaming resources as well as language-owned iteration. Lines from a file, regex matches, socket messages, progress events, chunks, and other resource deliveries are not special control forms; they are `0..N` effect deliveries followed by terminal outcomes.
 
-Loops in Aburo must be explicitly bounded or budgeted. Remote side effects inside loops are especially cost-sensitive and must not be hidden by syntax.
+Initial Aburo effect branches are **yield-only**. The handler receives each typed delivery, but cannot return a value or continuation back into the producer. Koru's bidirectional generator shape:
+
+```text
+! some-effect a |> do-something(a): c => branch-result c
+```
+
+is explicitly outside the initial surface. It is powerful Koru machinery, not an Aburo admission ticket. A later Aburo may deserve it, but only after the simple streaming/iteration protocol is honest.
+
+Payload typing mirrors outcome consistency: every delivery through the same effect name must agree in payload shape and type. Distinct effect names may carry distinct payload shapes.
+
+Initial effect producers are language-owned constructs such as `for`, or host/resource verbs exposed through the bridge. Arbitrary user-defined effect-producing verbs are not part of the initial surface. This keeps consumption simple without yet requiring Aburo to implement general effect production.
+
+Effect branches do not remove budgeting requirements. A producer may be long-running or effectively unbounded even when it is yield-only, so interruption, cancellation, and execution budgets remain mandatory. Remote side effects inside loops and effect handlers remain especially cost-sensitive and must not be hidden by syntax.
 
 ## 9. Values, expressions, and source text — MIXED
 
@@ -452,8 +457,8 @@ These cases must become executable probes before implementation choices harden.
 | C-014 | arm on void tor | refused; nothing to arm |
 | C-015 | terminal `: _` | open pending explicit ruling |
 | C-016 | blank/comment/indentation combinations | open pending grammar |
-| C-017 | effect-branch spelling `! each` | open pending control-form ruling |
-| C-018 | block-bodied loop shape | open pending control-form ruling |
+| C-017 | `for(1..4) ! each i |> use(i) | done d |> use(d)` | legal yield-only iteration protocol |
+| C-018 | block-bodied `for { ... }` loop shape | refused as unsupported initial surface |
 | C-019 | `Expression` and `Source` forms | accepted as language forms; exact spellings pending |
 | C-020 | complete-program mode with incomplete tail | refused as incomplete |
 | C-021 | partial/session mode with incomplete tail | admitted as partial composition boundary |
@@ -472,6 +477,10 @@ These cases must become executable probes before implementation choices harden.
 | C-034 | `| branch binding |> use(a: binding.a)` | explicit payload field access legal |
 | C-035 | `| branch { a, b } |> use()` | refused as unsupported destructuring/punning surface |
 | C-036 | Koru-style `@`/`#` loop spellings | outside initial surface; must not be accepted by analogy |
+| C-037 | effect arm firing zero times followed by `done` | legal; terminal outcome still fires |
+| C-038 | `! effect a |> do(a): c => branch c` | refused; bidirectional effect return unsupported |
+| C-039 | same effect name with inconsistent delivery payload types | refused |
+| C-040 | arbitrary user-defined effect-producing verb | outside initial surface |
 
 ## 16. Immediate implementation order
 
