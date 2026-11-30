@@ -29,7 +29,7 @@ There is no compile/test/lint command yet. Do not invent one as a placeholder. T
 
 ## Canonical standard
 
-`SPEC.md` is the canonical standard-in-progress. The 18-case conformance matrix is the minimum executable discrimination surface for the first implementation nucleus. `SCENE.md` is the product boundary. Every subagent must read both before writing language semantics.
+`SPEC.md` is the canonical standard-in-progress. Its conformance matrix is the minimum executable discrimination surface for the first implementation nucleus; C-001 through C-004 are the first probes, not the whole matrix. `SCENE.md` is the product boundary. Every subagent must read both before writing language semantics.
 
 ## Project traps
 
@@ -40,6 +40,9 @@ There is no compile/test/lint command yet. Do not invent one as a placeholder. T
 - **Automatic durable minting is not hidden dataflow.** It makes terminal bare calls inspectable; it does not excuse dropping a value inside a chain.
 - **Aburo's implementation contract is pure Koru.** Zig may appear in compiler-bootstrap discussion, but it is not Aburo's language surface.
 - **Do not invent syntax.** OPEN means unresolved, not permission to improvise.
+- **User-defined verbs are implementation-defined.** `=`, `->`, and `=>` are semantic implementation markers; public verb contracts are projected, not restated.
+- **`if`, `for`, and `while` are language-owned control constructs.** Exact grammar is still open; `while` must remain budgeted/interruptible.
+- **No Koru destructuring or forced punning in arm bindings.** Bind the whole payload and access fields explicitly as `binding.a`.
 - **The compile-time vision is aspirational.** Program manipulation and compiler migration must not distort the first resource-bridge nucleus.
 - **The membrane gate is mandatory.** Every commit needs both `## World Model` and `## Membrane` sections.
 

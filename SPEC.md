@@ -171,6 +171,24 @@ The underscore form:
 
 means the convenient alias is deliberately declined. It does not mean the result vanished, and it is not what makes the branch handled. The arm's existence is what handles the branch.
 
+### 4.3 Branch payload access — RULED direction
+
+An arm binding binds the whole payload. Aburo's initial surface does not import Koru's destructuring or forced-punning machinery into arm position. Payload fields are accessed explicitly through the binding:
+
+```text
+| branch binding |> use(a: binding.a, b: binding.b)
+```
+
+Koru-style destructuring such as:
+
+```text
+| branch { a, b } |> use()
+```
+
+is not initial Aburo surface. If encountered, it must be refused as unsupported rather than silently reinterpreted. Ordinary field access through a binding remains necessary; what is excluded is pattern destructuring, automatic punning, and implicit projection machinery in the binding position.
+
+General pattern matching is likewise deferred. Outcome branches already perform the important sum-like discrimination at continuation boundaries, so the initial language does not need a second pattern-matching machinery merely to handle branchful results. This does not rule out pattern matching forever; it means the pressure must come from first-class variant/data requirements that outcome branches cannot already express.
+
 ## 5. No implicit `ok` doctrine — RULED direction
 
 The prior bridge used a synthetic `ok` outcome so direct `-> T` returns could be chained as:
@@ -271,7 +289,9 @@ The reasons are structural:
 
 `for` is naturally bounded by its iterated input. `while` is not. Therefore `while` is language-owned but never a license for unaccountable execution: the interpreter must have execution budgeting, interruption, or cancellation semantics capable of stopping runaway loops. Remote side effects inside loops remain especially cost-sensitive and must not be hidden by syntax.
 
-Guards and pattern matching are deferred not because they are unimportant, but because they answer a different question: value discrimination and decomposition. `if`, `for`, and `while` answer the prior question: how native Aburo computation controls execution at all.
+Koru's additional `@`/`#` looping machinery and its recursion-to-`while` rewriting machinery are not part of the initial Aburo surface. This defers the transformation/optimization machinery; it does not by itself rule whether recursive verb invocation is legal. If recursion is admitted, it must remain depth- and resource-budgeted like every other potentially unbounded execution form.
+
+Guards remain open. General pattern matching is explicitly deferred for the initial surface because outcome branches already discriminate branchful results. `if`, `for`, and `while` answer the prior question: how native Aburo computation controls execution at all.
 
 ### 8.2 Effect branches and open control machinery
 
@@ -449,6 +469,9 @@ These cases must become executable probes before implementation choices harden.
 | C-031 | language-owned `if` control | required; exact spelling and composition status pending |
 | C-032 | language-owned `for` control | required; exact spelling and iteration domain pending |
 | C-033 | language-owned `while` control | required; must remain interruptible/budgeted |
+| C-034 | `| branch binding |> use(a: binding.a)` | explicit payload field access legal |
+| C-035 | `| branch { a, b } |> use()` | refused as unsupported destructuring/punning surface |
+| C-036 | Koru-style `@`/`#` loop spellings | outside initial surface; must not be accepted by analogy |
 
 ## 16. Immediate implementation order
 
