@@ -96,37 +96,29 @@ shape-code = std/parser:parse(s, grammar: aburo-line)
 // cross-line consequences of that.
 tor tpipe-walk { s: string, end: i64, i: i64, quote: i64, escape: i64, depth: i64, candidate: i64 } -> { trailing: i64, open: i64 }
 
-tpipe-walk = if(i >= end)
-| then -> { trailing: candidate, open: quote + depth }
-| else |> if(quote == 1)
-    | then |> tpipe-in-string(s, end, i, quote, escape, depth, candidate): r -> { r.trailing, r.open }
-    | else |> tpipe-outside(s, end, i, quote, escape, depth, candidate): r -> { r.trailing, r.open }
+tpipe-walk = switch()
+| [i >= end] -> { trailing: candidate, open: quote + depth }
+| [quote == 1] |> tpipe-in-string(s, end, i, quote, escape, depth, candidate): r -> { r.trailing, r.open }
+| default |> tpipe-outside(s, end, i, quote, escape, depth, candidate): r -> { r.trailing, r.open }
 
 tor tpipe-in-string { s: string, end: i64, i: i64, quote: i64, escape: i64, depth: i64, candidate: i64 } -> { trailing: i64, open: i64 }
 
-tpipe-in-string = if(escape == 1)
-| then |> tpipe-walk(s, end, i: i + 1, quote, escape: 0, depth, candidate): r -> { r.trailing, r.open }
-| else |> if(s[@intCast(i)] == 92)
-    | then |> tpipe-walk(s, end, i: i + 1, quote, escape: 1, depth, candidate): r -> { r.trailing, r.open }
-    | else |> if(s[@intCast(i)] == 34)
-        | then |> tpipe-walk(s, end, i: i + 1, quote: 0, escape: 0, depth, candidate): r -> { r.trailing, r.open }
-        | else |> tpipe-walk(s, end, i: i + 1, quote, escape: 0, depth, candidate): r -> { r.trailing, r.open }
+tpipe-in-string = switch()
+| [escape == 1] |> tpipe-walk(s, end, i: i + 1, quote, escape: 0, depth, candidate): r -> { r.trailing, r.open }
+| [s[@intCast(i)] == 92] |> tpipe-walk(s, end, i: i + 1, quote, escape: 1, depth, candidate): r -> { r.trailing, r.open }
+| [s[@intCast(i)] == 34] |> tpipe-walk(s, end, i: i + 1, quote: 0, escape: 0, depth, candidate): r -> { r.trailing, r.open }
+| default |> tpipe-walk(s, end, i: i + 1, quote, escape: 0, depth, candidate): r -> { r.trailing, r.open }
 
 tor tpipe-outside { s: string, end: i64, i: i64, quote: i64, escape: i64, depth: i64, candidate: i64 } -> { trailing: i64, open: i64 }
 
-tpipe-outside = if(s[@intCast(i)] == 34)
-| then |> tpipe-walk(s, end, i: i + 1, quote: 1, escape: 0, depth, candidate: 0): r -> { r.trailing, r.open }
-| else |> if(s[@intCast(i)] == 40 or s[@intCast(i)] == 91 or s[@intCast(i)] == 123)
-    | then |> tpipe-walk(s, end, i: i + 1, quote, escape: 0, depth: depth + 1, candidate: 0): r -> { r.trailing, r.open }
-    | else |> if(s[@intCast(i)] == 41 or s[@intCast(i)] == 93 or s[@intCast(i)] == 125)
-        | then |> tpipe-walk(s, end, i: i + 1, quote, escape: 0, depth: @max(0, depth - 1), candidate: 0): r -> { r.trailing, r.open }
-        | else |> if(s[@intCast(i)] == 124)
-            | then |> if(i + 1 < end and s[@intCast(i + 1)] == 62 and depth == 0)
-                | then |> tpipe-walk(s, end, i: i + 2, quote, escape: 0, depth, candidate: 1): r -> { r.trailing, r.open }
-                | else |> tpipe-walk(s, end, i: i + 1, quote, escape: 0, depth, candidate: 0): r -> { r.trailing, r.open }
-            | else |> if(s[@intCast(i)] == 32 or s[@intCast(i)] == 9 or s[@intCast(i)] == 13)
-                | then |> tpipe-walk(s, end, i: i + 1, quote, escape: 0, depth, candidate): r -> { r.trailing, r.open }
-                | else |> tpipe-walk(s, end, i: i + 1, quote, escape: 0, depth, candidate: 0): r -> { r.trailing, r.open }
+tpipe-outside = switch()
+| [s[@intCast(i)] == 34] |> tpipe-walk(s, end, i: i + 1, quote: 1, escape: 0, depth, candidate: 0): r -> { r.trailing, r.open }
+| [s[@intCast(i)] == 40 or s[@intCast(i)] == 91 or s[@intCast(i)] == 123] |> tpipe-walk(s, end, i: i + 1, quote, escape: 0, depth: depth + 1, candidate: 0): r -> { r.trailing, r.open }
+| [s[@intCast(i)] == 41 or s[@intCast(i)] == 93 or s[@intCast(i)] == 125] |> tpipe-walk(s, end, i: i + 1, quote, escape: 0, depth: @max(0, depth - 1), candidate: 0): r -> { r.trailing, r.open }
+| [s[@intCast(i)] == 124 and i + 1 < end and s[@intCast(i + 1)] == 62 and depth == 0] |> tpipe-walk(s, end, i: i + 2, quote, escape: 0, depth, candidate: 1): r -> { r.trailing, r.open }
+| [s[@intCast(i)] == 124] |> tpipe-walk(s, end, i: i + 1, quote, escape: 0, depth, candidate: 0): r -> { r.trailing, r.open }
+| [s[@intCast(i)] == 32 or s[@intCast(i)] == 9 or s[@intCast(i)] == 13] |> tpipe-walk(s, end, i: i + 1, quote, escape: 0, depth, candidate): r -> { r.trailing, r.open }
+| default |> tpipe-walk(s, end, i: i + 1, quote, escape: 0, depth, candidate: 0): r -> { r.trailing, r.open }
 
 tor tpipe { s: string, start: i64, end: i64 } -> { trailing: i64, open: i64 }
 
@@ -159,11 +151,10 @@ pub tor next-cur { cur: i64, boundary: i64 } -> i64
 next-cur -> cur + boundary
 
 pub tor slot-for { nc: i64 } -> i64
-slot-for = if(nc < 0)
-| then -> 0
-| else |> if(nc > 15)
-    | then -> 15
-    | else -> nc
+slot-for = switch()
+| [nc < 0] -> 0
+| [nc > 15] -> 15
+| default -> nc
 
 pub tor touch-for { cls: i64, cur: i64, boundary: i64 } -> i64
 touch-for = if(boundary == 1)
@@ -191,11 +182,10 @@ arm-flag = if(touch == 1 and (@mod(cls, 10) == 2 or @mod(cls, 10) == 3))
 
 // Arm table slot, capped at the fixed 32-slot arm-evidence bound.
 pub tor arm-slot-for { armcount: i64 } -> i64
-arm-slot-for = if(armcount < 0)
-| then -> 0
-| else |> if(armcount > 31)
-    | then -> 31
-    | else -> armcount
+arm-slot-for = switch()
+| [armcount < 0] -> 0
+| [armcount > 31] -> 31
+| default -> armcount
 
 pub tor arm-overflow-inc { armflag: i64, armcount: i64 } -> i64
 arm-overflow-inc = if(armflag == 1 and armcount >= 32)
@@ -203,11 +193,10 @@ arm-overflow-inc = if(armflag == 1 and armcount >= 32)
 | else -> 0
 
 pub tor verdict-for { mode: i64, closed: i64, tail_partial: i64 } -> i64
-verdict-for = if(closed == 0 or tail_partial == 1)
-| then |> if(mode == 1)
-    | then -> 2
-    | else -> 1
-| else -> 0
+verdict-for = switch()
+| [(closed == 0 or tail_partial == 1) and mode == 1] -> 2
+| [closed == 0 or tail_partial == 1] -> 1
+| default -> 0
 
 // The consumable machine itemization record. `count` sibling items occupy
 // starts/ends/arms/refusals/partials slots 0..count-1 (fixed 16-item slice
