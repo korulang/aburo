@@ -20,31 +20,65 @@ import std/io
 import std/parser
 import std/string
 
+// Revised 2026-11-30 against the semantic-parse-red oracle: productions no
+// longer end in `->` selections that discard needed children, and the flat
+// terminals are split so semantic units carry their own exact spans:
+//   * call exposes the verb as its own head leaf; `(`/`)` are kidless lits
+//     and non-empty argument text is a callargs child;
+//   * binding is the exact result-name leaf; the colon and its surrounding
+//     whitespace live in a separate bindsep node;
+//   * invocation/tail/armbody keep every part they bind, so chain structure
+//     survives as ordered pipe/call/tail children. tail has no always-empty
+//     terminal: a bare invocation keeps exactly one child, and recursion
+//     terminates on the non-recursive pipe alternative or trailing ws;
+//   * armhead splits the marker kind leaf from the branch-name leaf; the
+//     payload binding is an exact armbind node.
+// One measured parser-upstream constraint shapes the tree: a chain step can
+// only consume variable text through a headed part or a sub-rule, and both
+// become kids — only lit() is kidless, and lit is fixed text. Required or
+// optional whitespace therefore appears as explicit ws/bindsep/pipe-node
+// evidence rather than vanishing, so exact child indices differ from the
+// frozen oracle probe's whitespace-free expectation; every semantic unit
+// itself carries an exact span.
 std/parser:grammar(aburo-line)
 ! value v |> std/parser:match(v)
     | invocation i -> i
     | arm a -> a
 ! invocation v |> std/parser:match(v)
-    | call c |> std/parser:sub(binding): b |> std/parser:sub(tail): t -> c
-    | call c |> std/parser:sub(tail): t -> c
+    | call c |> std/parser:sub(bindsep): s |> std/parser:sub(binding): b |> std/parser:sub(tail): t
+    | call c |> std/parser:sub(bindsep): s |> std/parser:sub(binding): b
+    | call c |> std/parser:sub(tail): t
+    | call c
 ! call c |> std/parser:match(c)
-    | `[a-z][a-z-]*\([^()\n]*\)` x -> x
+    | `[a-z][a-z-]*` x |> std/parser:lit("(") |> std/parser:sub(callargs): a |> std/parser:lit(")")
+    | `[a-z][a-z-]*` x |> std/parser:lit("()")
+! callargs a |> std/parser:match(a)
+    | `[^()\n]+` x -> x
+! bindsep s |> std/parser:match(s)
+    | `[ \t]*:[ \t]*` x -> x
 ! binding b |> std/parser:match(b)
-    | `[ \t]*:[ \t]*[a-z_][a-z0-9_]*` x -> x
+    | `[a-z_][a-z0-9_]*` x -> x
 ! pipe p |> std/parser:match(p)
     | `[ \t]*\|>[ \t]*` x -> x
+! ws w |> std/parser:match(w)
+    | `[ \t]+` x -> x
 ! tail t |> std/parser:match(t)
-    | pipe p |> std/parser:sub(call): c |> std/parser:sub(tail): r -> c
-    | `[ \t]*` x -> x
+    | pipe p |> std/parser:sub(call): c |> std/parser:sub(tail): r
+    | pipe p |> std/parser:sub(call): c
+    | ws w -> w
 ! arm a |> std/parser:match(a)
-    | armhead h |> std/parser:sub(armtail): t -> h
+    | armhead h |> std/parser:sub(ws): w |> std/parser:sub(armbind): b |> std/parser:sub(armbody): x
+    | armhead h |> std/parser:sub(armbody): x
 ! armhead h |> std/parser:match(h)
-    | `[|!][ \t]*[a-z][a-z-]*` x -> x
-! armtail t |> std/parser:match(t)
-    | `[ \t]+[a-z_][a-z0-9_]*` b |> std/parser:sub(armbody): x -> b
-    | `[ \t]*` e |> std/parser:sub(armbody): x -> e
+    | `[|!]` k |> std/parser:sub(ws): w |> std/parser:sub(armname): n
+    | `[|!]` k |> std/parser:sub(armname): n
+! armname n |> std/parser:match(n)
+    | `[a-z][a-z-]*` x -> x
+! armbind b |> std/parser:match(b)
+    | `[a-z_][a-z0-9_]*` x -> x
 ! armbody b |> std/parser:match(b)
-    | pipe p |> std/parser:sub(call): c |> std/parser:sub(tail): t -> c
+    | pipe p |> std/parser:sub(call): c |> std/parser:sub(tail): t
+    | pipe p |> std/parser:sub(call): c
     | `[ \t]*` x -> x
 
 pub tor shape-code { s: string } -> i64
@@ -151,6 +185,26 @@ open-inc = if(@mod(cls, 10) == 4 or (@mod(cls, 10) == 0 and pos < source_len))
 | then -> 1
 | else -> 0
 
+// 1 when this line is an outcome/effect arm line that attaches to a current
+// item — the arm-ownership evidence condition.
+pub tor arm-flag { cls: i64, touch: i64 } -> i64
+arm-flag = if(touch == 1 and (@mod(cls, 10) == 2 or @mod(cls, 10) == 3))
+| then -> 1
+| else -> 0
+
+// Arm table slot, capped at the fixed 32-slot arm-evidence bound.
+pub tor arm-slot-for { armcount: i64 } -> i64
+arm-slot-for = if(armcount < 0)
+| then -> 0
+| else |> if(armcount > 31)
+    | then -> 31
+    | else -> armcount
+
+pub tor arm-overflow-inc { armflag: i64, armcount: i64 } -> i64
+arm-overflow-inc = if(armflag == 1 and armcount >= 32)
+| then -> 1
+| else -> 0
+
 pub tor verdict-for { mode: i64, closed: i64, tail_partial: i64 } -> i64
 verdict-for = if(closed == 0 or tail_partial == 1)
 | then |> if(mode == 1)
@@ -158,19 +212,30 @@ verdict-for = if(closed == 0 or tail_partial == 1)
     | else -> 1
 | else -> 0
 
-// Itemize one source turn and print the machine-inspectable record stream.
-// The fixed 16-item table is an explicit conformance-slice bound; overflow is
-// counted and printed rather than silently dropped.
-pub tor itemize { source: string, mode: i64 }
+// The consumable machine itemization record. `count` sibling items occupy
+// starts/ends/arms/refusals/partials slots 0..count-1 (fixed 16-item slice
+// bound). `armcount` attached arm lines occupy armstarts/armends/armitems
+// slots 0..armcount-1 in source order (fixed 32-slot bound, overflow counted
+// in armoverflow); armitems[n] is the owning item index of arm n, so arm
+// ownership joins line spans to items without duplicating itemization.
+// Itemize one source turn, print the machine-inspectable record stream, and
+// return the same evidence as a consumable record. The fixed 16-item table
+// is an explicit conformance-slice bound; overflow is counted and printed
+// rather than silently dropped.
+pub tor itemize { source: string, mode: i64 } -> { count: i64, starts: [16]i64, ends: [16]i64, arms: [16]i64, refusals: [16]i64, partials: [16]i64, armcount: i64, armstarts: [32]i64, armends: [32]i64, armitems: [32]i64, armoverflow: i64, verdict: i64, open_layout: i64, overflow: i64 }
 
 itemize = capture {
     pos: 0[i64], cur: -1[i64], count: 0[i64], tail_partial: 0[i64], open_layout: 0[i64], overflow: 0[i64],
+    armcount: 0[i64], armoverflow: 0[i64],
     paren: 0[i64], brace: 0[i64], bracket: 0[i64], quote: 0[i64], esc: 0[i64], backtick: 0[i64],
     starts: [16]i64{ 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0 },
     ends: [16]i64{ 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0 },
     arms: [16]i64{ 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0 },
     refusals: [16]i64{ 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0 },
-    partials: [16]i64{ 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0 }
+    partials: [16]i64{ 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0 },
+    armstarts: [32]i64{ 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0 },
+    armends: [32]i64{ 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0 },
+    armitems: [32]i64{ 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0 }
 }
 ! as a |> std/string:split(s: source, sep: "\n")
     ! piece line |> classify-line(line): cls
@@ -182,6 +247,9 @@ itemize = capture {
         |> touch-for(cls, a.cur, boundary): touch
         |> line-refusal(shape, cls, touch): lineref
         |> open-inc(cls, a.pos, source_len: @as(i64, @intCast(source.len))): openinc
+        |> arm-flag(cls, touch): armflag
+        |> arm-slot-for(a.armcount): aslot
+        |> arm-overflow-inc(armflag, a.armcount): armoverinc
         |> captured {
             pos: a.pos + @as(i64, @intCast(line.len)) + 1,
             cur: nc,
@@ -189,11 +257,16 @@ itemize = capture {
             tail_partial: a.tail_partial * (1 - touch) + @divTrunc(cls, 10) * touch,
             open_layout: a.open_layout + openinc,
             overflow: a.overflow + @as(i64, @intFromBool(nc >= 16)) * boundary,
+            armcount: a.armcount + armflag,
+            armoverflow: a.armoverflow + armoverinc,
             starts[@as(usize, @intCast(slot))]: a.starts[@as(usize, @intCast(slot))] * (1 - boundary) + a.pos * boundary,
             ends[@as(usize, @intCast(slot))]: a.ends[@as(usize, @intCast(slot))] * (1 - touch) + (a.pos + @as(i64, @intCast(line.len))) * touch,
             arms[@as(usize, @intCast(slot))]: a.arms[@as(usize, @intCast(slot))] + @as(i64, @intFromBool(@mod(cls, 10) == 2 or @mod(cls, 10) == 3)) * touch,
             refusals[@as(usize, @intCast(slot))]: a.refusals[@as(usize, @intCast(slot))] + @as(i64, @intFromBool(a.refusals[@as(usize, @intCast(slot))] == 0)) * lineref,
-            partials[@as(usize, @intCast(slot))]: a.partials[@as(usize, @intCast(slot))] + (1 - a.partials[@as(usize, @intCast(slot))]) * @divTrunc(cls, 10) * touch
+            partials[@as(usize, @intCast(slot))]: a.partials[@as(usize, @intCast(slot))] + (1 - a.partials[@as(usize, @intCast(slot))]) * @divTrunc(cls, 10) * touch,
+            armstarts[@as(usize, @intCast(aslot))]: a.armstarts[@as(usize, @intCast(aslot))] * (1 - armflag) + a.pos * armflag,
+            armends[@as(usize, @intCast(aslot))]: a.armends[@as(usize, @intCast(aslot))] * (1 - armflag) + (a.pos + @as(i64, @intCast(line.len))) * armflag,
+            armitems[@as(usize, @intCast(aslot))]: a.armitems[@as(usize, @intCast(aslot))] * (1 - armflag) + nc * armflag
         }
         |> for(line)
             ! each ch |> captured {
@@ -209,7 +282,7 @@ itemize = capture {
     |> verdict-for(mode, closed: finalclosed, r.tail_partial): verdict
     |> for(0..@as(usize, @intCast(r.count)))
         ! each i |> print-item(index: @as(i64, @intCast(i)), start: r.starts[i], end: r.ends[i], arms: r.arms[i], refusal: r.refusals[i], partial: r.partials[i])
-    | done |> print-summary(items: r.count, verdict, r.open_layout, r.overflow)
+    | done |> print-summary(items: r.count, verdict, r.open_layout, r.overflow): _ -> { r.count, r.starts, r.ends, r.arms, r.refusals, r.partials, r.armcount, r.armstarts, r.armends, r.armitems, r.armoverflow, verdict, r.open_layout, r.overflow }
 
 pub tor print-item { index: i64, start: i64, end: i64, arms: i64, refusal: i64, partial: i64 }
 print-item = std/io:print.ln("item {{ index:d }} span={{ start:d }}..{{ end:d }} arms={{ arms:d }} refusal={{ refusal:d }} partial={{ partial:d }}")
