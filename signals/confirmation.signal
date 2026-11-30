@@ -1,0 +1,6 @@
+name: confirmation
+kind: inferred
+shape: categorical
+face: in
+membrane: true
+note: an executable result confirmed an existing belief without overturning its shape
