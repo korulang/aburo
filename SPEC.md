@@ -374,9 +374,13 @@ The exact grammar and update protocol remain **OPEN**, but the design pressure i
 
 Capture semantics must be reconciled with yield-only effect branches. Updates inside `!` handlers must have deterministic ordering and cancellation behavior. Asynchronous or concurrent mutation semantics are not part of the initial surface.
 
-Nested captures are part of the required semantic direction. Without them, independent accumulators cannot compose across nested loops and subcomputations without being manually merged into one monolithic cell. Koru's nested-capture pressure shows the necessary rule: field names in live nested captures cannot shadow. Because every field name is unique in the live capture stack, an unqualified `captured` field routes unambiguously to its owning cell.
+Nested captures are part of the required semantic direction. Without them, independent accumulators cannot compose across nested loops and subcomputations without being manually merged into one monolithic cell. Aburo's routing rule is explicit rather than implicit: every capture is named, and capture fields are always read and written through fully qualified capture paths. A `captured` block never infers its target cell from an unqualified field name.
 
-A single `captured` update may therefore refer to fields in multiple live captures. All field expressions are read against the pre-update snapshot before any writes are applied. This preserves cross-cell consistency and avoids ordering-dependent partial mutation. Binding-qualified routing is not initial Aburo surface because the no-shadowing rule makes it unnecessary.
+Because qualification is mandatory, nested captures may reuse field names. The capture root name — not the field name alone — determines the target. Capture root names participate in the same program/session uniqueness discipline as store and grid root names: collisions are refused rather than resolved through shadowing or pass order.
+
+A single `captured` update may span multiple named captures when its write paths are fully qualified. All field expressions are read against the pre-update snapshot before any writes are applied. This preserves cross-cell consistency and avoids ordering-dependent partial mutation.
+
+This model makes capture structurally similar to store and grid: a named mutable container with explicit structured writes. Koru's `! as` capture aliasing and terminal capture-read machinery are therefore not presumed to be necessary in Aburo. The exact lifecycle grammar remains **OPEN**, but implicit unqualified capture routing is ruled out.
 
 `capture`/`captured` and `stored` blocks are native Aburo language forms even though Koru implements much of this machinery through user-space `Source`-parameter control constructs. Their simplicity in Koru is evidence that the semantic surface is small; first-classing it in Aburo removes the need to reproduce Koru's user-space control machinery.
 
@@ -586,11 +590,12 @@ These cases must become executable probes before implementation choices harden.
 | C-053 | iterating store/grid | required; exact iteration protocol pending |
 | C-054 | `stored { ... }` structured write | required for store/grid; exact grammar pending |
 | C-055 | heap-based list type | outside initial surface |
-| C-056 | nested captures with unique field names | legal and required |
-| C-057 | shadowing a live nested-capture field name | refused |
-| C-058 | one `captured` update spanning multiple live capture cells | legal; pre-update snapshot semantics |
+| C-056 | nested named captures reusing field names | legal when fully qualified |
+| C-057 | unqualified capture field write | refused |
+| C-058 | one `captured` update spanning multiple named capture cells | legal when fully qualified; pre-update snapshot semantics |
 | C-059 | store/grid root-name collision in one program/session | refused |
 | C-060 | same-kind store/store or grid/grid root-name collision | refused |
+| C-061 | capture root-name collision with another live state container | refused |
 
 ## 17. Immediate implementation order
 

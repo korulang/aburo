@@ -46,7 +46,7 @@ There is no compile/test/lint command yet. Do not invent one as a placeholder. T
 - **Do not flatten mixed effect/outcome protocols.** `| done` after an effect handler is ambiguous in a flat line; multi-line leading arms are canonical while nesting grammar is pinned.
 - **No Koru destructuring or forced punning in arm bindings.** Bind the whole payload and access fields explicitly as `binding.a`.
 - **No general mutable variables.** `const` is immutable naming; capture/store/grid are first-class language constructs; `stored` writes update store/grid; no reactivity, proto machinery, SOA contract, or heap-list type.
-- **Nested captures are required.** Live capture field names cannot shadow; unqualified `captured` fields route to their owning cell and may span multiple cells in one snapshot update.
+- **Nested captures are required and always named.** Capture fields are fully qualified in reads and writes; unqualified capture routing is ruled out. Capture root names share the state-container uniqueness rule.
 - **State-container root names are unique per program/session.** Store/store, grid/grid, and store/grid collisions are refused rather than resolved through shadowing.
 - **The compile-time vision is aspirational.** Program manipulation and compiler migration must not distort the first resource-bridge nucleus.
 - **The membrane gate is mandatory.** Every commit needs both `## World Model` and `## Membrane` sections.
