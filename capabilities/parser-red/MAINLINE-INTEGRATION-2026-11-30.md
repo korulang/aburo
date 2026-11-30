@@ -58,3 +58,14 @@ RESULTS: 2/3 passed, 1 failed
 ```
 
 Thus X-001 is no longer a missing-implementation red. The sole remaining parser-red row is the upstream multi-pattern `std/regex:scan` gap.
+
+## REGEX-MULTIPATTERN landed
+
+After multi-pattern `std/regex:scan` was cherry-picked into `/Users/larsde/src/koru` branch `recwar/collapse-land` as `700abc972`, the full parser-red board went green:
+
+```text
+RESULTS: 3/3 passed
+FIXED parser red upstream regex multipattern — was ✗, now ✓
+```
+
+All three original parser-red gaps are now closed on the local integration branch.
