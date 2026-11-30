@@ -43,6 +43,14 @@ This does not prevent growth through the resource bridge. Reusable implementatio
 
 **OPEN:** whether user-defined verbs persist across bridge turns or are scoped only to the program/turn in which they are defined.
 
+### 1.2 Vocabulary-parametric runtimes — RULED direction
+
+Aburo does not have one monolithic application runtime. A Koru program constructs an Aburo runtime by registering and promoting a vocabulary of Koru-backed resources into the bridge. The generic Aburo interpreter evaluates the language; the registered vocabulary determines what world that interpreter operates.
+
+This follows the vocabulary-parametric bridge direction measured in Kopium: a register/declaration surface derives the operative grammar, enforcement, vocabulary, prompt/introspection, and lifecycle behavior rather than requiring a bespoke interpreter per domain. The Aburo version must additionally promote the Koru resource information required here: outcome branches, yield-only effects, base resource types, phantom custody, and drainability classification.
+
+An Advent of Code runtime is therefore not “the Aburo implementation” and not a separate language. It is a small Koru program that constructs an Aburo runtime with the puzzle/domain capabilities exposed as resource verbs. Twenty-line runtimes are an aspiration and design pressure, not a measured claim. The plumbing target is small because reusable implementation belongs in Koru resources and the generic Aburo interpreter, not in repeated runtime-specific glue.
+
 ## 2. The execution model
 
 An Aburo reply is a **turn**. A turn contains one or more **items**.
@@ -649,6 +657,7 @@ These cases must become executable probes before implementation choices harden.
 | C-076 | ambiguous-drain resource live at teardown without policy | machine-inspectable undrainable-resource outcome |
 | C-077 | teardown choosing between ambiguous dischargers | refused; no silent domain choice |
 | C-078 | resource state with no visible drain path | reported; must not be silently dropped |
+| C-079 | Koru program constructing an Aburo runtime by registering vocabulary | required architecture; exact registration API pending |
 
 ## 17. Immediate implementation order
 

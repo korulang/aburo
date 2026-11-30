@@ -34,6 +34,8 @@ The specification is a draft seeded from design discussion and measured behavior
 
 Aburo should be implemented in pure Koru. It is not a freestanding host-native interpreter: Aburo runs through a Koru resource bridge, and the bridge is part of the language's execution contract. Whatever substrate Koru itself uses beneath that bridge is an implementation detail, not part of Aburo's language surface.
 
+Runtimes are vocabulary-parametric. A small Koru program constructs an Aburo runtime by registering and promoting the resources of a world — files, parsing, puzzle capabilities, application services — into the bridge. The generic interpreter stays constant; the registered vocabulary determines what the language can operate.
+
 The parser should use `std/regex` for terminal recognition and `std/parser` for grammatical structure where practical, extending them where Aburo's partial-input and error-recovery semantics require it.
 
 That implementation work is itself a forcing function for Koru's standard library. It should not be treated as a port of the existing bridge interpreter. The existing interpreter is evidence and reference material, not the design authority.
