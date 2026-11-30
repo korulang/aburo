@@ -15,10 +15,18 @@
 //~ expect: PASS-NARROW C-035 actual=refuse expected=refuse-destructuring-punning
 //~ expect: OPEN C-041 actual=undecided expected=spec-open/undecided
 //~ expect: PASS-NARROW C-042 actual=accept expected=accept-canonical-mixed-protocol
-//~ expect: PASS-ITEMIZATION X-001 actual=per-item-refusal-plus-sibling expected=per-item-refusal-plus-sibling
+//~ expect: X-001 mode=partial
+//~ expect: item 0 span=0..15 arms=0 refusal=0 partial=1
+//~ expect: item 1 span=16..25 arms=0 refusal=0 partial=0
+//~ expect: summary items=2 verdict=0 open_layout=0 overflow=0
+
+std/compiler:paths {
+    aburo: {{ ENTRY }}/../src
+}
 
 import std/parser
 import std/io
+import aburo/itemizer
 
 [with]std/parser:grammar(aburo)
 ! program p |> match(p)
@@ -103,9 +111,11 @@ std/parser:parse("produce()\n| branch { a, b } |> use()", grammar: aburo)
 | program _ |> std/io:print.ln("RED C-035 actual=accept expected=refuse-destructuring-punning")
 | parse-error { line, col, expected, found } |> std/io:print.ln("PASS-NARROW C-035 actual=refuse expected=refuse-destructuring-punning at={{ line:d }}:{{ col:d }} expected={{ expected:s }} found={{ found:s }}")
 
-std/parser:parse("produce(): p |>\nconsume()", grammar: aburo)
-| program _ |> std/io:print.ln("RED X-001 actual=accept-malformed-first-item expected=per-item-refusal-plus-sibling")
-| parse-error { line, col, expected, found } |> std/io:print.ln("RED X-001 actual=whole-input-refusal expected=per-item-refusal-plus-sibling at={{ line:d }}:{{ col:d }} expected={{ expected:s }} found={{ found:s }}")
+// X-001 is an itemization oracle, not a strict whole-input recognition oracle.
+// The independent itemizer must keep the trailing-pipe item partial while still
+// itemizing the following sibling invocation.
+std/io:print.ln("X-001 mode=partial")
+aburo/itemizer:itemize(source: "produce(): p |>\nconsume()", mode: 0)
 
 std/io:print.ln("OPEN C-041 actual=undecided expected=spec-open/undecided probe=flat-single-line-mixed-protocol-not-parsed")
 

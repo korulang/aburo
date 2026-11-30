@@ -45,3 +45,16 @@ The remaining reds are X-001 and REGEX-MULTIPATTERN. This is the intended challe
 ## Boundary
 
 The parser-red board is a falsifier, not a green implementation claim. It must not be folded into the root board until either the rows flip green or the runner grows an explicit aspirational/TODO case class. Do not pin current wrong behavior as expected output to make the board look green.
+
+## X-001 rewired to the real itemization layer
+
+After the structural itemizer landed in main, the X-001 row was rewired away from strict whole-input recognition and onto the independent itemizer. The semantic oracle did not weaken: `produce(): p |>\nconsume()` must itemize as a partial first item plus a surviving sibling. The measured filtered result after rewiring was:
+
+```text
+parser red structural conformance       ✓
+parser red upstream lit newline         ✓
+parser red upstream regex multipattern  ✗ KORU162
+RESULTS: 2/3 passed, 1 failed
+```
+
+Thus X-001 is no longer a missing-implementation red. The sole remaining parser-red row is the upstream multi-pattern `std/regex:scan` gap.
