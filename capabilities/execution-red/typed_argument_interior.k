@@ -45,6 +45,7 @@ std/parser:grammar(aburo-line)
     | `[a-z][a-z-]*` x |> std/parser:lit("()")
 ! callargs a |> std/parser:match(a)
     | arglabel l |> std/parser:sub(argsep): s |> std/parser:sub(argnest): n
+    | arglabel l |> std/parser:sub(argsep): s |> std/parser:sub(argaccess): f
     | arglabel l |> std/parser:sub(argsep): s |> std/parser:sub(argref): r
     | `[^()\n]+` x -> x
 ! arglabel l |> std/parser:match(l)
@@ -52,6 +53,16 @@ std/parser:grammar(aburo-line)
 ! argsep s |> std/parser:match(s)
     | `[ \t]*:[ \t]*` x -> x
 ! argref r |> std/parser:match(r)
+    | `[a-z_][a-z0-9_]*` x -> x
+! argaccess f |> std/parser:match(f)
+    | argref r |> std/parser:sub(argdot): d |> std/parser:sub(argfield): n |> std/parser:sub(argaccesstail): t
+    | argref r |> std/parser:sub(argdot): d |> std/parser:sub(argfield): n
+! argaccesstail t |> std/parser:match(t)
+    | argdot d |> std/parser:sub(argfield): n |> std/parser:sub(argaccesstail): r
+    | argdot d |> std/parser:sub(argfield): n
+! argdot d |> std/parser:match(d)
+    | `\.` x -> x
+! argfield n |> std/parser:match(n)
     | `[a-z_][a-z0-9_]*` x -> x
 ! argnest n |> std/parser:match(n)
     | `[a-z][a-z-]*` x |> std/parser:lit("(") |> std/parser:sub(callargs): a |> std/parser:lit(")")

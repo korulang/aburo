@@ -25,3 +25,9 @@ koru/regressions:case(exec red nested invocation refusal boundary) {
   "category": ["execution", "arguments", "refusal-boundary"],
   "tags": ["execution-red", "C-003", "nested-invocation", "refusal-class", "vertical-003"]
 }
+
+koru/regressions:case(exec red field access interior) {
+  "file": "field_access_interior.k",
+  "category": ["execution", "arguments", "strict-parse"],
+  "tags": ["execution-red", "C-003", "field-access", "typed-argument-protocol", "vertical-003"]
+}
