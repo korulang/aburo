@@ -252,9 +252,28 @@ Aburo inherits Koru's canonicalization rules for degenerate wrappers:
 
 Together these rules make projected contracts deterministic. Without them, two implementations with the same meaning could expose different public shapes merely because one carried a unary wrapper.
 
-The initial user-defined verb surface deliberately excludes Koru's broader control machinery: no effect branches, optional branches, panic branches, or arbitrary compile-time control forms. `when`-style guards versus pattern matching remain **OPEN** and must be decided from executable pressure, especially the Advent of Code workloads, rather than imported merely because Koru is expressive enough to support them.
+The initial user-defined verb surface deliberately excludes Koru's broader control machinery: no effect branches, optional branches, panic branches, or arbitrary compile-time control forms. `when`-style guards versus pattern matching remain **OPEN** and must be decided from executable pressure, especially the Advent of Code workloads, rather than imported merely because Koru is expressive enough to support them. Structured control is separate from that question and is ruled below.
 
-## 8. Effect branches and control forms
+## 8. Control forms
+
+### 8.1 Language-owned structured control — RULED direction
+
+Aburo does not inherit Koru's user-space keyword machinery for its initial control forms. Implementing that machinery would import precisely the open compile-time/control-form complexity Aburo is deliberately avoiding. Instead, `if`, `for`, and `while` are language-owned structured control constructs.
+
+This is an ownership ruling, not yet a final grammar ruling. Their exact spellings, block structure, expression/statement status, and relationship to wire items must be pinned by conformance probes. The ruling is that these forms belong to the core language rather than to user-defined control-flow machinery.
+
+The reasons are structural:
+
+- interpreted Aburo needs a small, direct way to express native computation;
+- closed core forms are easier to analyze, budget, introspect, and teach than open user-space control forms;
+- Advent of Code-style workloads require conditional execution and iteration before they require guards or pattern matching;
+- keeping these forms core prevents the language from depending on Koru's compile-time control machinery merely to express ordinary programs.
+
+`for` is naturally bounded by its iterated input. `while` is not. Therefore `while` is language-owned but never a license for unaccountable execution: the interpreter must have execution budgeting, interruption, or cancellation semantics capable of stopping runaway loops. Remote side effects inside loops remain especially cost-sensitive and must not be hidden by syntax.
+
+Guards and pattern matching are deferred not because they are unimportant, but because they answer a different question: value discrimination and decomposition. `if`, `for`, and `while` answer the prior question: how native Aburo computation controls execution at all.
+
+### 8.2 Effect branches and open control machinery
 
 Koru distinguishes terminal outcome arms (`|`) from effect branches (`!`). The distinction is meaningful:
 
@@ -427,6 +446,9 @@ These cases must become executable probes before implementation choices harden.
 | C-028 | unary complex payload `{ illegal: i32 }` | canonically collapses to `i32` |
 | C-029 | unary continuation-only verb shape | refused; direct `->` required |
 | C-030 | distinct branch names with distinct payload shapes | legal when each branch is internally consistent |
+| C-031 | language-owned `if` control | required; exact spelling and composition status pending |
+| C-032 | language-owned `for` control | required; exact spelling and iteration domain pending |
+| C-033 | language-owned `while` control | required; must remain interruptible/budgeted |
 
 ## 16. Immediate implementation order
 
