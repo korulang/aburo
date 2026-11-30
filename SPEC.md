@@ -19,7 +19,7 @@ Aburo is an interpreted composition language for partial programs operating pers
 Aburo is **RULED**:
 
 - a separate language in the Koru family, not a Koru profile or wire encoding;
-- implemented in as much pure Koru as practical;
+- implemented in pure Koru;
 - small, inspectable, teachable, and bounded;
 - lenient in execution while strict about dataflow and meaning.
 
