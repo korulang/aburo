@@ -40,6 +40,10 @@ _Avoid_: resource, handle, bridge object when copied data is meant
 A live bridge-hosted custodied entity behind an opaque bridge reference. It carries contract state, obligations, provenance, and lifecycle metadata until discharged or expired under explicit bridge policy.
 _Avoid_: object, pointer, variable, silo when the hosted entity itself is meant
 
+**Argument protocol**:
+The small typed grammar allowed inside invocation arguments. It is for named fields, literals, binding references, and field access; it is not a general expression language and never contains nested invocation.
+_Avoid_: expression language, argument AST when used loosely
+
 ## Example dialogue
 
 Dev: “Should the evaluator consume the parse record directly?”

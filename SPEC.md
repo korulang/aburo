@@ -510,6 +510,35 @@ The exact initial value model is open. It must be specified before implementatio
 
 They do not import Koru's compile-time transformation semantics merely by existing. Their exact literal spellings, evaluation rules, and relationship to program values remain **OPEN**.
 
+### 10.1 Typed argument protocol — RULED direction
+
+Initial invocation arguments are a small typed protocol grammar, not a general expression language. The initial node kinds are:
+
+- named fields such as `value: p`;
+- literals as ruled by the value model;
+- binding references such as `p`;
+- field access such as `payload.floor`.
+
+Every node must carry exact source-global provenance, with punctuation and trivia recoverable through immutable source evidence. This representation exists so lowering can construct typed execution input without reparsing and so surgical program transformation can cite introductions, references, fields, and separators precisely.
+
+**RULED:** nested invocation is illegal inside argument expressions. This shape is refused:
+
+```text
+consume(value: other-verb(p))
+```
+
+The required composition shape is explicit sequencing:
+
+```text
+other-verb(p): binding |> consume(value: binding)
+```
+
+This is a language-shaping rule, not a temporary parser limitation. It keeps invocation order and side effects visible in composition structure, prevents hidden evaluation order, and preserves a flatter program representation that is easier to inspect, transform, and execute honestly.
+
+Closures and anonymous function values are outside the initial argument surface. This avoids Koru-style lexical escape/capture machinery in the first evaluator nucleus. It does not eliminate binding visibility questions: resource custody belongs to the bridge, but whether a name is visible still belongs to the runtime/session and evaluation seams.
+
+Arithmetic, comparison, operators, and richer expression forms are outside the initial argument protocol. They belong to the separate native-computation expression lane when capture updates, `if`, `switch`, `for`, and `while` verticals force them. The argument protocol may expand later through its own tracer vertical rather than silently becoming a general expression language.
+
 ## 11. Parsing architecture — PROPOSED direction
 
 Aburo should use layered parsing:
@@ -720,6 +749,9 @@ These cases must become executable probes before implementation choices harden.
 | C-096 | file handle represented through bridge | opaque reference to contract-stateful resource activation required |
 | C-097 | resource activation lifecycle evidence | state/history/provenance/last-touch metadata machine-inspectable where available |
 | C-098 | use after policy-driven auto-discharge | machine-inspectable custody failure; no fabricated success |
+| C-099 | nested invocation inside argument expression | refused |
+| C-100 | explicit chain decomposition of nested invocation pressure | required |
+| C-101 | closure or anonymous function in argument expression | outside initial surface |
 
 ## 17. Immediate implementation order
 
