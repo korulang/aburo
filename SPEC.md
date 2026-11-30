@@ -285,11 +285,13 @@ The resource bridge is a multi-runtime capability membrane, not an Aburo-private
 
 This direction makes the bridge a sandbox boundary as well as a composition substrate. A Lua or Python runtime exposed only through bridge capabilities can be locked down to the vocabulary, resources, budgets, and custody rules the bridge chooses to expose. The same is true for a second Aburo runtime.
 
-Serializable references are attractive because they make cross-runtime transfer, persistence, inspection, and controlled delegation possible. They are also dangerous for the same reason: a reference is a capability. Serialization, transmission, revocation, expiration, and authority amplification must therefore be explicit bridge semantics rather than accidental byte encoding.
+Serializable references are attractive because they make cross-runtime transfer, inspection, and controlled delegation possible within the authority and lifetime of the issuing bridge. They are also dangerous for the same reason: a reference is a capability. Serialization, transmission, revocation, expiration, and authority amplification must therefore be explicit bridge semantics rather than accidental byte encoding.
 
 **RULED:** plain immutable values are not bridge resources merely because they cross a runtime boundary. Integers, booleans, characters, immutable text, and immutable data structures cross by value/serialization or ordinary call representation. They may be interned or shared as an implementation optimization, but semantically they are copied data, not custodied authority.
 
 **RULED:** custodied or capability-bearing entities — files, sockets, processes, transactions, connections, stateful host objects, and other non-copyable world objects — live in the bridge as first-class resource activations behind opaque references. A resource activation carries its contract state machine, phantom/custody obligations, transition history, provenance, and operational metadata such as creation and last-touch evidence where available.
+
+**RULED:** the bridge does not generically persist or reconstitute the intrinsic state of a resource activation. A file handle, socket, process, or connection is a live host capability, not durable data. A serialized reference is an opaque authority token valid only within the lifetime, scope, and policy of the issuing bridge; bridge/process death invalidates or tombstones it. Audit logs, transition history, and provenance may be persisted as evidence, but they do not recreate the resource. Domain-specific checkpointing or reacquisition must be explicit capability behavior, never generic bridge persistence.
 
 The bridge may support lifecycle policies such as idle expiration, memory-pressure eviction, or time-based auto-discharge. These are operator/bridge policies, not hidden language semantics. They must be explicit, observable, contract-respecting, and machine-inspectable. Auto-discharge must never silently fabricate success, erase evidence, or violate a visible obligation; subsequent use of a discharged reference must produce the ruled custody failure.
 
@@ -752,6 +754,7 @@ These cases must become executable probes before implementation choices harden.
 | C-099 | nested invocation inside argument expression | refused |
 | C-100 | explicit chain decomposition of nested invocation pressure | required |
 | C-101 | closure or anonymous function in argument expression | outside initial surface |
+| C-102 | serialized bridge reference after issuing bridge/process death | invalid or tombstoned; no generic resource reconstitution |
 
 ## 17. Immediate implementation order
 
