@@ -89,11 +89,19 @@ This means “a file resource,” not “a file in any particular phantom state.
 
 Obligations originate in Koru-side resource contracts and are carried by the bridge as metadata associated with resource handles and bindings. Ordinary verb dispatch is the only discharge mechanism visible to Aburo. When a resource verb consumes or discharges a resource according to its contract, the bridge records that transition. Aburo authors cannot fabricate obligations, discharge them by syntax alone, or annotate phantom state manually.
 
-The consequence is deliberate: resource custody errors are runtime failures rather than static guarantees. A double close, use-after-close, or use of a resource in the wrong custody state must fail as a machine-inspectable runtime outcome. Aliases do not create independent custody; discharging a resource invalidates the shared handle for all aliases.
+The resource bridge must use Koru-side declarations to classify resource drainability when resource types and verbs are registered. Because Koru contracts carry phantom state on inputs, outputs, and branches, registration can know whether a resource state has a canonical discharge path, multiple valid discharge paths, or no discharge path visible to the bridge. This is bridge metadata, not Aburo surface syntax.
+
+The drain classes are semantically distinct:
+
+- **canonical drain** — exactly one safe discharge transition is available, so teardown may discharge automatically;
+- **ambiguous drain** — multiple valid discharge transitions exist, such as commit versus rollback, so teardown must not choose silently;
+- **no visible drain** — the bridge cannot discharge the resource state and must report it rather than dropping it silently.
+
+The consequence is deliberate: resource custody errors are runtime failures rather than static guarantees. A double close, use-after-close, commit-then-rollback, or use of a resource in the wrong custody state must fail as a machine-inspectable runtime outcome. Aliases do not create independent custody; discharging a resource invalidates the shared handle for all aliases.
 
 Discharged resources are no longer live or dispatchable. The bridge may retain tombstone/provenance information for inspection even when the live resource is gone; erasing all evidence is not required and would weaken diagnostics.
 
-Aburo runtime teardown must drain any live resources that were not explicitly drained. Teardown must use deterministic dependency-aware ordering, but its exact mechanism and reporting surface remain **OPEN**. Automatic teardown is a safety boundary, not permission to hide outstanding-resource information.
+Aburo runtime teardown must drain live canonical-drain resources that were not explicitly drained. Teardown must use deterministic dependency-aware ordering. Ambiguous-drain resources require an explicit discharge decision before teardown, or an explicit drain policy supplied through a mechanism yet to be specified. If neither exists, teardown must produce a machine-inspectable undrainable-resource outcome rather than choosing commit, rollback, close, free, or any other ambiguous transition on the author's behalf. Exact drain-policy grammar and reporting surfaces remain **OPEN**. Automatic teardown is a safety boundary, not permission to hide outstanding-resource information.
 
 This is not Koru's static phantom proof system. In particular, a base-typed user-defined verb does not by itself tell callers whether it borrows or consumes a resource. Runtime custody checking is the authoritative initial enforcement model. Static or inferred custody projection through user-defined verbs may become possible later, but is not required for the first implementation.
 
@@ -633,8 +641,14 @@ These cases must become executable probes before implementation choices harden.
 | C-068 | phantom annotation such as `*File<opened>` in Aburo verb head | outside initial surface |
 | C-069 | double discharge of one resource | machine-inspectable runtime failure |
 | C-070 | use-after-discharge through any alias | machine-inspectable runtime failure |
-| C-071 | runtime teardown with live resources | deterministic dependency-aware drain required |
+| C-071 | runtime teardown with live canonical-drain resources | deterministic dependency-aware automatic drain required |
 | C-072 | user-defined verb borrow/consume custody in projected contract | not statically guaranteed initially |
+| C-073 | resource registration drainability classification | canonical/ambiguous/no-visible-drain metadata required |
+| C-074 | commit-then-rollback through one resource handle | machine-inspectable runtime failure |
+| C-075 | ambiguous-drain resource explicitly discharged before teardown | legal; no undrainable-resource outcome |
+| C-076 | ambiguous-drain resource live at teardown without policy | machine-inspectable undrainable-resource outcome |
+| C-077 | teardown choosing between ambiguous dischargers | refused; no silent domain choice |
+| C-078 | resource state with no visible drain path | reported; must not be silently dropped |
 
 ## 17. Immediate implementation order
 
