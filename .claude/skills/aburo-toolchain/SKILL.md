@@ -45,7 +45,7 @@ There is no compile/test/lint command yet. Do not invent one as a placeholder. T
 - **Yield-only effect branches are initial surface.** `! each`/`| done` style repeated delivery is legal, but handlers cannot return continuations into producers; bidirectional Koru effects are out of scope.
 - **Do not flatten mixed effect/outcome protocols.** `| done` after an effect handler is ambiguous in a flat line; multi-line leading arms are canonical while nesting grammar is pinned.
 - **No Koru destructuring or forced punning in arm bindings.** Bind the whole payload and access fields explicitly as `binding.a`.
-- **No general mutable variables.** `const` is immutable naming; capture is explicit mutable state; store/grid are first-class collections without reactivity or proto machinery.
+- **No general mutable variables.** `const` is immutable naming; capture/store/grid are first-class language constructs; `stored` writes update store/grid; no reactivity, proto machinery, SOA contract, or heap-list type.
 - **The compile-time vision is aspirational.** Program manipulation and compiler migration must not distort the first resource-bridge nucleus.
 - **The membrane gate is mandatory.** Every commit needs both `## World Model` and `## Membrane` sections.
 

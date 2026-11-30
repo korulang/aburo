@@ -374,17 +374,31 @@ The exact grammar and update protocol remain **OPEN**, but the design pressure i
 
 Capture semantics must be reconciled with yield-only effect branches. Updates inside `!` handlers must have deterministic ordering and cancellation behavior. Asynchronous or concurrent mutation semantics are not part of the initial surface.
 
-### 9.3 `store` and `grid` — first-class collections
+### 9.3 `store` and `grid` — first-class collection constructs
 
-`store` and `grid` are first-class Aburo collection concepts, but not initially grammar keywords by default. They may be builtin types, builtin verbs, or language forms if the grammar requires it; that distinction remains **OPEN**.
+`store` and `grid` are first-class Aburo language constructs, not user-space library modules and not merely builtin verbs. Together with `capture`, they form the initial state/collection keyword family.
+
+Canonical construction pressure:
+
+```text
+store(name, capacity: 40) { ...shape... }
+grid(name, dimensions) { ...shape... }
+```
+
+A store declares capacity up front. If capacity is omitted, the capacity is `1`, making the store effectively a singleton instance of its shape. Koru's strict SOA layout is implementation machinery and is not part of Aburo's language contract.
+
+Grid dimensions may be expression-shaped text. A spelling such as `4x5` is canonical pressure for dimension expressions: the `grid` construct owns the collection semantics, while `Expression` carries the dimension notation and is interpreted locally by that construct.
+
+Both stores and grids require explicit indexing and iteration. Both use the `stored` keyword for structured writes, paralleling capture's explicit update discipline. Koru evidence uses spellings in the family of `std/grid:stored { cells[i].v: value }`; Aburo inherits the semantic shape, not the library namespace. Exact grammar remains subject to conformance pinning, but first-class `stored` writes are the ruled direction.
 
 Their initial Aburo versions deliberately exclude Koru's advanced machinery:
 
 - no reactivity/watch machinery;
 - no proto support;
-- no compiler-level type-state machinery.
+- no compiler-level type-state machinery;
+- no strict SOA layout guarantee as language surface.
 
-The desired semantic split is simple: a store is a dynamic mutable collection; a grid is a fixed structured collection. Exact capacity, indexing, insertion, removal, iteration, and ownership semantics must be derived from real workloads, especially Advent of Code.
+The desired semantic split is simple: a store is a capacity-explicit dynamic mutable collection; a grid is a dimension-explicit fixed structured collection. Exact insertion, removal, iteration, indexing, and ownership semantics must be derived from real workloads, especially Advent of Code. A general heap-based list is not part of the initial collection surface.
 
 ### 9.4 No general assignment
 
@@ -555,9 +569,15 @@ These cases must become executable probes before implementation choices harden.
 | C-044 | rebinding a `const` name | refused |
 | C-045 | capture seed/update/terminal-read shape | required; exact grammar pending |
 | C-046 | capture update inside a yield-only effect handler | deterministic ordering required; exact semantics pending |
-| C-047 | first-class `store` collection | required; exact construction/access grammar pending |
-| C-048 | first-class `grid` collection | required; exact construction/access grammar pending |
+| C-047 | `store(name, capacity: 40) { ... }` | required first-class construct; exact shape grammar pending |
+| C-048 | `grid(name, dimensions) { ... }` | required first-class construct; exact shape grammar pending |
 | C-049 | store/grid reactivity or proto machinery | outside initial surface |
+| C-050 | omitted store capacity | canonical capacity `1`; singleton-shaped store |
+| C-051 | `grid(name, 4x5) { ... }` | dimension expression pressure; exact `Expression` grammar pending |
+| C-052 | indexing into store/grid | required; exact indexing grammar pending |
+| C-053 | iterating store/grid | required; exact iteration protocol pending |
+| C-054 | `stored { ... }` structured write | required for store/grid; exact grammar pending |
+| C-055 | heap-based list type | outside initial surface |
 
 ## 17. Immediate implementation order
 
