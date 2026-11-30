@@ -1,0 +1,268 @@
+// Aburo parse API — pure Koru semantic projection over itemization.
+//
+// The public surface is one flat record of scalar verdict/count evidence plus
+// homogeneous fixed parallel integer tables. Spans are source-global,
+// end-exclusive byte offsets into the caller's source. -1 is the explicit
+// absent/not-applicable sentinel; stable integer rows carry ownership and
+// ordering. No token strings, heterogeneous AST, evaluator, bridge dispatch,
+// durable memory, or execution semantics are exposed here.
+//
+// Layer boundary: aburo/itemizer owns sibling item spans, arm attachment,
+// opacity, partial-tail classification, malformed recovery, and mode verdicts.
+// The strict line grammar remains the acceptance oracle. This module joins
+// that evidence with a byte-level projection of the same strict line shapes
+// and rebases every line-local offset into source-global coordinates. The
+// scanner never accepts a shape independently: complete lines project only
+// when std/parser accepts them; trailing-pipe lines project their completed
+// call evidence under the itemizer's ruled partial-composition behavior.
+
+import aburo/itemizer
+import std/string
+
+// Ordered fixed-table clamps. Overflow is counted by the caller rather than
+// silently dropping evidence; these clamps only keep conditional writes in
+// bounds while the overflow row is counted.
+tor cap16 { n: i64 } -> i64
+cap16 = switch()
+| [n < 0] -> 0
+| [n > 15] -> 15
+| default -> n
+
+tor cap32 { n: i64 } -> i64
+cap32 = switch()
+| [n < 0] -> 0
+| [n > 31] -> 31
+| default -> n
+
+tor cap64 { n: i64 } -> i64
+cap64 = switch()
+| [n < 0] -> 0
+| [n > 63] -> 63
+| default -> n
+
+// 1 when a line begins an item according to the itemizer's source-global
+// starts table, else 0. The itemizer remains the sole owner of that decision.
+tor item-hit { pos: i64, next: i64, count: i64, start: i64 } -> i64
+item-hit = switch()
+| [next < count and pos == start] -> 1
+| default -> 0
+
+tor arm-line { line: string } -> i64
+arm-line = switch()
+| [line.len == 0] -> 0
+| [line[0] == '|' or line[0] == '!'] -> 1
+| default -> 0
+
+tor arm-kind { line: string } -> i64
+arm-kind = switch()
+| [line.len == 0] -> -1
+| [line[0] == '!'] -> 1
+| [line[0] == '|'] -> 0
+| default -> -1
+
+// Complete strict lines project. Trailing-pipe lines also project completed
+// prefix calls because itemization explicitly classifies that tail as a
+// partial composition boundary rather than malformed structure.
+tor scan-ok { shape: i64, cls: i64 } -> i64
+scan-ok = switch()
+| [shape == 0] -> 1
+| [@divTrunc(cls, 10) == 1] -> 1
+| default -> 0
+
+tor arm-write-fit { armhit: i64, scanok: i64, next: i64 } -> i64
+arm-write-fit = switch()
+| [armhit == 1 and scanok == 1 and next < 32] -> 1
+| default -> 0
+
+// Recursive whitespace/token scanners used by the strict line projection.
+// They return end-exclusive line-local byte positions and never copy text.
+tor skip-ws-walk { line: string, end: i64, i: i64 } -> i64
+skip-ws-walk = switch()
+| [i >= end] -> i
+| [line[@intCast(i)] == 32 or line[@intCast(i)] == 9] |> skip-ws-walk(line, end, i: i + 1): n -> n
+| default -> i
+
+tor skip-ws { line: string, start: i64 } -> i64
+skip-ws = skip-ws-walk(line, end: @as(i64, @intCast(line.len)), i: start): n -> n
+
+tor arm-name-end-walk { line: string, end: i64, i: i64 } -> i64
+arm-name-end-walk = switch()
+| [i >= end] -> i
+| [(line[@intCast(i)] >= 97 and line[@intCast(i)] <= 122) or line[@intCast(i)] == 45] |> arm-name-end-walk(line, end, i: i + 1): n -> n
+| default -> i
+
+tor arm-name-end { line: string, start: i64 } -> i64
+arm-name-end = arm-name-end-walk(line, end: @as(i64, @intCast(line.len)), i: start): n -> n
+
+tor payload-end-walk { line: string, end: i64, i: i64 } -> i64
+payload-end-walk = switch()
+| [i >= end] -> i
+| [(line[@intCast(i)] >= 97 and line[@intCast(i)] <= 122) or (line[@intCast(i)] >= 48 and line[@intCast(i)] <= 57) or line[@intCast(i)] == 95] |> payload-end-walk(line, end, i: i + 1): n -> n
+| default -> i
+
+tor payload-end { line: string, start: i64 } -> i64
+payload-end = payload-end-walk(line, end: @as(i64, @intCast(line.len)), i: start): n -> n
+
+// After the arm name and whitespace: an identifier before the body pipe is
+// the payload binding. Otherwise payload is absent and the body starts at the
+// end of the branch name, including its whitespace/pipe bytes.
+tor arm-tail { line: string, end: i64, nend: i64, at: i64 } -> { payloadstart: i64, payloadend: i64, bodystart: i64 }
+arm-tail = switch()
+| [at >= end or line[@intCast(at)] == 124] -> { payloadstart: -1, payloadend: -1, bodystart: nend }
+| default |> payload-end(line, start: at): pe -> { payloadstart: at, payloadend: pe, bodystart: pe }
+
+tor scan-arm { line: string } -> { kindstart: i64, kindend: i64, namestart: i64, nameend: i64, payloadstart: i64, payloadend: i64, bodystart: i64 }
+scan-arm = switch()
+| [line.len == 0 or (line[0] != '|' and line[0] != '!')] -> { kindstart: -1, kindend: -1, namestart: -1, nameend: -1, payloadstart: -1, payloadend: -1, bodystart: -1 }
+| default |> skip-ws(line, start: 1): ns
+    |> arm-name-end(line, start: ns): ne
+    |> skip-ws(line, start: ne): aw
+    |> arm-tail(line, end: @as(i64, @intCast(line.len)), nend: ne, at: aw): t -> { kindstart: 0, kindend: 1, namestart: ns, nameend: ne, t.payloadstart, t.payloadend, t.bodystart }
+
+// Direct binding scanner for a root invocation. Phases: 0 seek first close
+// paren, 1 seek colon, 2 seek binding start, 3 consume binding. Malformed or
+// absent structure returns -1/-1; valid strict lines carry exact name spans.
+tor bind-walk { line: string, end: i64, i: i64, phase: i64, start: i64 } -> { start: i64, end: i64 }
+bind-walk = switch()
+| [i >= end and phase == 3] -> { start, end: i }
+| [i >= end] -> { start: -1, end: -1 }
+| [phase == 0 and line[@intCast(i)] == 41] |> bind-walk(line, end, i: i + 1, phase: 1, start): r -> { r.start, r.end }
+| [phase == 0] |> bind-walk(line, end, i: i + 1, phase: 0, start): r -> { r.start, r.end }
+| [phase == 1 and line[@intCast(i)] == 58] |> bind-walk(line, end, i: i + 1, phase: 2, start): r -> { r.start, r.end }
+| [phase == 1 and line[@intCast(i)] == 124] -> { start: -1, end: -1 }
+| [phase == 1] |> bind-walk(line, end, i: i + 1, phase: 1, start): r -> { r.start, r.end }
+| [phase == 2 and ((line[@intCast(i)] >= 97 and line[@intCast(i)] <= 122) or line[@intCast(i)] == 95)] |> bind-walk(line, end, i: i + 1, phase: 3, start: i): r -> { r.start, r.end }
+| [phase == 2 and line[@intCast(i)] == 124] -> { start: -1, end: -1 }
+| [phase == 2] |> bind-walk(line, end, i: i + 1, phase: 2, start): r -> { r.start, r.end }
+| [phase == 3 and ((line[@intCast(i)] >= 97 and line[@intCast(i)] <= 122) or (line[@intCast(i)] >= 48 and line[@intCast(i)] <= 57) or line[@intCast(i)] == 95)] |> bind-walk(line, end, i: i + 1, phase: 3, start): r -> { r.start, r.end }
+| [phase == 3] -> { start, end: i }
+| default -> { start: -1, end: -1 }
+
+tor scan-binding { line: string } -> { start: i64, end: i64 }
+scan-binding = bind-walk(line, end: @as(i64, @intCast(line.len)), i: 0, phase: 0, start: -1): r -> { r.start, r.end }
+
+// Character-class and row-event helpers for the ordered byte projection.
+tor token-char { ch: i64 } -> i64
+token-char = switch()
+| [ch >= 97 and ch <= 122] -> 1
+| [ch == 45] -> 1
+| default -> 0
+
+tor open-call { ch: i64, tokactive: i64, incall: i64, scanok: i64 } -> i64
+open-call = switch()
+| [ch == 40 and tokactive == 1 and incall == 0 and scanok == 1] -> 1
+| default -> 0
+
+tor close-call { ch: i64, incall: i64, scanok: i64 } -> i64
+close-call = switch()
+| [ch == 41 and incall == 1 and scanok == 1] -> 1
+| default -> 0
+
+tor close-fit { closeev: i64, count: i64 } -> i64
+close-fit = switch()
+| [closeev == 1 and count < 64] -> 1
+| default -> 0
+
+tor close-overflow { closeev: i64, count: i64 } -> i64
+close-overflow = switch()
+| [closeev == 1 and count >= 64] -> 1
+| default -> 0
+
+// A root chain step after step zero is an unbound-chain crossing when the
+// producing root invocation has no direct `: name` binding. Arm handlers are
+// payload-bound by their arm, so they do not carry that refusal class.
+tor chain-state { isarm: i64, step: i64, bindstart: i64 } -> i64
+chain-state = switch()
+| [isarm == 0 and step > 0 and bindstart == -1] -> 1
+| default -> 0
+
+tor zero-tables { } -> { itemunboundchain: [16]i64, invocationitems: [64]i64, invocationsteps: [64]i64, invocationarms: [64]i64, callstarts: [64]i64, callends: [64]i64, verbstarts: [64]i64, verbends: [64]i64, argstarts: [64]i64, argends: [64]i64, bindstarts: [64]i64, bindends: [64]i64, chainstates: [64]i64, armkinds: [32]i64, kindstarts: [32]i64, kindends: [32]i64, namestarts: [32]i64, nameends: [32]i64, payloadstarts: [32]i64, payloadends: [32]i64, bodystarts: [32]i64, bodyends: [32]i64 }
+
+zero-tables -> { itemunboundchain: [16]i64{ 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0 }, invocationitems: [64]i64{ 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0 }, invocationsteps: [64]i64{ 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0 }, invocationarms: [64]i64{ 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0 }, callstarts: [64]i64{ 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0 }, callends: [64]i64{ 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0 }, verbstarts: [64]i64{ 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0 }, verbends: [64]i64{ 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0 }, argstarts: [64]i64{ 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0 }, argends: [64]i64{ 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0 }, bindstarts: [64]i64{ 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0 }, bindends: [64]i64{ 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0 }, chainstates: [64]i64{ 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0 }, armkinds: [32]i64{ 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0 }, kindstarts: [32]i64{ 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0 }, kindends: [32]i64{ 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0 }, namestarts: [32]i64{ 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0 }, nameends: [32]i64{ 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0 }, payloadstarts: [32]i64{ 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0 }, payloadends: [32]i64{ 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0 }, bodystarts: [32]i64{ 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0 }, bodyends: [32]i64{ 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0 } }
+
+// Parse one source turn into the evaluator-facing flat projection. The fixed
+// bounds are the conformance-slice bounds measured by the oracle: 16 items,
+// 64 invocation rows, and 32 arm rows. Overflow is counted explicitly.
+pub tor parse { source: string, mode: i64 } -> { itemcount: i64, itemstarts: [16]i64, itemends: [16]i64, itempartials: [16]i64, itemmalformed: [16]i64, itemunboundchain: [16]i64, verdict: i64, openlayout: i64, itemoverflow: i64, invocationcount: i64, invocationitems: [64]i64, invocationsteps: [64]i64, invocationarms: [64]i64, callstarts: [64]i64, callends: [64]i64, verbstarts: [64]i64, verbends: [64]i64, argstarts: [64]i64, argends: [64]i64, bindstarts: [64]i64, bindends: [64]i64, chainstates: [64]i64, invocationoverflow: i64, armcount: i64, armitems: [32]i64, armkinds: [32]i64, armstarts: [32]i64, armends: [32]i64, kindstarts: [32]i64, kindends: [32]i64, namestarts: [32]i64, nameends: [32]i64, payloadstarts: [32]i64, payloadends: [32]i64, bodystarts: [32]i64, bodyends: [32]i64, armoverflow: i64 }
+
+parse = aburo/itemizer:itemize(source, mode): items
+    |> zero-tables(): z
+    |> capture { pos: 0[i64], linestart: 0[i64], i: 0[i64], curitem: -1[i64], nextitem: 0[i64], owneritem: -1[i64], nextarm: 0[i64], armindex: -1[i64], isarm: 0[i64], scanok: 0[i64], step: 0[i64], tokstart: -1[i64], tokactive: 0[i64], incall: 0[i64], callstart: 0[i64], verbstart: 0[i64], verbend: 0[i64], openpos: 0[i64], invocationcount: 0[i64], invocationoverflow: 0[i64], z.itemunboundchain, z.invocationitems, z.invocationsteps, z.invocationarms, z.callstarts, z.callends, z.verbstarts, z.verbends, z.argstarts, z.argends, z.bindstarts, z.bindends, z.chainstates, z.armkinds, z.kindstarts, z.kindends, z.namestarts, z.nameends, z.payloadstarts, z.payloadends, z.bodystarts, z.bodyends }
+    ! as a |> std/string:split(s: source, sep: "\n")
+        ! piece line |> aburo/itemizer:classify-line(line): cls
+            |> aburo/itemizer:shape-code(s: line): shape
+            |> scan-binding(line): bind
+            |> scan-arm(line): arm
+            |> arm-kind(line): armkind
+            |> arm-line(line): isarmline
+            |> scan-ok(shape, cls): scanokline
+            |> cap16(n: a.nextitem): itemcap
+            |> cap32(n: a.nextarm): armcap
+            |> item-hit(a.pos, next: a.nextitem, items.count, start:  items.starts[@as(usize, @intCast(itemcap))]): itemhit
+            |> item-hit(a.pos, next: a.nextarm, count: items.armcount, start:  items.armstarts[@as(usize, @intCast(armcap))]): armhit
+            |> arm-write-fit(armhit, scanok: scanokline, next: a.nextarm): armwrite
+            |> captured {
+                linestart: a.pos,
+                pos: a.pos + @as(i64, @intCast(line.len)) + 1,
+                i: 0,
+                curitem: if(itemhit == 1) a.nextitem else a.curitem,
+                nextitem: a.nextitem + itemhit,
+                owneritem: if(armhit == 1) items.armitems[@as(usize, @intCast(armcap))] else if(itemhit == 1) a.nextitem else a.curitem,
+                nextarm: a.nextarm + armhit,
+                armindex: if(armhit == 1) a.nextarm else a.armindex,
+                isarm: isarmline,
+                scanok: scanokline,
+                step: 0,
+                tokstart: -1,
+                tokactive: 0,
+                incall: 0,
+                callstart: 0,
+                verbstart: 0,
+                verbend: 0,
+                openpos: 0,
+                armkinds[@as(usize, @intCast(armcap))]: a.armkinds[@as(usize, @intCast(armcap))] * (1 - armwrite) + armkind * armwrite,
+                kindstarts[@as(usize, @intCast(armcap))]: a.kindstarts[@as(usize, @intCast(armcap))] * (1 - armwrite) + (a.pos + arm.kindstart) * armwrite,
+                kindends[@as(usize, @intCast(armcap))]: a.kindends[@as(usize, @intCast(armcap))] * (1 - armwrite) + (a.pos + arm.kindend) * armwrite,
+                namestarts[@as(usize, @intCast(armcap))]: a.namestarts[@as(usize, @intCast(armcap))] * (1 - armwrite) + (a.pos + arm.namestart) * armwrite,
+                nameends[@as(usize, @intCast(armcap))]: a.nameends[@as(usize, @intCast(armcap))] * (1 - armwrite) + (a.pos + arm.nameend) * armwrite,
+                payloadstarts[@as(usize, @intCast(armcap))]: a.payloadstarts[@as(usize, @intCast(armcap))] * (1 - armwrite) + (if(arm.payloadstart == -1) -1 else a.pos + arm.payloadstart) * armwrite,
+                payloadends[@as(usize, @intCast(armcap))]: a.payloadends[@as(usize, @intCast(armcap))] * (1 - armwrite) + (if(arm.payloadend == -1) -1 else a.pos + arm.payloadend) * armwrite,
+                bodystarts[@as(usize, @intCast(armcap))]: a.bodystarts[@as(usize, @intCast(armcap))] * (1 - armwrite) + (a.pos + arm.bodystart) * armwrite,
+                bodyends[@as(usize, @intCast(armcap))]: a.bodyends[@as(usize, @intCast(armcap))] * (1 - armwrite) + (a.pos + @as(i64, @intCast(line.len))) * armwrite
+            }
+            |> for(line)
+                ! each ch |> token-char(ch: @as(i64, ch)): istok
+                    |> open-call(ch: @as(i64, ch), a.tokactive, a.incall, a.scanok): openev
+                    |> close-call(ch: @as(i64, ch), a.incall, a.scanok): closeev
+                    |> close-fit(closeev, count: a.invocationcount): closefit
+                    |> close-overflow(closeev, count: a.invocationcount): closeover
+                    |> cap64(n: a.invocationcount): row
+                    |> cap16(n: a.owneritem): ownercap
+                    |> chain-state(a.isarm, a.step, bindstart: bind.start): chainstate
+                    |> captured {
+                        i: a.i + 1,
+                        tokstart: if(istok == 1 and a.tokactive == 0) a.i else a.tokstart,
+                        tokactive: istok,
+                        incall: if(openev == 1) 1 else if(closeev == 1) 0 else a.incall,
+                        callstart: if(openev == 1) a.tokstart else a.callstart,
+                        verbstart: if(openev == 1) a.tokstart else a.verbstart,
+                        verbend: if(openev == 1) a.i else a.verbend,
+                        openpos: if(openev == 1) a.i else a.openpos,
+                        step: a.step + closeev,
+                        invocationcount: a.invocationcount + closeev,
+                        invocationoverflow: a.invocationoverflow + closeover,
+                        itemunboundchain[@as(usize, @intCast(ownercap))]: @max(a.itemunboundchain[@as(usize, @intCast(ownercap))], chainstate * closefit),
+                    invocationitems[@as(usize, @intCast(row))]: a.invocationitems[@as(usize, @intCast(row))] * (1 - closefit) + (a.owneritem) * closefit,
+                    invocationsteps[@as(usize, @intCast(row))]: a.invocationsteps[@as(usize, @intCast(row))] * (1 - closefit) + (a.step) * closefit,
+                    invocationarms[@as(usize, @intCast(row))]: a.invocationarms[@as(usize, @intCast(row))] * (1 - closefit) + (if(a.isarm == 1) a.armindex else -1) * closefit,
+                    callstarts[@as(usize, @intCast(row))]: a.callstarts[@as(usize, @intCast(row))] * (1 - closefit) + (a.linestart + a.callstart) * closefit,
+                    callends[@as(usize, @intCast(row))]: a.callends[@as(usize, @intCast(row))] * (1 - closefit) + (a.linestart + a.i + 1) * closefit,
+                    verbstarts[@as(usize, @intCast(row))]: a.verbstarts[@as(usize, @intCast(row))] * (1 - closefit) + (a.linestart + a.verbstart) * closefit,
+                    verbends[@as(usize, @intCast(row))]: a.verbends[@as(usize, @intCast(row))] * (1 - closefit) + (a.linestart + a.verbend) * closefit,
+                    argstarts[@as(usize, @intCast(row))]: a.argstarts[@as(usize, @intCast(row))] * (1 - closefit) + (if(a.openpos + 1 < a.i) a.linestart + a.openpos + 1 else -1) * closefit,
+                    argends[@as(usize, @intCast(row))]: a.argends[@as(usize, @intCast(row))] * (1 - closefit) + (if(a.openpos + 1 < a.i) a.linestart + a.i else -1) * closefit,
+                    bindstarts[@as(usize, @intCast(row))]: a.bindstarts[@as(usize, @intCast(row))] * (1 - closefit) + (if(a.isarm == 0 and a.step == 0) bind.start else -1) * closefit,
+                    bindends[@as(usize, @intCast(row))]: a.bindends[@as(usize, @intCast(row))] * (1 - closefit) + (if(a.isarm == 0 and a.step == 0) bind.end else -1) * closefit,
+                    chainstates[@as(usize, @intCast(row))]: a.chainstates[@as(usize, @intCast(row))] * (1 - closefit) + (chainstate) * closefit
+                    }
+    | captured r -> { itemcount: items.count, itemstarts: items.starts, itemends: items.ends, itempartials: items.partials, itemmalformed: items.refusals, r.itemunboundchain, items.verdict, openlayout: items.open_layout, itemoverflow: items.overflow, r.invocationcount, r.invocationitems, r.invocationsteps, r.invocationarms, r.callstarts, r.callends, r.verbstarts, r.verbends, r.argstarts, r.argends, r.bindstarts, r.bindends, r.chainstates, r.invocationoverflow, items.armcount, items.armitems, r.armkinds, items.armstarts, items.armends, r.kindstarts, r.kindends, r.namestarts, r.nameends, r.payloadstarts, r.payloadends, r.bodystarts, r.bodyends, items.armoverflow }
