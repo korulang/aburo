@@ -291,7 +291,27 @@ The accurate formulation is:
 
 An agent fluent in Aburo will find parts of Koru familiar. A Koru programmer will find parts of Aburo familiar. Neither is a complete substitute for the other.
 
-## 13. Initial conformance matrix
+## 13. Compile-time potential — PROPOSED
+
+Aburo's smallness creates a possible compile-time role, but interpretation alone does not create metaprogramming power. The Lisp lesson is precise: self-manipulation becomes powerful when programs are manipulable as first-class data. Aburo must not assume that merely being interpreted makes it macro-capable.
+
+The long-term opportunity is real. Koru compile-time transforms currently manipulate ASTs primarily through Zig procs and compiler-internal objects. If Aburo gains a deterministic evaluation lane and a first-class program/AST representation, user-space transforms could increasingly become Aburo programs rather than Zig code. Zig would remain the host boundary and performance substrate, while language-level transformation logic moves into Aburo.
+
+Required capabilities before that is real:
+
+- a deterministic, resource-limited pure evaluation mode;
+- first-class program/AST values with constructors and destructors;
+- a staged quotation/evaluation or explicit program-building protocol;
+- compiler capability objects such as program, invocation, type, scope, and diagnostic;
+- deterministic expansion ordering and cacheable results;
+- hygiene and provenance rules for generated syntax;
+- error reporting that carries source locations through transformation.
+
+The compile-time lane must not silently gain resource-bridge side effects. Effects available to ordinary Aburo sessions are not automatically available during compilation; compilation requires explicit capabilities and reproducibility.
+
+This is a north-star compatibility goal, not an initial implementation requirement. The first Aburo nucleus remains resource-bridge interpretation. Compile-time use becomes credible only after the core evaluator, value model, and program representation are stable.
+
+## 14. Initial conformance matrix
 
 These cases must become executable probes before implementation choices harden.
 
@@ -316,7 +336,7 @@ These cases must become executable probes before implementation choices harden.
 | C-017 | effect-branch spelling `! each` | open pending control-form ruling |
 | C-018 | block-bodied loop shape | open pending control-form ruling |
 
-## 14. Immediate implementation order
+## 15. Immediate implementation order
 
 The first implementation milestone is not the old interpreter ported. It is a nucleus:
 
