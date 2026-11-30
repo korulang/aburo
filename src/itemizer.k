@@ -52,10 +52,54 @@ shape-code = std/parser:parse(s, grammar: aburo-line)
 | value _ -> 0
 | parse-error _ -> 1
 
+// Opacity-aware trailing-pipe detection, imported from the itemizer-a
+// scanner evidence per the 2026-11-30 judgment. A `|>` is composition syntax
+// only at delimiter depth zero outside any string; bytes inside quotes or
+// unclosed delimiters are opaque, so a line whose final bytes are `|>` inside
+// an unterminated string is malformed/open lexical state, never partial
+// composition continuation. `open` reports quote/delimiter opacity still open
+// at end-of-line; the itemizer's cumulative closed-state already owns the
+// cross-line consequences of that.
+tor tpipe-walk { s: string, end: i64, i: i64, quote: i64, escape: i64, depth: i64, candidate: i64 } -> { trailing: i64, open: i64 }
+
+tpipe-walk = if(i >= end)
+| then -> { trailing: candidate, open: quote + depth }
+| else |> if(quote == 1)
+    | then |> tpipe-in-string(s, end, i, quote, escape, depth, candidate): r -> { r.trailing, r.open }
+    | else |> tpipe-outside(s, end, i, quote, escape, depth, candidate): r -> { r.trailing, r.open }
+
+tor tpipe-in-string { s: string, end: i64, i: i64, quote: i64, escape: i64, depth: i64, candidate: i64 } -> { trailing: i64, open: i64 }
+
+tpipe-in-string = if(escape == 1)
+| then |> tpipe-walk(s, end, i: i + 1, quote, escape: 0, depth, candidate): r -> { r.trailing, r.open }
+| else |> if(s[@intCast(i)] == 92)
+    | then |> tpipe-walk(s, end, i: i + 1, quote, escape: 1, depth, candidate): r -> { r.trailing, r.open }
+    | else |> if(s[@intCast(i)] == 34)
+        | then |> tpipe-walk(s, end, i: i + 1, quote: 0, escape: 0, depth, candidate): r -> { r.trailing, r.open }
+        | else |> tpipe-walk(s, end, i: i + 1, quote, escape: 0, depth, candidate): r -> { r.trailing, r.open }
+
+tor tpipe-outside { s: string, end: i64, i: i64, quote: i64, escape: i64, depth: i64, candidate: i64 } -> { trailing: i64, open: i64 }
+
+tpipe-outside = if(s[@intCast(i)] == 34)
+| then |> tpipe-walk(s, end, i: i + 1, quote: 1, escape: 0, depth, candidate: 0): r -> { r.trailing, r.open }
+| else |> if(s[@intCast(i)] == 40 or s[@intCast(i)] == 91 or s[@intCast(i)] == 123)
+    | then |> tpipe-walk(s, end, i: i + 1, quote, escape: 0, depth: depth + 1, candidate: 0): r -> { r.trailing, r.open }
+    | else |> if(s[@intCast(i)] == 41 or s[@intCast(i)] == 93 or s[@intCast(i)] == 125)
+        | then |> tpipe-walk(s, end, i: i + 1, quote, escape: 0, depth: @max(0, depth - 1), candidate: 0): r -> { r.trailing, r.open }
+        | else |> if(s[@intCast(i)] == 124)
+            | then |> if(i + 1 < end and s[@intCast(i + 1)] == 62 and depth == 0)
+                | then |> tpipe-walk(s, end, i: i + 2, quote, escape: 0, depth, candidate: 1): r -> { r.trailing, r.open }
+                | else |> tpipe-walk(s, end, i: i + 1, quote, escape: 0, depth, candidate: 0): r -> { r.trailing, r.open }
+            | else |> if(s[@intCast(i)] == 32 or s[@intCast(i)] == 9 or s[@intCast(i)] == 13)
+                | then |> tpipe-walk(s, end, i: i + 1, quote, escape: 0, depth, candidate): r -> { r.trailing, r.open }
+                | else |> tpipe-walk(s, end, i: i + 1, quote, escape: 0, depth, candidate: 0): r -> { r.trailing, r.open }
+
+tor tpipe { s: string, start: i64, end: i64 } -> { trailing: i64, open: i64 }
+
+tpipe = tpipe-walk(s, end, i: start, quote: 0, escape: 0, depth: 0, candidate: 0): r -> { r.trailing, r.open }
+
 pub tor trailing-pipe { line: string } -> i64
-trailing-pipe = if(line.len >= 2 and line[line.len - 1] == '>' and line[line.len - 2] == '|')
-| then -> 1
-| else -> 0
+trailing-pipe = tpipe(s: line, start: 0, end: @as(i64, @intCast(line.len))): t -> t.trailing
 
 // class: 0 blank, 1 invocation-start, 2 outcome-arm, 3 effect-arm,
 // 4 whitespace-led/open-layout. The tens digit is trailing-pipe.
