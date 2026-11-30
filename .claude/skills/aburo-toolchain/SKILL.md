@@ -22,12 +22,15 @@ When prose and executable probes eventually disagree, the executable probe wins 
 ```bash
 /Users/larsde/src/koru/zig-out/bin/koruc suite.k test
 /Users/larsde/src/koru/zig-out/bin/koruc suite.k test --tag aburo-itemizer
+(cd parser-red && /Users/larsde/src/koru/zig-out/bin/koruc suite.k test)
 git status --short
 git log --oneline
 node .claude/skills/membrane/hooks/test/hook-test.mjs .git/hooks/commit-msg.cjs
 ```
 
 The full unfiltered suite is the ledger-writing board: it updates `.koru-regressions/latest.json` and compares the previous complete run as NEW/FIXED/REGRESSION. A filtered run never writes the ledger. A filter matching no cases is refused rather than silently green. Generated `backend.zig`, `build.zig`, `a.out`, `.zig-cache`, `zig-out`, and ledger files are local build/test artifacts, not authored source.
+
+There are two boards. The root `suite.k` is the green implementation board: rows there mean the implementation currently satisfies them. `parser-red/suite.k` is the red oracle board: rows there name missing implementation or upstream substrate gaps and are expected to fail until the system moves. Run the red board from inside `parser-red/` so it gets its own ledger and does not clobber the root board.
 
 ## Canonical standard
 
