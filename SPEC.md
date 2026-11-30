@@ -23,6 +23,8 @@ Aburo is **RULED**:
 - small, inspectable, teachable, and bounded;
 - lenient in execution while strict about dataflow and meaning.
 
+Aburo's implementation contract is pure Koru. Aburo is not specified as a freestanding host-native interpreter; it runs through a Koru resource bridge. Lower-level implementation substrates are outside the Aburo language contract even when they remain relevant to Koru compiler engineering.
+
 Aburo deliberately does **not** promise:
 
 - Koru's comptime system;
