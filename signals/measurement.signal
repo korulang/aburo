@@ -1,0 +1,6 @@
+name: measurement
+kind: inferred
+shape: categorical
+face: in
+membrane: true
+note: an executable measurement established a capability fact that sharpens or changes a belief
