@@ -374,6 +374,12 @@ The exact grammar and update protocol remain **OPEN**, but the design pressure i
 
 Capture semantics must be reconciled with yield-only effect branches. Updates inside `!` handlers must have deterministic ordering and cancellation behavior. Asynchronous or concurrent mutation semantics are not part of the initial surface.
 
+Nested captures are part of the required semantic direction. Without them, independent accumulators cannot compose across nested loops and subcomputations without being manually merged into one monolithic cell. Koru's nested-capture pressure shows the necessary rule: field names in live nested captures cannot shadow. Because every field name is unique in the live capture stack, an unqualified `captured` field routes unambiguously to its owning cell.
+
+A single `captured` update may therefore refer to fields in multiple live captures. All field expressions are read against the pre-update snapshot before any writes are applied. This preserves cross-cell consistency and avoids ordering-dependent partial mutation. Binding-qualified routing is not initial Aburo surface because the no-shadowing rule makes it unnecessary.
+
+`capture`/`captured` and `stored` blocks are native Aburo language forms even though Koru implements much of this machinery through user-space `Source`-parameter control constructs. Their simplicity in Koru is evidence that the semantic surface is small; first-classing it in Aburo removes the need to reproduce Koru's user-space control machinery.
+
 ### 9.3 `store` and `grid` — first-class collection constructs
 
 `store` and `grid` are first-class Aburo language constructs, not user-space library modules and not merely builtin verbs. Together with `capture`, they form the initial state/collection keyword family.
@@ -578,6 +584,9 @@ These cases must become executable probes before implementation choices harden.
 | C-053 | iterating store/grid | required; exact iteration protocol pending |
 | C-054 | `stored { ... }` structured write | required for store/grid; exact grammar pending |
 | C-055 | heap-based list type | outside initial surface |
+| C-056 | nested captures with unique field names | legal and required |
+| C-057 | shadowing a live nested-capture field name | refused |
+| C-058 | one `captured` update spanning multiple live capture cells | legal; pre-update snapshot semantics |
 
 ## 17. Immediate implementation order
 
