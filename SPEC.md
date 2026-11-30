@@ -49,6 +49,8 @@ Aburo does have runtime machinery: parser, evaluator, itemization, state engine,
 
 The dependency is asymmetric in the intended architecture: a Koru resource bridge may be used directly by a compiled Koru program or by Aburo, while Aburo's resource execution requires the bridge. The bridge is therefore more general than Aburo; Aburo is one language surface over it. Pure Aburo computation without a bridge may eventually be meaningful, but it is outside the initial milestone rather than architecturally impossible.
 
+The mandate is sharper for effects and resources: Aburo has no FFI and no native host-resource interface outside the Koru resource bridge. Aburo cannot mint resources and cannot cause external side effects except through bridge dispatch. Local pure computation may eventually run without a bridge, but resource creation, mutation of external state, I/O, and other effects are bridge operations by definition in the supported architecture. Forked implementations may choose otherwise; they are outside this specification.
+
 The resource bridge plays a role analogous to a foreign-function or host-capability interface, but it is stronger than a raw FFI boundary: it carries typed resource identity, outcome branches, effect delivery, phantom custody, drainability metadata, introspection, and machine-inspectable failures. A host-language binding could theoretically target the same bridge, but only an adapter that preserves those contracts would receive their guarantees.
 
 Genericity is achieved by composing a sufficiently broad resource bridge, not by centering a worldless Aburo runtime. A command-line interface, web server, agent loop, or other host may accept Aburo source and feed it into such a composed bridge; those are interfaces around bridge-composed execution.
@@ -667,6 +669,9 @@ These cases must become executable probes before implementation choices harden.
 | C-080 | worldless Aburo execution of pure language subset | outside initial milestone; not impossible in principle |
 | C-081 | compiled Koru program using the same resource bridge without Aburo | required bridge independence |
 | C-082 | resource dispatch without a composed resource bridge | refused/impossible |
+| C-083 | FFI/native host interface outside the Koru resource bridge | outside language |
+| C-084 | minting a resource without bridge dispatch | impossible in supported architecture |
+| C-085 | external side effect without bridge dispatch | impossible in supported architecture |
 
 ## 17. Immediate implementation order
 
