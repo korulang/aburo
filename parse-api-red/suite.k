@@ -83,3 +83,9 @@ koru/regressions:case(parse api argument interior rows) {
   "category": ["parser", "parse-api", "arguments"],
   "tags": ["parse-api-red", "arguments", "typed-interior", "lowering-input"]
 }
+
+koru/regressions:case(parse api overflow invocation ownership) {
+  "file": "overflow_invocation_ownership.k",
+  "category": ["parser", "parse-api", "itemization"],
+  "tags": ["parse-api-red", "overflow", "ownership", "evidence-boundary"]
+}

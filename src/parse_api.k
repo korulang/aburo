@@ -3,8 +3,10 @@
 // The public surface is one flat record of scalar verdict/count evidence plus
 // homogeneous fixed parallel integer tables. Spans are source-global,
 // end-exclusive byte offsets into the caller's source. -1 is the explicit
-// absent/not-applicable sentinel; stable integer rows carry ownership and
-// ordering. No token strings, heterogeneous AST, evaluator, bridge dispatch,
+// absent/not-applicable sentinel; in invocationitems it also means ownership
+// is unknown rather than clamped when item-table overflow removes boundary
+// evidence. Stable integer rows carry ordering. No token strings,
+// heterogeneous AST, evaluator, bridge dispatch,
 // durable memory, or execution semantics are exposed here.
 //
 // Layer boundary: aburo/itemizer owns sibling item spans, arm attachment,
@@ -342,6 +344,29 @@ close-overflow = switch()
 | [closeev == 1 and count >= 64] -> 1
 | default -> 0
 
+// Ownership past the fixed item-table boundary. The itemizer exposes exact
+// rows only through item 15 while count/overflow stay honest; therefore a
+// non-arm invocation line after the end of row 15 cannot be joined to an
+// exact item boundary here. -1 is explicit unknown ownership, never a clamp
+// to item 15. An arm line is exempt only when it hits an in-capacity arm row:
+// armitems then carries its owning item ordinal directly, including ordinals
+// beyond the item table boundary. Arm-table overflow has no such witness and
+// therefore remains unknown rather than inheriting the last arm or item.
+tor overflow-owner-unknown { itemoverflow: i64, linestart: i64, end15: i64, isarm: i64, armhit: i64 } -> i64
+overflow-owner-unknown = switch()
+| [itemoverflow > 0 and linestart >= end15 and (isarm == 0 or armhit == 0)] -> 1
+| default -> 0
+
+tor owner-for { owneritem: i64, unknown: i64 } -> i64
+owner-for = switch()
+| [unknown == 1] -> -1
+| default -> owneritem
+
+tor item-flag-fit { owneritem: i64, closefit: i64 } -> i64
+item-flag-fit = switch()
+| [closefit == 1 and owneritem >= 0 and owneritem < 16] -> 1
+| default -> 0
+
 // A root chain step after step zero is an unbound-chain crossing when the
 // producing root invocation has no direct `: name` binding. Arm handlers are
 // payload-bound by their arm, so they do not carry that refusal class.
@@ -356,12 +381,15 @@ zero-tables -> { itemunboundchain: [16]i64{ 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 
 
 // Parse one source turn into the evaluator-facing flat projection. The fixed
 // bounds are the conformance-slice bounds measured by the oracle: 16 items,
-// 64 invocation rows, and 32 arm rows. Overflow is counted explicitly.
+// 64 invocation rows, and 32 arm rows. Overflow is counted explicitly. When
+// item overflow removes root boundary evidence, invocationitems carries -1
+// for unknown ownership while call/verb/argument rows remain present; arm
+// invocations may still carry exact ordinals because armitems owns that join.
 pub tor parse { source: string, mode: i64 } -> { itemcount: i64, itemstarts: [16]i64, itemends: [16]i64, itempartials: [16]i64, itemmalformed: [16]i64, itemunboundchain: [16]i64, verdict: i64, openlayout: i64, itemoverflow: i64, invocationcount: i64, invocationitems: [64]i64, invocationsteps: [64]i64, invocationarms: [64]i64, callstarts: [64]i64, callends: [64]i64, verbstarts: [64]i64, verbends: [64]i64, argstarts: [64]i64, argends: [64]i64, bindstarts: [64]i64, bindends: [64]i64, chainstates: [64]i64, invocationoverflow: i64, argumentcount: i64, argumentinvocations: [64]i64, argumentordinals: [64]i64, argumentlabelstarts: [64]i64, argumentlabelends: [64]i64, argumentseparatorstarts: [64]i64, argumentseparatorends: [64]i64, argumentvaluekinds: [64]i64, argumentvaluestarts: [64]i64, argumentvalueends: [64]i64, argumentreferencestarts: [64]i64, argumentreferenceends: [64]i64, argumentdotstarts: [64]i64, argumentdotends: [64]i64, argumentfieldstarts: [64]i64, argumentfieldends: [64]i64, argumentfieldcounts: [64]i64, argumentoverflow: i64, armcount: i64, armitems: [32]i64, armkinds: [32]i64, armstarts: [32]i64, armends: [32]i64, kindstarts: [32]i64, kindends: [32]i64, namestarts: [32]i64, nameends: [32]i64, payloadstarts: [32]i64, payloadends: [32]i64, bodystarts: [32]i64, bodyends: [32]i64, armoverflow: i64 }
 
 parse = aburo/itemizer:itemize(source, mode): items
     |> zero-tables(): z
-    |> capture { pos: 0[i64], linestart: 0[i64], i: 0[i64], curitem: -1[i64], nextitem: 0[i64], owneritem: -1[i64], nextarm: 0[i64], armindex: -1[i64], isarm: 0[i64], scanok: 0[i64], step: 0[i64], tokstart: -1[i64], tokactive: 0[i64], incall: 0[i64], callstart: 0[i64], verbstart: 0[i64], verbend: 0[i64], openpos: 0[i64], invocationcount: 0[i64], invocationoverflow: 0[i64], argumentcount: 0[i64], argumentoverflow: 0[i64], z.itemunboundchain, z.invocationitems, z.invocationsteps, z.invocationarms, z.callstarts, z.callends, z.verbstarts, z.verbends, z.argstarts, z.argends, z.bindstarts, z.bindends, z.chainstates, z.argumentinvocations, z.argumentordinals, z.argumentlabelstarts, z.argumentlabelends, z.argumentseparatorstarts, z.argumentseparatorends, z.argumentvaluekinds, z.argumentvaluestarts, z.argumentvalueends, z.argumentreferencestarts, z.argumentreferenceends, z.argumentdotstarts, z.argumentdotends, z.argumentfieldstarts, z.argumentfieldends, z.argumentfieldcounts, z.armkinds, z.kindstarts, z.kindends, z.namestarts, z.nameends, z.payloadstarts, z.payloadends, z.bodystarts, z.bodyends }
+    |> capture { pos: 0[i64], linestart: 0[i64], i: 0[i64], curitem: -1[i64], nextitem: 0[i64], owneritem: -1[i64], nextarm: 0[i64], armhit: 0[i64], armindex: -1[i64], isarm: 0[i64], scanok: 0[i64], step: 0[i64], tokstart: -1[i64], tokactive: 0[i64], incall: 0[i64], callstart: 0[i64], verbstart: 0[i64], verbend: 0[i64], openpos: 0[i64], invocationcount: 0[i64], invocationoverflow: 0[i64], argumentcount: 0[i64], argumentoverflow: 0[i64], z.itemunboundchain, z.invocationitems, z.invocationsteps, z.invocationarms, z.callstarts, z.callends, z.verbstarts, z.verbends, z.argstarts, z.argends, z.bindstarts, z.bindends, z.chainstates, z.argumentinvocations, z.argumentordinals, z.argumentlabelstarts, z.argumentlabelends, z.argumentseparatorstarts, z.argumentseparatorends, z.argumentvaluekinds, z.argumentvaluestarts, z.argumentvalueends, z.argumentreferencestarts, z.argumentreferenceends, z.argumentdotstarts, z.argumentdotends, z.argumentfieldstarts, z.argumentfieldends, z.argumentfieldcounts, z.armkinds, z.kindstarts, z.kindends, z.namestarts, z.nameends, z.payloadstarts, z.payloadends, z.bodystarts, z.bodyends }
     ! as a |> std/string:split(s: source, sep: "\n")
         ! piece line |> aburo/itemizer:classify-line(line): cls
             |> aburo/itemizer:shape-code(s: line): shape
@@ -384,6 +412,7 @@ parse = aburo/itemizer:itemize(source, mode): items
                 nextitem: a.nextitem + itemhit,
                 owneritem: if(armhit == 1) items.armitems[@as(usize, @intCast(armcap))] else if(itemhit == 1) a.nextitem else a.curitem,
                 nextarm: a.nextarm + armhit,
+                armhit,
                 armindex: if(armhit == 1) a.nextarm else a.armindex,
                 isarm: isarmline,
                 scanok: scanokline,
@@ -412,7 +441,10 @@ parse = aburo/itemizer:itemize(source, mode): items
                     |> close-fit(closeev, count: a.invocationcount): closefit
                     |> close-overflow(closeev, count: a.invocationcount): closeover
                     |> cap64(n: a.invocationcount): row
-                    |> cap16(n: a.owneritem): ownercap
+                    |> overflow-owner-unknown(itemoverflow: items.overflow, a.linestart, end15: items.ends[15], a.isarm, a.armhit): unknownowner
+                    |> owner-for(a.owneritem, unknown: unknownowner): ownerrow
+                    |> cap16(n: ownerrow): ownercap
+                    |> item-flag-fit(owneritem: ownerrow, closefit): itemflagfit
                     |> chain-state(a.isarm, a.step, bindstart: bind.start): chainstate
                     |> line-argument-at(line, target: @as(usize, @intCast(a.callstart)), enabled: closeev): argtree
                     |> argument-write-fit(closeev, argtree.present, count: a.argumentcount): argumentfit
@@ -432,8 +464,8 @@ parse = aburo/itemizer:itemize(source, mode): items
                         invocationoverflow: a.invocationoverflow + closeover,
                         argumentcount: a.argumentcount + closeev * argtree.present,
                         argumentoverflow: a.argumentoverflow + argumentover,
-                        itemunboundchain[@as(usize, @intCast(ownercap))]: @max(a.itemunboundchain[@as(usize, @intCast(ownercap))], chainstate * closefit),
-                    invocationitems[@as(usize, @intCast(row))]: a.invocationitems[@as(usize, @intCast(row))] * (1 - closefit) + (a.owneritem) * closefit,
+                        itemunboundchain[@as(usize, @intCast(ownercap))]: @max(a.itemunboundchain[@as(usize, @intCast(ownercap))], chainstate * itemflagfit),
+                    invocationitems[@as(usize, @intCast(row))]: a.invocationitems[@as(usize, @intCast(row))] * (1 - closefit) + (ownerrow) * closefit,
                     invocationsteps[@as(usize, @intCast(row))]: a.invocationsteps[@as(usize, @intCast(row))] * (1 - closefit) + (a.step) * closefit,
                     invocationarms[@as(usize, @intCast(row))]: a.invocationarms[@as(usize, @intCast(row))] * (1 - closefit) + (if(a.isarm == 1) a.armindex else -1) * closefit,
                     callstarts[@as(usize, @intCast(row))]: a.callstarts[@as(usize, @intCast(row))] * (1 - closefit) + (a.linestart + a.callstart) * closefit,
