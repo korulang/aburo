@@ -216,3 +216,33 @@ koru/regressions:case(exec red evaluator outcome oracle) {
   "category": ["execution", "evaluator", "dispatch-decisions"],
   "tags": ["execution-red", "C-009", "outcome-routing", "evaluator", "multi-arm", "surface-gap"]
 }
+
+koru/regressions:case(exec red multi argument lowering parse control) {
+  "file": "multi_argument_lowering_parse_control.k",
+  "category": ["execution", "lowering", "seam-attribution-control"],
+  "tags": ["execution-red", "multi-argument", "lowering", "parse-evidence", "control"]
+}
+
+koru/regressions:case(exec red multi argument lowering shape control) {
+  "file": "multi_argument_lowering_shape_control.k",
+  "category": ["execution", "lowering", "substrate-control"],
+  "tags": ["execution-red", "multi-argument", "lowering", "control"]
+}
+
+koru/regressions:case(exec red multi argument lowering oracle) {
+  "file": "multi_argument_lowering_oracle.k",
+  "category": ["execution", "lowering", "execution-input"],
+  "tags": ["execution-red", "multi-argument", "lowering", "execution-input"]
+}
+
+koru/regressions:case(exec red multi argument lowering schema oracle) {
+  "file": "multi_argument_lowering_schema_oracle.k",
+  "category": ["execution", "lowering", "execution-input"],
+  "tags": ["execution-red", "multi-argument", "lowering", "schema-gap"]
+}
+
+koru/regressions:case(exec red multi argument evaluator oracle) {
+  "file": "multi_argument_evaluator_oracle.k",
+  "category": ["execution", "evaluator", "dispatch-decisions"],
+  "tags": ["execution-red", "multi-argument", "evaluator", "dispatch-arguments"]
+}

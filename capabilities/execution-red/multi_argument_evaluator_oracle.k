@@ -1,0 +1,141 @@
+// EVALUATOR-MULTIARG — execution-red oracle for evaluator dispatch-argument
+// rows over multi-argument invocations, tracer shape
+// `produce(): p |> consume(a: p, b: p)`.
+//
+// Question pressured: does evaluation emit one dispatch-argument row per
+// typed argument of a dispatching node — each with its own contract-field
+// spelling join, its own opaque denotation passage, its own access-base
+// resolution — or does it keep the one-row-per-node moving cursor that was
+// correct only for the single-row projection?
+//
+// Seam discipline is unchanged from the chain oracle: dispatch is
+// bridge-owned, capability identity is a vocabulary row index resolved by
+// spelling join, denotations are opaque i64 tokens carried uninspected, and
+// vocabulary/receipts cross in as execution-context data. The harness
+// supplies three abstract probe capabilities: `produce` (no fields),
+// `consume` (fields a, b), `use` (field c), plus one direct-result receipt
+// for the producer carrying token 777.
+//
+// Failure-scope ruling pinned, defended once: failure classes already exist
+// per node (1 unknown verb, 2 unresolved reference, 3 contract-field
+// mismatch). With multiple argument rows the honest reading is per-ROW
+// checking with node-level effect: ANY argument row of the node whose
+// reference/access base is unresolved fails the node class 2; ANY row whose
+// label joins no contract field fails it class 3. This invents no new
+// class — it extends the existing check's scope to the evidence that now
+// exists. An implementation that examines only the first (or only the last)
+// row of a multi-argument node is exactly the wrongness this oracle
+// discriminates.
+//
+// Measured baseline (2026-12-02, this session): lowering drops or strands
+// every argument row past the first of a multi-argument invocation, so the
+// evaluator inherits incomplete execution input. Every red this file
+// measures while the lowering oracle is red is classified MISSING
+// IMPLEMENTATION with upstream inheritance noted — the lowering red must be
+// read first. All columns pinned here already exist in the evaluator record,
+// so this file compiles today. These expects must not be weakened to green
+// the board.
+//~ run
+//~ expect: PASS EVAL-MARG-001 two-dispatch-argument-rows dargcount=2 owner=dispatch1 fieldrows=0,1 denotations=777,777
+//~ expect: PASS EVAL-MARG-002 chain-tail-alignment dargcount=3 owners=1,1,2 tail-fieldrow=2
+//~ expect: PASS EVAL-MARG-003 unresolved-second-argument-fails node1-class2 dispatchcount=1
+//~ expect: PASS EVAL-MARG-004 unresolved-first-argument-fails node1-class2 dispatchcount=1
+//~ expect: PASS EVAL-MARG-005 field-mismatch-second-position node1-class3 dispatchcount=1
+//~ expect: PASS EVAL-MARG-006 access-base-per-row kind3-row0-base777-then-plain-row1
+
+std/compiler:paths {
+    aburo: {{ ENTRY }}/../../src
+}
+
+import aburo/evaluator
+import std/io
+
+// Vocabulary context: produce=0..7 consume=7..14 use=14..17 inside
+// "produceconsumeuse". consume carries contract fields a (global row 0) and
+// b (global row 1); use carries c (global row 2) inside "abc".
+tor capnamestarts-t { } -> [8]i64
+capnamestarts-t -> [8]i64{ 0, 7, 14, 0, 0, 0, 0, 0 }
+
+tor capnameends-t { } -> [8]i64
+capnameends-t -> [8]i64{ 7, 14, 17, 0, 0, 0, 0, 0 }
+
+tor capfieldbase-t { } -> [8]i64
+capfieldbase-t -> [8]i64{ 0, 0, 2, 0, 0, 0, 0, 0 }
+
+tor capfieldcounts-t { } -> [8]i64
+capfieldcounts-t -> [8]i64{ 0, 2, 1, 0, 0, 0, 0, 0 }
+
+tor fieldnamestarts-t { } -> [8]i64
+fieldnamestarts-t -> [8]i64{ 0, 1, 2, 0, 0, 0, 0, 0 }
+
+tor fieldnameends-t { } -> [8]i64
+fieldnameends-t -> [8]i64{ 1, 2, 3, 0, 0, 0, 0, 0 }
+
+tor receiptnodes-t { } -> [8]i64
+receiptnodes-t -> [8]i64{ 0, 0, 0, 0, 0, 0, 0, 0 }
+
+tor receiptdenotations-t { } -> [8]i64
+receiptdenotations-t -> [8]i64{ 777, 0, 0, 0, 0, 0, 0, 0 }
+
+tor receiptoutcomes-direct-t { } -> [8]i64
+receiptoutcomes-direct-t -> [8]i64{ -1, -1, -1, -1, -1, -1, -1, -1 }
+
+tor armoutcomes-none-t { } -> [32]i64
+armoutcomes-none-t -> [32]i64{ -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1 }
+
+// EVAL-MARG-001 — the tracer dispatches both nodes; the consumer's dispatch
+// carries TWO argument rows in source order. Row 0 joins label a to global
+// contract field row 0 and carries the resolved opaque token 777; row 1
+// joins label b to global field row 1 with the same independent resolution
+// edge — two rows, two joins, two passages.
+capnamestarts-t(): v0 |> capnameends-t(): v1 |> capfieldbase-t(): v2 |> capfieldcounts-t(): v3 |> fieldnamestarts-t(): v4 |> fieldnameends-t(): v5 |> receiptnodes-t(): v6 |> receiptdenotations-t(): v7 |> receiptoutcomes-direct-t(): v8 |> armoutcomes-none-t(): v9 |> aburo/evaluator:evaluate(source: "produce(): p |> consume(a: p, b: p)", mode: 0, captext: "produceconsumeuse", capcount: 3, capnamestarts: v0, capnameends: v1, capfieldbase: v2, capfieldcounts: v3, capfieldtext: "abc", fieldnamestarts: v4, fieldnameends: v5, receiptcount: 1, receiptnodes: v6, receiptdenotations: v7, receiptoutcomes: v8, armoutcomes: v9): e
+|> if(e.dispatchcount == 2 and e.dargcount == 2 and e.dargdispatch[0] == 1 and e.dargdispatch[1] == 1 and e.dargfieldrows[0] == 0 and e.dargfieldrows[1] == 1 and e.dargdenotations[0] == 777 and e.dargdenotations[1] == 777 and e.failurecount == 0)
+    | then |> std/io:print.ln("PASS EVAL-MARG-001 two-dispatch-argument-rows dargcount=2 owner=dispatch1 fieldrows=0,1 denotations=777,777")
+    | else |> std/io:print.ln("RED EVAL-MARG-001 two-dispatch-argument-rows-absent-or-wrong")
+
+// EVAL-MARG-002 — chain-tail alignment: the middle invocation's two rows are
+// owned by dispatch 1 and the tail invocation's row by dispatch 2. A
+// one-row-per-node cursor strands the tail row behind the unconsumed middle
+// rows exactly as in lowering; ownership-aware carriage carries all three.
+capnamestarts-t(): v0 |> capnameends-t(): v1 |> capfieldbase-t(): v2 |> capfieldcounts-t(): v3 |> fieldnamestarts-t(): v4 |> fieldnameends-t(): v5 |> receiptnodes-t(): v6 |> receiptdenotations-t(): v7 |> receiptoutcomes-direct-t(): v8 |> armoutcomes-none-t(): v9 |> aburo/evaluator:evaluate(source: "produce(): p |> consume(a: p, b: p) |> use(c: p)", mode: 0, captext: "produceconsumeuse", capcount: 3, capnamestarts: v0, capnameends: v1, capfieldbase: v2, capfieldcounts: v3, capfieldtext: "abc", fieldnamestarts: v4, fieldnameends: v5, receiptcount: 1, receiptnodes: v6, receiptdenotations: v7, receiptoutcomes: v8, armoutcomes: v9): e
+|> if(e.dispatchcount == 3 and e.dargcount == 3 and e.dargdispatch[0] == 1 and e.dargdispatch[1] == 1 and e.dargdispatch[2] == 2 and e.dargfieldrows[2] == 2 and e.dargdenotations[2] == 777 and e.failurecount == 0)
+    | then |> std/io:print.ln("PASS EVAL-MARG-002 chain-tail-alignment dargcount=3 owners=1,1,2 tail-fieldrow=2")
+    | else |> std/io:print.ln("RED EVAL-MARG-002 chain-tail-dispatch-rows-misaligned")
+
+// EVAL-MARG-003 — unresolved reference in the SECOND argument position:
+// `missing` has no introducing invocation, so the consumer node fails class
+// 2 and never dispatches; the producer is unaffected. This is the
+// discriminating probe against first-row-only checking.
+capnamestarts-t(): v0 |> capnameends-t(): v1 |> capfieldbase-t(): v2 |> capfieldcounts-t(): v3 |> fieldnamestarts-t(): v4 |> fieldnameends-t(): v5 |> receiptnodes-t(): v6 |> receiptdenotations-t(): v7 |> receiptoutcomes-direct-t(): v8 |> armoutcomes-none-t(): v9 |> aburo/evaluator:evaluate(source: "produce(): p |> consume(a: p, b: missing)", mode: 0, captext: "produceconsumeuse", capcount: 3, capnamestarts: v0, capnameends: v1, capfieldbase: v2, capfieldcounts: v3, capfieldtext: "abc", fieldnamestarts: v4, fieldnameends: v5, receiptcount: 1, receiptnodes: v6, receiptdenotations: v7, receiptoutcomes: v8, armoutcomes: v9): e
+|> if(e.dispatchcount == 1 and e.dispatchnodes[0] == 0 and e.failurecount == 1 and e.failurenodes[0] == 1 and e.failureclasses[0] == 2)
+    | then |> std/io:print.ln("PASS EVAL-MARG-003 unresolved-second-argument-fails node1-class2 dispatchcount=1")
+    | else |> std/io:print.ln("RED EVAL-MARG-003 unresolved-second-argument-missed-or-misclassified")
+
+// EVAL-MARG-004 — unresolved reference in the FIRST position with the second
+// resolved: symmetric negative. The same class 2 at the same node; the
+// resolved sibling row does not rescue the node and the unresolved row does
+// not erase the sibling's evidence.
+capnamestarts-t(): v0 |> capnameends-t(): v1 |> capfieldbase-t(): v2 |> capfieldcounts-t(): v3 |> fieldnamestarts-t(): v4 |> fieldnameends-t(): v5 |> receiptnodes-t(): v6 |> receiptdenotations-t(): v7 |> receiptoutcomes-direct-t(): v8 |> armoutcomes-none-t(): v9 |> aburo/evaluator:evaluate(source: "produce(): p |> consume(a: missing, b: p)", mode: 0, captext: "produceconsumeuse", capcount: 3, capnamestarts: v0, capnameends: v1, capfieldbase: v2, capfieldcounts: v3, capfieldtext: "abc", fieldnamestarts: v4, fieldnameends: v5, receiptcount: 1, receiptnodes: v6, receiptdenotations: v7, receiptoutcomes: v8, armoutcomes: v9): e
+|> if(e.dispatchcount == 1 and e.failurecount == 1 and e.failurenodes[0] == 1 and e.failureclasses[0] == 2)
+    | then |> std/io:print.ln("PASS EVAL-MARG-004 unresolved-first-argument-fails node1-class2 dispatchcount=1")
+    | else |> std/io:print.ln("RED EVAL-MARG-004 unresolved-first-argument-missed-or-misclassified")
+
+// EVAL-MARG-005 — contract-field mismatch in the second position: label q
+// joins no field row of consume, so the node fails class 3 even though the
+// first row's join is clean.
+capnamestarts-t(): v0 |> capnameends-t(): v1 |> capfieldbase-t(): v2 |> capfieldcounts-t(): v3 |> fieldnamestarts-t(): v4 |> fieldnameends-t(): v5 |> receiptnodes-t(): v6 |> receiptdenotations-t(): v7 |> receiptoutcomes-direct-t(): v8 |> armoutcomes-none-t(): v9 |> aburo/evaluator:evaluate(source: "produce(): p |> consume(a: p, q: p)", mode: 0, captext: "produceconsumeuse", capcount: 3, capnamestarts: v0, capnameends: v1, capfieldbase: v2, capfieldcounts: v3, capfieldtext: "abc", fieldnamestarts: v4, fieldnameends: v5, receiptcount: 1, receiptnodes: v6, receiptdenotations: v7, receiptoutcomes: v8, armoutcomes: v9): e
+|> if(e.dispatchcount == 1 and e.failurecount == 1 and e.failurenodes[0] == 1 and e.failureclasses[0] == 3)
+    | then |> std/io:print.ln("PASS EVAL-MARG-005 field-mismatch-second-position node1-class3 dispatchcount=1")
+    | else |> std/io:print.ln("RED EVAL-MARG-005 field-mismatch-second-position-missed-or-misclassified")
+
+// EVAL-MARG-006 — kind-3 access structure in row 0 beside a plain reference
+// in row 1: the access base resolves through exactly the plain-reference
+// path and carries the opaque base token 777 with first-field provenance
+// 29..34 and depth 1; the flattened direct-value denotation stays -1 because
+// no selected field value exists at this seam. Row 1 is the plain row:
+// base -1, count 0, denotation 777. No field selection, denotation
+// inspection, or contract typing occurs.
+capnamestarts-t(): v0 |> capnameends-t(): v1 |> capfieldbase-t(): v2 |> capfieldcounts-t(): v3 |> fieldnamestarts-t(): v4 |> fieldnameends-t(): v5 |> receiptnodes-t(): v6 |> receiptdenotations-t(): v7 |> receiptoutcomes-direct-t(): v8 |> armoutcomes-none-t(): v9 |> aburo/evaluator:evaluate(source: "produce(): p |> consume(a: p.floor, b: p)", mode: 0, captext: "produceconsumeuse", capcount: 3, capnamestarts: v0, capnameends: v1, capfieldbase: v2, capfieldcounts: v3, capfieldtext: "abc", fieldnamestarts: v4, fieldnameends: v5, receiptcount: 1, receiptnodes: v6, receiptdenotations: v7, receiptoutcomes: v8, armoutcomes: v9): e
+|> if(e.dargcount == 2 and e.dargdispatch[0] == 1 and e.dargdispatch[1] == 1 and e.dargaccessbasedenotations[0] == 777 and e.dargaccessfieldstarts[0] == 29 and e.dargaccessfieldends[0] == 34 and e.dargaccessfieldcounts[0] == 1 and e.dargdenotations[0] == -1 and e.dargaccessbasedenotations[1] == -1 and e.dargaccessfieldcounts[1] == 0 and e.dargdenotations[1] == 777 and e.failurecount == 0)
+    | then |> std/io:print.ln("PASS EVAL-MARG-006 access-base-per-row kind3-row0-base777-then-plain-row1")
+    | else |> std/io:print.ln("RED EVAL-MARG-006 mixed-kind-dispatch-rows-wrong")
