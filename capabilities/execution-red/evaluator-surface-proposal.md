@@ -1,8 +1,8 @@
 ---
 surface: src/evaluator.k
-status: vertical-003 plain-reference surface implemented exactly as proposed, 2026-12-02; field-access structural-composition extension implemented exactly as proposed, 2026-12-02
+status: vertical-003 plain-reference surface implemented exactly as proposed, 2026-12-02; field-access structural-composition extension implemented exactly as proposed, 2026-12-02; outcome-arm routing extension pinned red, 2026-12-02
 vertical: 003 — produce(): p |> consume(value: p); field-access slice produce(): p |> consume(value: p.floor)
-oracle: evaluator_chain_oracle.k; evaluator_field_access_oracle.k
+oracle: evaluator_chain_oracle.k; evaluator_field_access_oracle.k; evaluator_outcome_oracle.k
 ---
 
 # Proposed `src/evaluator.k` surface — evaluation decision evidence for tracer vertical 003
@@ -225,3 +225,54 @@ oracle therefore constructs array inputs in return position of helper tors and
 passes bindings — canonical Koru, no surface consequence — but the emitter
 limitation is upstream Koru gap evidence, reported for the toolchain, not
 routed around semantically.
+
+
+## Outcome-arm routing extension pressured red by `evaluator_outcome_oracle.k`
+
+The C-009 two-arm vertical pressures the first outcome-protocol extension:
+
+```text
+fetch-user()
+| found user |> inspect(value: user)
+| missing hole |> report(value: hole)
+```
+
+The oracle does **not** pin outcome spelling joins, pattern matching, contract
+typing/coverage validation, resource validation, receipt representation, value
+model, bridge invocation, custody, or semantic minting. It pressures only the
+smallest routing evidence that can be represented abstractly at the evaluator
+seam:
+
+```text
+receiptoutcomes: [8]i64       parallel to receiptnodes/receiptdenotations;
+                              abstract fired-outcome identity, -1 for direct rows
+armoutcomes: [32]i64          structural contract/routing rows indexed by
+                              lowering arm row; abstract outcome identity per arm
+
+outcomecount: i64
+outcomenodes: [64]i64         producer schedule node whose outcome receipt routed
+outcomeidentities: [64]i64    abstract fired outcome identity
+outcomearms: [64]i64          matched lowering arm row, -1 when unmatched
+outcomedenotations: [64]i64   opaque payload denotation token, passage only
+```
+
+`armoutcomes` deliberately abstracts whoever joins outcome spellings/contracts
+to lowered arm rows; that producer is contract-aware validation or another
+execution-context projection outside this lane. The reversed-arm probe varies
+the rows with source order so `outcome identity == arm ordinal` is measured as
+wrong. Routing itself remains evaluator-owned decision evidence: exactly the
+matching arm body dispatches, nonmatching sibling bodies neither dispatch nor
+leak failures, payload references resolve to the selected receipt's opaque
+denotation through lowering's existing producer+arm resolution edge, and a
+failure in the selected arm remains item-local while a sibling item continues.
+
+Measured red at pinning: compile-time evaluator API-design gap /
+outcome-routing schema gap. `src/evaluator.k` rejects both new inputs with
+`error[PARSE006]: unknown parameter 'receiptoutcomes'` and `unknown parameter
+'armoutcomes'`; its output schema likewise has no outcome decision columns.
+Lowering sufficiency and substrate expressibility are control-green in
+`evaluator_outcome_lowering_control.k` and
+`evaluator_outcome_shape_control.k`. Harness validation used a temporary
+source-length/outcome-row-discriminating canned stub (not an implementation):
+all seven oracle assertions PASS against golden records, and mutating the
+found arm dispatch target row 1→2 turns exactly EVAL-OUT-001 RED.

@@ -55,3 +55,19 @@ unchanged: outcome/effect protocol evidence and the value-model ruling still
 press the schema from downstream verticals, and nothing measured here weakens
 the prediction that direct/outcome truth will keep arriving as receipt data
 rather than evaluator-performed effects.
+
+
+Outcome-routing pressure measured 2026-12-02: the C-009 two-arm vertical now
+has a red oracle against the same seam discipline. Receipt outcome identity can
+remain bridge/runtime evidence carried as data; evaluation's role is still only
+decision evidence — compare abstract identity rows, select the matching lowered
+arm body, suppress nonmatching sibling bodies, flow the opaque payload token,
+and preserve item-local failure stopping. The red localizes to evaluator schema
+absence (`receiptoutcomes`/`armoutcomes` inputs and outcome decision columns),
+not to a need for evaluator invocation. Who produces the abstract arm-outcome
+rows is deliberately outside the pin: spelling joins, coverage algebra,
+resource validation, custody, receipt representation, and public
+unhandled-branch vocabulary remain separate contract-validation/runtime
+pressures. This sharpens rather than weakens the belief: outcome truth arriving
+in receipts is sufficient for routing decisions without giving evaluation an
+effect mechanism.

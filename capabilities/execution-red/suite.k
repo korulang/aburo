@@ -198,3 +198,21 @@ koru/regressions:case(exec red deep field access evaluator oracle) {
   "category": ["execution", "evaluator", "dispatch-decisions"],
   "tags": ["execution-red", "field-access", "deep-access", "evaluator", "schema-gap"]
 }
+
+koru/regressions:case(exec red evaluator outcome shape control) {
+  "file": "evaluator_outcome_shape_control.k",
+  "category": ["execution", "evaluator", "substrate-control"],
+  "tags": ["execution-red", "C-009", "outcome-routing", "evaluator", "control"]
+}
+
+koru/regressions:case(exec red evaluator outcome lowering control) {
+  "file": "evaluator_outcome_lowering_control.k",
+  "category": ["execution", "evaluator", "seam-attribution-control"],
+  "tags": ["execution-red", "C-009", "outcome-routing", "lowering", "execution-input", "control"]
+}
+
+koru/regressions:case(exec red evaluator outcome oracle) {
+  "file": "evaluator_outcome_oracle.k",
+  "category": ["execution", "evaluator", "dispatch-decisions"],
+  "tags": ["execution-red", "C-009", "outcome-routing", "evaluator", "multi-arm", "surface-gap"]
+}
