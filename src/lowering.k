@@ -97,7 +97,7 @@ pipe-any = switch()
 
 tor next-pipes { steps: [64]i64, arms: [64]i64, items: [64]i64, count: i64, ri: i64, step: i64, arm: i64, item: i64 } -> i64
 next-pipes = switch()
-| [ri + 1 >= count] -> 0
+| [ri + 1 >= count or ri + 1 >= 64] -> 0
 | default |> at64(t: steps, i: ri + 1): nx
     |> at64(t: arms, i: ri + 1): nextarm
     |> at64(t: items, i: ri + 1): nextitem
@@ -223,7 +223,7 @@ zero-lowering -> { nodeitems: [64]i64{ 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0,
 // for the item, and exactly one refusal per item. Whether the producer of
 // such a chain may still schedule as a bare item is spec-open; the oracle
 // pins the conservative empty-schedule reading implemented here.
-pub tor lower { source: string, mode: i64 } -> { nodecount: i64, nodeitems: [64]i64, nodearms: [64]i64, nodesteps: [64]i64, nodeverbstarts: [64]i64, nodeverbends: [64]i64, nodecallstarts: [64]i64, nodecallends: [64]i64, nodealiasstarts: [64]i64, nodealiasends: [64]i64, nodebindingkinds: [64]i64, nodepipes: [64]i64, nodeedgefrom: [64]i64, argcount: i64, argnodes: [64]i64, arglabelstarts: [64]i64, arglabelends: [64]i64, argsepstarts: [64]i64, argsepends: [64]i64, argvaluekinds: [64]i64, argvaluestarts: [64]i64, argvalueends: [64]i64, argresolveinvocations: [64]i64, argresolvearms: [64]i64, argresolvestarts: [64]i64, argresolveends: [64]i64, refusalcount: i64 }
+pub tor lower { source: string, mode: i64 } -> { nodecount: i64, nodeitems: [64]i64, nodearms: [64]i64, nodesteps: [64]i64, nodeverbstarts: [64]i64, nodeverbends: [64]i64, nodecallstarts: [64]i64, nodecallends: [64]i64, nodealiasstarts: [64]i64, nodealiasends: [64]i64, nodebindingkinds: [64]i64, nodepipes: [64]i64, nodeedgefrom: [64]i64, argcount: i64, argnodes: [64]i64, arglabelstarts: [64]i64, arglabelends: [64]i64, argsepstarts: [64]i64, argsepends: [64]i64, argvaluekinds: [64]i64, argvaluestarts: [64]i64, argvalueends: [64]i64, argresolveinvocations: [64]i64, argresolvearms: [64]i64, argresolvestarts: [64]i64, argresolveends: [64]i64, refusalcount: i64, nodeoverflow: i64, argoverflow: i64 }
 
 lower = aburo/parse_api:parse(source, mode): p
     |> zero-lowering(): z
@@ -293,4 +293,4 @@ lower = aburo/parse_api:parse(source, mode): p
             argresolvestarts[@as(usize, @intCast(argumentrow))]: a.argresolvestarts[@as(usize, @intCast(argumentrow))] * (1 - argfit) + (res.start) * argfit,
             argresolveends[@as(usize, @intCast(argumentrow))]: a.argresolveends[@as(usize, @intCast(argumentrow))] * (1 - argfit) + (res.end) * argfit
         }
-    | captured r -> { r.nodecount, r.nodeitems, r.nodearms, r.nodesteps, r.nodeverbstarts, r.nodeverbends, r.nodecallstarts, r.nodecallends, r.nodealiasstarts, r.nodealiasends, r.nodebindingkinds, r.nodepipes, r.nodeedgefrom, r.argcount, r.argnodes, r.arglabelstarts, r.arglabelends, r.argsepstarts, r.argsepends, r.argvaluekinds, r.argvaluestarts, r.argvalueends, r.argresolveinvocations, r.argresolvearms, r.argresolvestarts, r.argresolveends, r.refusalcount }
+    | captured r -> { r.nodecount, r.nodeitems, r.nodearms, r.nodesteps, r.nodeverbstarts, r.nodeverbends, r.nodecallstarts, r.nodecallends, r.nodealiasstarts, r.nodealiasends, r.nodebindingkinds, r.nodepipes, r.nodeedgefrom, r.argcount, r.argnodes, r.arglabelstarts, r.arglabelends, r.argsepstarts, r.argsepends, r.argvaluekinds, r.argvaluestarts, r.argvalueends, r.argresolveinvocations, r.argresolvearms, r.argresolvestarts, r.argresolveends, r.refusalcount, nodeoverflow: p.invocationoverflow, argoverflow: p.argumentoverflow }
