@@ -102,6 +102,12 @@ koru/regressions:case(parse api multi argument surface control) {
   "tags": ["parse-api-red", "arguments", "multi-argument", "oracle-design", "control"]
 }
 
+koru/regressions:case(parse api multi argument rows) {
+  "file": "multi_argument_rows.k",
+  "category": ["parser", "parse-api", "arguments"],
+  "tags": ["parse-api-red", "arguments", "multi-argument", "schema-gap"]
+}
+
 koru/regressions:case(parse api deep field access rows) {
   "file": "deep_field_access_rows.k",
   "category": ["parser", "parse-api", "arguments"],
