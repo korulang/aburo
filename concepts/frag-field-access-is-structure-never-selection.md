@@ -128,15 +128,33 @@ execution-red 26/26, and root 1/1. Downstream normalized-segment carriage is
 now separable pressure rather than schema-blocked pressure, but remains
 unimplemented here.
 
-Conditional downstream shape, deliberately not pinned as an oracle in this
-lane: lowering would carry the same normalized table as
-`argfieldsegment*` rows with owners rekeyed to lowering argument rows during
-refusal compaction, and evaluation would carry `dargaccesssegment*` rows
-with owners rekeyed to dispatch-argument rows beside the opaque base token.
-Those are structural carriage only. They are not separable reds yet because
-the parse input schema is absent and owner remapping under refusal/overflow
-is downstream behavior that cannot be measured without it. Pinning lowering
-or evaluator first would misattribute the primary parse-evidence gap.
+Evolved 2026-12-02 (downstream carriage pinned red, not implemented): once
+the parse input table existed, the formerly conditional downstream shape
+became separable pressure and is now pinned by
+`capabilities/execution-red/deep_field_access_lowering_oracle.k` and
+`capabilities/execution-red/deep_field_access_evaluator_oracle.k`. Lowering
+is pinned to carry `argfieldsegmentcount`, owner
+`argfieldsegmentarguments`, `argfieldsegmentordinals`,
+`argfieldsegmentstarts`/`ends`, and `argfieldsegmentoverflow`, with owners
+rekeyed from parse argument rows to lowering argument rows when refusal
+compaction drops earlier arguments. Evaluation is pinned to carry the same
+structural evidence as `dargaccesssegment*` rows beside the opaque base
+token, with owners rekeyed to dispatch-argument rows when failure/decision
+compaction drops earlier arguments. Count remains logical completeness
+evidence and overflow counts unrepresentable rows; clamping to a
+complete-looking 64/0 is explicitly wrong. Measured first red is compile-time
+schema absence in both surfaces: `argfieldsegmentcount` missing from
+`lower_event.Output` and `dargaccesssegmentcount` missing from
+`evaluate_event.Output`, classified respectively as lowering and evaluator
+API-design/normalized segment-carriage schema gaps. Attribution controls are
+green: parse input exists with discriminating owner rows and explicit 65/1
+overflow evidence, and both scalar-plus-fixed-`[64]i64` substrate shapes
+compile. Discriminating canned stubs validated both oracle harnesses. This
+evolution adds no field selection, value semantics, contract typing, custody,
+invocation, or bridge behavior; membrane consumption remains downstream of
+decision evidence. The combination of segment overflow with owner-dropping
+compaction is deliberately unpinned because the oracle inputs separate those
+two capacity behaviors.
 
 The belief would be wrong if a contract-carrying vertical measures that
 field selection is bridge-dispatch behavior rather than value-model

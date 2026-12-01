@@ -168,3 +168,33 @@ koru/regressions:case(exec red field access lowering oracle) {
   "category": ["execution", "lowering", "execution-input"],
   "tags": ["execution-red", "field-access", "execution-input", "lowering", "schema-gap"]
 }
+
+koru/regressions:case(exec red deep field access parse control) {
+  "file": "deep_field_access_parse_control.k",
+  "category": ["execution", "lowering", "seam-attribution-control"],
+  "tags": ["execution-red", "field-access", "deep-access", "parse-evidence", "control"]
+}
+
+koru/regressions:case(exec red deep field access lowering shape control) {
+  "file": "deep_field_access_lowering_shape_control.k",
+  "category": ["execution", "lowering", "substrate-control"],
+  "tags": ["execution-red", "field-access", "deep-access", "lowering", "control"]
+}
+
+koru/regressions:case(exec red deep field access lowering oracle) {
+  "file": "deep_field_access_lowering_oracle.k",
+  "category": ["execution", "lowering", "execution-input"],
+  "tags": ["execution-red", "field-access", "deep-access", "lowering", "schema-gap"]
+}
+
+koru/regressions:case(exec red deep field access evaluator shape control) {
+  "file": "deep_field_access_evaluator_shape_control.k",
+  "category": ["execution", "evaluator", "substrate-control"],
+  "tags": ["execution-red", "field-access", "deep-access", "evaluator", "control"]
+}
+
+koru/regressions:case(exec red deep field access evaluator oracle) {
+  "file": "deep_field_access_evaluator_oracle.k",
+  "category": ["execution", "evaluator", "dispatch-decisions"],
+  "tags": ["execution-red", "field-access", "deep-access", "evaluator", "schema-gap"]
+}
