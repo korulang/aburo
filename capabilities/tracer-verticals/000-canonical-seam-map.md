@@ -36,7 +36,7 @@ Source provenance must survive through lowering as opaque correlation/citation e
 
 1. Verb resolution precedence among language constructs, user-defined verbs, and ambient bridge vocabulary.
 2. Durable minting algorithm, collision behavior, display format, and visibility **for unnamed results**. Explicit `: name` now suppresses the automatic minted binding name while the bridge-owned result record/reference remains.
-3. Exact argument expression structure and plain-value representation details. The plane split is now ruled: plain immutable values cross by value/serialization; custodied or capability-bearing entities use opaque bridge references.
+3. Exact plain-value representation details. The plane split and initial argument protocol are now ruled: plain immutable values cross by value/serialization; custodied or capability-bearing entities use opaque bridge references; invocation arguments begin as named fields, literals, binding references, and field access with no nested invocation. Typed strict-parse evidence for labels, separators, references, and field access is now executable, but lowering/execution-input projection remains unresolved.
 4. Whether bare invocation of a branchful verb is zero-branch prediction or validation refusal.
 5. Public machine failure vocabulary and payloads.
 6. Budget/interruption/cancellation surface.
@@ -45,4 +45,4 @@ Source provenance must survive through lowering as opaque correlation/citation e
 
 ## Consequence
 
-The next trace should be `produce(): p` direct binding, not AoC Day 1. It is the smallest vertical that pressures explicit aliases versus automatic durable names and begins the value/binding representation question without yet requiring full chain dataflow.
+The direct-binding and binding-reference traces are now complete. Typed strict-parse evidence for the initial argument protocol is executable, including field access and nested-invocation recognition boundaries. The next architectural gate is not more argument parsing: it is lowering/execution input — especially terminal chain-step result disposition, value representation, and how typed parse-tree evidence becomes consumable schedule data without turning the evaluator or projection into a second parser.
