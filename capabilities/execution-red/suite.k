@@ -31,3 +31,8 @@ koru/regressions:case(exec red field access interior) {
   "category": ["execution", "arguments", "strict-parse"],
   "tags": ["execution-red", "C-003", "field-access", "typed-argument-protocol", "vertical-003"]
 }
+koru/regressions:case(exec red tree projection spike) {
+  "file": "tree_projection_spike.k",
+  "category": ["execution", "arguments", "tree-projection"],
+  "tags": ["execution-red", "C-003", "typed-argument-protocol", "tree-projection", "vertical-003"]
+}

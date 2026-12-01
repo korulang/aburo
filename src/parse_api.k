@@ -17,6 +17,7 @@
 // call evidence under the itemizer's ruled partial-composition behavior.
 
 import aburo/itemizer
+import std/parser
 import std/string
 
 // Ordered fixed-table clamps. Overflow is counted by the caller rather than
@@ -62,19 +63,31 @@ arm-kind = switch()
 
 // Nested-invocation recognition. SPEC §10.1 rules nested invocation illegal
 // inside argument expressions as a language-shaping rule, distinct from
-// malformed structure. The strict grammar now RECOGNIZES the nested shape as
-// grammatical structure (so the refusal class is separable from structural
-// noise); this byte-level depth scan is the projection's legality gate: an
-// open paren at depth >= 1 inside a line is nested invocation structure, and
-// such a line must never project executable invocation rows. Returns 1 when
-// nested invocation structure is present, else 0.
+// malformed structure. The strict grammar RECOGNIZES the nested shape as
+// grammatical structure (argnest), so the refusal class is separable from
+// structural noise.
 //
-// Retiring pressure: this byte scan is a conformance-slice implementation, not
-// the permanent ownership shape. It is currently equivalent to grammatical
-// nested-invocation recognition only because untyped argument text cannot
-// contain parentheses at all. When literals, opacity-aware argument grammar,
-// or richer expression punctuation land, nested recognition must come from
-// typed parse/tree/projection evidence rather than this scan.
+// Tree-projection spike (2026-12-01): for the measured direct root-call path
+// (`consume(value: other-verb(p))` and its legal direct-root controls), the
+// authority is the parse tree itself: invocation -> call -> callargs ->
+// arglabel/argsep/(argref|argaccess|argnest). The helper returns -1 when the
+// line is outside that measured shape, 0/1 when tree structure decides. The
+// incumbent byte-depth scan remains the conservative oracle for chain/arm
+// shapes this spike does not claim; replacing it wholesale requires a general
+// tree traversal surface, not another byte scanner.
+tor tree-nested-root { line: string } -> i64
+tree-nested-root = std/parser:parse(line, grammar: aburo-line)
+| value v |> if(v.kids.len == 1 and v.kids[0].tag == "invocation" and v.kids[0].kids.len == 1 and v.kids[0].kids[0].tag == "call" and v.kids[0].kids[0].kids.len == 2 and v.kids[0].kids[0].kids[1].tag == "callargs" and v.kids[0].kids[0].kids[1].kids.len == 3 and v.kids[0].kids[0].kids[1].kids[0].tag == "arglabel" and v.kids[0].kids[0].kids[1].kids[1].tag == "argsep")
+    | then |> if(v.kids[0].kids[0].kids[1].kids[2].tag == "argnest")
+        | then -> 1
+        | else -> 0
+    | else |> if(v.kids.len == 1 and v.kids[0].tag == "invocation" and v.kids[0].kids.len == 1 and v.kids[0].kids[0].tag == "call")
+        | then -> 0
+        | else -> -1
+| parse-error _ -> -1
+
+// incumbent byte-depth evidence retained for shapes outside the measured
+// direct-root spike; see the ownership note above.
 tor nest-walk { line: string, end: i64, i: i64, depth: i64 } -> i64
 nest-walk = switch()
 | [i >= end] -> 0
@@ -84,7 +97,10 @@ nest-walk = switch()
 | default |> nest-walk(line, end, i: i + 1, depth): r -> r
 
 tor nested-invocation { line: string } -> i64
-nested-invocation = nest-walk(line, end: @as(i64, @intCast(line.len)), i: 0, depth: 0): r -> r
+nested-invocation = tree-nested-root(line): treehit
+|> if(treehit >= 0)
+    | then -> treehit
+    | else |> nest-walk(line, end: @as(i64, @intCast(line.len)), i: 0, depth: 0): r -> r
 
 // Complete strict lines project. Trailing-pipe lines also project completed
 // prefix calls because itemization explicitly classifies that tail as a
