@@ -111,6 +111,23 @@ as a parse API-design/flat segment-projection schema gap; the strict grammar
 already recognizes recursive tail segments, and the Koru substrate already
 proves scalar plus fixed `[64]i64` parallel tables expressible.
 
+Evolved 2026-12-02 (deep parse projection landed): the pinned parse-schema
+gap closed without weakening the oracle. `src/parse_api.k` now carries the
+logical `argumentfieldsegmentcount`/`argumentfieldsegmentoverflow` scalars and
+the normalized `[64]i64` rows for owner argument, zero-based ordinal, and
+source-global segment start/end. Rows are appended in argument scan order;
+ordinal zero is the same first segment preserved in the compatibility columns,
+recursive ordinals complete the access tail, plain references contribute zero
+segments, and row 64+ is counted as overflow rather than silently clamped. The
+implementation remains parse evidence only: acceptance still comes from the
+strict grammatical line/tree, while segment spans are bounded re-slices inside
+an already-accepted whitespace-free `argaccess` value span. No lowering or
+evaluator carriage, selection, value semantics, contract typing, custody, or
+bridge behavior was added. The unweakened boards measure parse-api-red 16/16,
+execution-red 26/26, and root 1/1. Downstream normalized-segment carriage is
+now separable pressure rather than schema-blocked pressure, but remains
+unimplemented here.
+
 Conditional downstream shape, deliberately not pinned as an oracle in this
 lane: lowering would carry the same normalized table as
 `argfieldsegment*` rows with owners rekeyed to lowering argument rows during
