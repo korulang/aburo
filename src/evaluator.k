@@ -189,6 +189,46 @@ access-field-count = switch()
 | [valkind == 3] -> count
 | default -> 0
 
+// Normalized deep-access segment carriage. Evaluation performs a second,
+// independently meaningful compaction: lowering argument rows belong to the
+// schedule, while dispatch-argument rows exist only for arguments on nodes
+// that actually dispatch. Segment owners therefore cannot be copied from
+// lowering. This helper copies the rows for one dispatched argument in scan
+// order, preserves ordinals and exact source-global spans, and rewrites only
+// the owner to the compacted dispatch-argument row. Count and overflow remain
+// logical completeness evidence; unavailable upstream rows count as overflow
+// rather than being clamped. The rows remain structural evidence beside the
+// opaque base token — no field selection or value representation.
+tor segment-output-fit { row: i64 } -> i64
+segment-output-fit = switch()
+| [row >= 0 and row < 64] -> 1
+| default -> 0
+
+tor segment-input-fit { row: i64 } -> i64
+segment-input-fit = switch()
+| [row >= 0 and row < 64] -> 1
+| default -> 0
+
+tor copy-access-segments { owner: i64, copycount: i64, sourceoffset: i64, count: i64, overflow: i64, sourceordinals: [64]i64, sourcestarts: [64]i64, sourceends: [64]i64, arguments: [64]i64, ordinals: [64]i64, starts: [64]i64, ends: [64]i64 } -> { count: i64, overflow: i64, arguments: [64]i64, ordinals: [64]i64, starts: [64]i64, ends: [64]i64 }
+copy-access-segments = capture { count, overflow, arguments, ordinals, starts, ends }
+    ! as a |> for(0..@as(usize, @intCast(copycount)))
+        ! each ui |> cap64(n: a.count): row
+            |> segment-output-fit(row: a.count): outputfit
+            |> segment-input-fit(row: sourceoffset + @as(i64, @intCast(ui))): inputfit
+            |> cap64(n: sourceoffset + @as(i64, @intCast(ui))): sourcerow
+            |> at64(t: sourceordinals, i: sourcerow): ordinal
+            |> at64(t: sourcestarts, i: sourcerow): start
+            |> at64(t: sourceends, i: sourcerow): end
+            |> captured {
+                count: a.count + 1,
+                overflow: a.overflow + (1 - outputfit * inputfit),
+                arguments[@as(usize, @intCast(row))]: a.arguments[@as(usize, @intCast(row))] * (1 - outputfit * inputfit) + owner * outputfit * inputfit,
+                ordinals[@as(usize, @intCast(row))]: a.ordinals[@as(usize, @intCast(row))] * (1 - outputfit * inputfit) + ordinal * outputfit * inputfit,
+                starts[@as(usize, @intCast(row))]: a.starts[@as(usize, @intCast(row))] * (1 - outputfit * inputfit) + start * outputfit * inputfit,
+                ends[@as(usize, @intCast(row))]: a.ends[@as(usize, @intCast(row))] * (1 - outputfit * inputfit) + end * outputfit * inputfit
+            }
+    | captured r -> { r.count, r.overflow, r.arguments, r.ordinals, r.starts, r.ends }
+
 // Failure precedence: an unknown verb cannot even shape-check its fields, so
 // class 1 precedes reference and field failures. A node whose item already
 // stopped emits nothing (fail-eff/disp-fit gate on itemfailed).
@@ -225,11 +265,11 @@ zero-eval -> { dispatchnodes: [64]i64{ 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0,
 // Evaluate one source turn into the flat dispatch-decision record. The
 // schedule is lowering's node order exactly — evaluation owns schedule
 // order, resolution, value flow, and item-local stopping, never effects.
-pub tor evaluate { source: string, mode: i64, captext: string, capcount: i64, capnamestarts: [8]i64, capnameends: [8]i64, capfieldbase: [8]i64, capfieldcounts: [8]i64, capfieldtext: string, fieldnamestarts: [8]i64, fieldnameends: [8]i64, receiptcount: i64, receiptnodes: [8]i64, receiptdenotations: [8]i64 } -> { dispatchcount: i64, dispatchnodes: [64]i64, dispatchcaps: [64]i64, dargcount: i64, dargdispatch: [64]i64, dargfieldrows: [64]i64, dargdenotations: [64]i64, dargaccessbasedenotations: [64]i64, dargaccessfieldstarts: [64]i64, dargaccessfieldends: [64]i64, dargaccessfieldcounts: [64]i64, bindcount: i64, bindnodes: [64]i64, bindnamestarts: [64]i64, bindnameends: [64]i64, binddenotations: [64]i64, failurecount: i64, failurenodes: [64]i64, failureclasses: [64]i64 }
+pub tor evaluate { source: string, mode: i64, captext: string, capcount: i64, capnamestarts: [8]i64, capnameends: [8]i64, capfieldbase: [8]i64, capfieldcounts: [8]i64, capfieldtext: string, fieldnamestarts: [8]i64, fieldnameends: [8]i64, receiptcount: i64, receiptnodes: [8]i64, receiptdenotations: [8]i64 } -> { dispatchcount: i64, dispatchnodes: [64]i64, dispatchcaps: [64]i64, dargcount: i64, dargdispatch: [64]i64, dargfieldrows: [64]i64, dargdenotations: [64]i64, dargaccessbasedenotations: [64]i64, dargaccessfieldstarts: [64]i64, dargaccessfieldends: [64]i64, dargaccessfieldcounts: [64]i64, dargaccesssegmentcount: i64, dargaccesssegmentarguments: [64]i64, dargaccesssegmentordinals: [64]i64, dargaccesssegmentstarts: [64]i64, dargaccesssegmentends: [64]i64, dargaccesssegmentoverflow: i64, bindcount: i64, bindnodes: [64]i64, bindnamestarts: [64]i64, bindnameends: [64]i64, binddenotations: [64]i64, failurecount: i64, failurenodes: [64]i64, failureclasses: [64]i64 }
 
 evaluate = aburo/lowering:lower(source, mode): l
     |> zero-eval(): z
-    |> capture { dispatchcount: 0[i64], dargcount: 0[i64], bindcount: 0[i64], failurecount: 0[i64], argcursor: 0[i64], z.dispatchnodes, z.dispatchcaps, z.dargdispatch, z.dargfieldrows, z.dargdenotations, z.dargaccessbasedenotations, z.dargaccessfieldstarts, z.dargaccessfieldends, z.dargaccessfieldcounts, z.bindnodes, z.bindnamestarts, z.bindnameends, z.binddenotations, z.failurenodes, z.failureclasses, z.faileditems }
+    |> capture { dispatchcount: 0[i64], dargcount: 0[i64], bindcount: 0[i64], failurecount: 0[i64], argcursor: 0[i64], segcursor: 0[i64], dargaccesssegmentcount: 0[i64], dargaccesssegmentoverflow: 0[i64], dargaccesssegmentarguments: z.dargaccessfieldcounts, dargaccesssegmentordinals: z.dargaccessfieldcounts, dargaccesssegmentstarts: z.dargaccessfieldcounts, dargaccesssegmentends: z.dargaccessfieldcounts, z.dispatchnodes, z.dispatchcaps, z.dargdispatch, z.dargfieldrows, z.dargdenotations, z.dargaccessbasedenotations, z.dargaccessfieldstarts, z.dargaccessfieldends, z.dargaccessfieldcounts, z.bindnodes, z.bindnamestarts, z.bindnameends, z.binddenotations, z.failurenodes, z.failureclasses, z.faileditems }
     ! as a |> for(0..@as(usize, @intCast(l.nodecount)))
         ! each iu |> cap64(n: @as(i64, @intCast(iu))): ri
             |> at64(t: l.nodeitems, i: ri): itemraw
@@ -267,6 +307,7 @@ evaluate = aburo/lowering:lower(source, mode): l
             |> receipt-for(node: ri, r: 0, receiptcount, receiptnodes, receiptdenotations): rdenot
             |> bind-fit(dispfit, bkind, rdenot): bindfit
             |> darg-fit(dispfit, hasarg): dargfit
+            |> copy-access-segments(owner: a.dargcount, copycount: accesscountout * dargfit, sourceoffset: a.segcursor, count: a.dargaccesssegmentcount, overflow: a.dargaccesssegmentoverflow, sourceordinals: l.argfieldsegmentordinals, sourcestarts: l.argfieldsegmentstarts, sourceends: l.argfieldsegmentends, arguments: a.dargaccesssegmentarguments, ordinals: a.dargaccesssegmentordinals, starts: a.dargaccesssegmentstarts, ends: a.dargaccesssegmentends): segs
             |> cap64(n: a.dispatchcount): di
             |> cap64(n: a.dargcount): da
             |> cap64(n: a.bindcount): bi
@@ -277,6 +318,13 @@ evaluate = aburo/lowering:lower(source, mode): l
             bindcount: a.bindcount + bindfit,
             failurecount: a.failurecount + fail,
             argcursor: a.argcursor + hasarg,
+            segcursor: a.segcursor + accessfcount * hasarg,
+            dargaccesssegmentcount: segs.count,
+            dargaccesssegmentoverflow: segs.overflow,
+            dargaccesssegmentarguments: segs.arguments,
+            dargaccesssegmentordinals: segs.ordinals,
+            dargaccesssegmentstarts: segs.starts,
+            dargaccesssegmentends: segs.ends,
             dispatchnodes[@as(usize, @intCast(di))]: a.dispatchnodes[@as(usize, @intCast(di))] * (1 - dispfit) + ri * dispfit,
             dispatchcaps[@as(usize, @intCast(di))]: a.dispatchcaps[@as(usize, @intCast(di))] * (1 - dispfit) + caprow * dispfit,
             dargdispatch[@as(usize, @intCast(da))]: a.dargdispatch[@as(usize, @intCast(da))] * (1 - dargfit) + (a.dispatchcount) * dargfit,
@@ -294,4 +342,4 @@ evaluate = aburo/lowering:lower(source, mode): l
             failureclasses[@as(usize, @intCast(fr))]: a.failureclasses[@as(usize, @intCast(fr))] * (1 - fail) + failclass * fail,
             faileditems[@as(usize, @intCast(itemcap))]: a.faileditems[@as(usize, @intCast(itemcap))] * (1 - fail) + fail
         }
-    | captured r -> { r.dispatchcount, r.dispatchnodes, r.dispatchcaps, r.dargcount, r.dargdispatch, r.dargfieldrows, r.dargdenotations, r.dargaccessbasedenotations, r.dargaccessfieldstarts, r.dargaccessfieldends, r.dargaccessfieldcounts, r.bindcount, r.bindnodes, r.bindnamestarts, r.bindnameends, r.binddenotations, r.failurecount, r.failurenodes, r.failureclasses }
+    | captured r -> { r.dispatchcount, r.dispatchnodes, r.dispatchcaps, r.dargcount, r.dargdispatch, r.dargfieldrows, r.dargdenotations, r.dargaccessbasedenotations, r.dargaccessfieldstarts, r.dargaccessfieldends, r.dargaccessfieldcounts, r.dargaccesssegmentcount, r.dargaccesssegmentarguments, r.dargaccesssegmentordinals, r.dargaccesssegmentstarts, r.dargaccesssegmentends, r.dargaccesssegmentoverflow, r.bindcount, r.bindnodes, r.bindnamestarts, r.bindnameends, r.binddenotations, r.failurecount, r.failurenodes, r.failureclasses }

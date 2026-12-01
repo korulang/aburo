@@ -156,6 +156,23 @@ decision evidence. The combination of segment overflow with owner-dropping
 compaction is deliberately unpinned because the oracle inputs separate those
 two capacity behaviors.
 
+Evolved 2026-12-02 (downstream normalized carriage landed): the two pinned
+schema gaps closed without weakening either oracle. Lowering now carries the
+normalized segment table as execution input while compaction rekeys surviving
+owners from parse argument rows to lowering argument rows; rows owned by
+refused arguments do not cross. Evaluation carries the same structural table
+as dispatch-decision evidence while failure/decision compaction rekeys
+surviving owners to dispatch-argument rows. Ordinals and exact source-global
+spans are preserved, logical count and overflow remain explicit completeness
+evidence, and the flattened access denotation remains absent because no
+selected field value exists at these seams. This close confirms the belief in
+both directions: composition structure must cross far enough for downstream
+decision evidence to refuse or defer honestly, and carrying that structure
+still does not license selection. The deliberately unpinned overflow-plus-
+compaction combination remains open pressure rather than hidden correctness;
+all other value-model, contract, custody, invocation, bridge, and membrane
+questions remain downstream.
+
 The belief would be wrong if a contract-carrying vertical measures that
 field selection is bridge-dispatch behavior rather than value-model
 semantics, or if punctuation recoverability arguments fail for depth-1 dot

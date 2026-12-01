@@ -158,6 +158,45 @@ arg-fit = switch()
 | [hasarg == 1 and accept == 1 and count < 64] -> 1
 | default -> 0
 
+// Deep field-access segment carriage. Lowering owns refusal compaction, so it
+// cannot copy parse owner rows blindly: rows whose owning parse argument was
+// refused disappear, while rows for surviving arguments are rewritten to the
+// compacted lowering argument row. Parse rows are scan-ordered, and each typed
+// argument contributes exactly its projected fieldcount segment rows. This
+// helper copies the rows for one surviving argument, preserving ordinals and
+// exact source-global spans while replacing only the owner. Logical count and
+// overflow remain explicit when the fixed [64]i64 table cannot represent every
+// row; unavailable upstream rows count as overflow rather than being clamped.
+tor segment-output-fit { row: i64 } -> i64
+segment-output-fit = switch()
+| [row >= 0 and row < 64] -> 1
+| default -> 0
+
+tor segment-input-fit { row: i64 } -> i64
+segment-input-fit = switch()
+| [row >= 0 and row < 64] -> 1
+| default -> 0
+
+tor copy-access-segments { owner: i64, copycount: i64, sourceoffset: i64, count: i64, overflow: i64, sourceordinals: [64]i64, sourcestarts: [64]i64, sourceends: [64]i64, arguments: [64]i64, ordinals: [64]i64, starts: [64]i64, ends: [64]i64 } -> { count: i64, overflow: i64, arguments: [64]i64, ordinals: [64]i64, starts: [64]i64, ends: [64]i64 }
+copy-access-segments = capture { count, overflow, arguments, ordinals, starts, ends }
+    ! as a |> for(0..@as(usize, @intCast(copycount)))
+        ! each ui |> cap64(n: a.count): row
+            |> segment-output-fit(row: a.count): outputfit
+            |> segment-input-fit(row: sourceoffset + @as(i64, @intCast(ui))): inputfit
+            |> cap64(n: sourceoffset + @as(i64, @intCast(ui))): sourcerow
+            |> at64(t: sourceordinals, i: sourcerow): ordinal
+            |> at64(t: sourcestarts, i: sourcerow): start
+            |> at64(t: sourceends, i: sourcerow): end
+            |> captured {
+                count: a.count + 1,
+                overflow: a.overflow + (1 - outputfit * inputfit),
+                arguments[@as(usize, @intCast(row))]: a.arguments[@as(usize, @intCast(row))] * (1 - outputfit * inputfit) + owner * outputfit * inputfit,
+                ordinals[@as(usize, @intCast(row))]: a.ordinals[@as(usize, @intCast(row))] * (1 - outputfit * inputfit) + ordinal * outputfit * inputfit,
+                starts[@as(usize, @intCast(row))]: a.starts[@as(usize, @intCast(row))] * (1 - outputfit * inputfit) + start * outputfit * inputfit,
+                ends[@as(usize, @intCast(row))]: a.ends[@as(usize, @intCast(row))] * (1 - outputfit * inputfit) + end * outputfit * inputfit
+            }
+    | captured r -> { r.count, r.overflow, r.arguments, r.ordinals, r.starts, r.ends }
+
 // Spelling equality over two exact evidence spans. This is the resolution
 // join key, never interior scanning: both spans are parse-projected facts,
 // and no byte is read outside them.
@@ -223,11 +262,11 @@ zero-lowering -> { nodeitems: [64]i64{ 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0,
 // for the item, and exactly one refusal per item. Whether the producer of
 // such a chain may still schedule as a bare item is spec-open; the oracle
 // pins the conservative empty-schedule reading implemented here.
-pub tor lower { source: string, mode: i64 } -> { nodecount: i64, nodeitems: [64]i64, nodearms: [64]i64, nodesteps: [64]i64, nodeverbstarts: [64]i64, nodeverbends: [64]i64, nodecallstarts: [64]i64, nodecallends: [64]i64, nodealiasstarts: [64]i64, nodealiasends: [64]i64, nodebindingkinds: [64]i64, nodepipes: [64]i64, nodeedgefrom: [64]i64, argcount: i64, argnodes: [64]i64, arglabelstarts: [64]i64, arglabelends: [64]i64, argsepstarts: [64]i64, argsepends: [64]i64, argvaluekinds: [64]i64, argvaluestarts: [64]i64, argvalueends: [64]i64, argresolveinvocations: [64]i64, argresolvearms: [64]i64, argresolvestarts: [64]i64, argresolveends: [64]i64, argfieldstarts: [64]i64, argfieldends: [64]i64, argfieldcounts: [64]i64, refusalcount: i64, nodeoverflow: i64, argoverflow: i64 }
+pub tor lower { source: string, mode: i64 } -> { nodecount: i64, nodeitems: [64]i64, nodearms: [64]i64, nodesteps: [64]i64, nodeverbstarts: [64]i64, nodeverbends: [64]i64, nodecallstarts: [64]i64, nodecallends: [64]i64, nodealiasstarts: [64]i64, nodealiasends: [64]i64, nodebindingkinds: [64]i64, nodepipes: [64]i64, nodeedgefrom: [64]i64, argcount: i64, argnodes: [64]i64, arglabelstarts: [64]i64, arglabelends: [64]i64, argsepstarts: [64]i64, argsepends: [64]i64, argvaluekinds: [64]i64, argvaluestarts: [64]i64, argvalueends: [64]i64, argresolveinvocations: [64]i64, argresolvearms: [64]i64, argresolvestarts: [64]i64, argresolveends: [64]i64, argfieldstarts: [64]i64, argfieldends: [64]i64, argfieldcounts: [64]i64, argfieldsegmentcount: i64, argfieldsegmentarguments: [64]i64, argfieldsegmentordinals: [64]i64, argfieldsegmentstarts: [64]i64, argfieldsegmentends: [64]i64, argfieldsegmentoverflow: i64, refusalcount: i64, nodeoverflow: i64, argoverflow: i64 }
 
 lower = aburo/parse_api:parse(source, mode): p
     |> zero-lowering(): z
-    |> capture { refusalcount: 0[i64], nodecount: 0[i64], argcount: 0[i64], argcursor: 0[i64], lastrefitem: -1[i64], z.nodeitems, z.nodearms, z.nodesteps, z.nodeverbstarts, z.nodeverbends, z.nodecallstarts, z.nodecallends, z.nodealiasstarts, z.nodealiasends, z.nodebindingkinds, z.nodepipes, z.nodeedgefrom, z.argnodes, z.arglabelstarts, z.arglabelends, z.argsepstarts, z.argsepends, z.argvaluekinds, z.argvaluestarts, z.argvalueends, z.argresolveinvocations, z.argresolvearms, z.argresolvestarts, z.argresolveends, z.argfieldstarts, z.argfieldends, z.argfieldcounts }
+    |> capture { refusalcount: 0[i64], nodecount: 0[i64], argcount: 0[i64], argcursor: 0[i64], segcursor: 0[i64], argfieldsegmentcount: 0[i64], argfieldsegmentoverflow: 0[i64], argfieldsegmentarguments: z.argfieldcounts, argfieldsegmentordinals: z.argfieldcounts, argfieldsegmentstarts: z.argfieldcounts, argfieldsegmentends: z.argfieldcounts, lastrefitem: -1[i64], z.nodeitems, z.nodearms, z.nodesteps, z.nodeverbstarts, z.nodeverbends, z.nodecallstarts, z.nodecallends, z.nodealiasstarts, z.nodealiasends, z.nodebindingkinds, z.nodepipes, z.nodeedgefrom, z.argnodes, z.arglabelstarts, z.arglabelends, z.argsepstarts, z.argsepends, z.argvaluekinds, z.argvaluestarts, z.argvalueends, z.argresolveinvocations, z.argresolvearms, z.argresolvestarts, z.argresolveends, z.argfieldstarts, z.argfieldends, z.argfieldcounts }
     ! as a |> for(0..@as(usize, @intCast(p.invocationcount)))
         ! each iu |> cap64(n: @as(i64, @intCast(iu))): ri
             |> at64(t: p.invocationitems, i: ri): itemraw
@@ -263,6 +302,7 @@ lower = aburo/parse_api:parse(source, mode): p
             |> at64(t: p.argumentfieldstarts, i: acur): fstart
             |> at64(t: p.argumentfieldends, i: acur): fend
             |> at64(t: p.argumentfieldcounts, i: acur): fcount
+            |> copy-access-segments(owner: a.argcount, copycount: fcount * hasarg * (1 - refused), sourceoffset: a.segcursor, count: a.argfieldsegmentcount, overflow: a.argfieldsegmentoverflow, sourceordinals: p.argumentfieldsegmentordinals, sourcestarts: p.argumentfieldsegmentstarts, sourceends: p.argumentfieldsegmentends, arguments: a.argfieldsegmentarguments, ordinals: a.argfieldsegmentordinals, starts: a.argfieldsegmentstarts, ends: a.argfieldsegmentends): segs
             |> producer-for(nodearm, item: itemraw, schedulenodes: a.nodecount, scheduleitems: a.nodeitems, schedulearms: a.nodearms): producer
             |> resolve-walk(source, j: 0, limit: a.nodecount, item: itemraw, refstart, refend, best: -1, beststart: -1, bestend: -1, scheduleitems: a.nodeitems, aliasstarts: a.nodealiasstarts, aliasends: a.nodealiasends, arm: nodearm, producer, armpayloadstarts: p.payloadstarts, armpayloadends: p.payloadends): res
             |> captured {
@@ -271,6 +311,13 @@ lower = aburo/parse_api:parse(source, mode): p
             lastrefitem: if(refused == 1) itemraw else a.lastrefitem,
             argcount: a.argcount + argfit,
             argcursor: a.argcursor + hasarg,
+            segcursor: a.segcursor + fcount * hasarg,
+            argfieldsegmentcount: segs.count,
+            argfieldsegmentoverflow: segs.overflow,
+            argfieldsegmentarguments: segs.arguments,
+            argfieldsegmentordinals: segs.ordinals,
+            argfieldsegmentstarts: segs.starts,
+            argfieldsegmentends: segs.ends,
             nodeitems[@as(usize, @intCast(nodecap))]: a.nodeitems[@as(usize, @intCast(nodecap))] * (1 - nodefit) + (itemraw) * nodefit,
             nodearms[@as(usize, @intCast(nodecap))]: a.nodearms[@as(usize, @intCast(nodecap))] * (1 - nodefit) + (nodearm) * nodefit,
             nodesteps[@as(usize, @intCast(nodecap))]: a.nodesteps[@as(usize, @intCast(nodecap))] * (1 - nodefit) + (step) * nodefit,
@@ -299,4 +346,4 @@ lower = aburo/parse_api:parse(source, mode): p
             argfieldends[@as(usize, @intCast(argumentrow))]: a.argfieldends[@as(usize, @intCast(argumentrow))] * (1 - argfit) + (fend) * argfit,
             argfieldcounts[@as(usize, @intCast(argumentrow))]: a.argfieldcounts[@as(usize, @intCast(argumentrow))] * (1 - argfit) + (fcount) * argfit
         }
-    | captured r -> { r.nodecount, r.nodeitems, r.nodearms, r.nodesteps, r.nodeverbstarts, r.nodeverbends, r.nodecallstarts, r.nodecallends, r.nodealiasstarts, r.nodealiasends, r.nodebindingkinds, r.nodepipes, r.nodeedgefrom, r.argcount, r.argnodes, r.arglabelstarts, r.arglabelends, r.argsepstarts, r.argsepends, r.argvaluekinds, r.argvaluestarts, r.argvalueends, r.argresolveinvocations, r.argresolvearms, r.argresolvestarts, r.argresolveends, r.argfieldstarts, r.argfieldends, r.argfieldcounts, r.refusalcount, nodeoverflow: p.invocationoverflow, argoverflow: p.argumentoverflow }
+    | captured r -> { r.nodecount, r.nodeitems, r.nodearms, r.nodesteps, r.nodeverbstarts, r.nodeverbends, r.nodecallstarts, r.nodecallends, r.nodealiasstarts, r.nodealiasends, r.nodebindingkinds, r.nodepipes, r.nodeedgefrom, r.argcount, r.argnodes, r.arglabelstarts, r.arglabelends, r.argsepstarts, r.argsepends, r.argvaluekinds, r.argvaluestarts, r.argvalueends, r.argresolveinvocations, r.argresolvearms, r.argresolvestarts, r.argresolveends, r.argfieldstarts, r.argfieldends, r.argfieldcounts, r.argfieldsegmentcount, r.argfieldsegmentarguments, r.argfieldsegmentordinals, r.argfieldsegmentstarts, r.argfieldsegmentends, r.argfieldsegmentoverflow, r.refusalcount, nodeoverflow: p.invocationoverflow, argoverflow: p.argumentoverflow }
