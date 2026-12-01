@@ -149,7 +149,7 @@ produce() |> consume(value: ...)
 
 The pipe composes dataflow. If a produced value crosses a pipe, the program must name its disposition. Automatic bridge minting does not excuse hidden dataflow.
 
-### 3.1 Automatic durable binding — RULED direction
+### 3.1 Bridge result memory and explicit runtime binding — RULED direction
 
 A complete bare item is legal:
 
@@ -157,15 +157,15 @@ A complete bare item is legal:
 produce()
 ```
 
-The bridge automatically mints a durable invocation-derived binding for the result. That binding may be used by later items or later turns where the bridge contract makes it visible.
+Every dispatch produces bridge-owned invocation memory. Where the result is referenceable or custodied, the bridge mints or records an opaque reference/handle for it. Bridge reference names are always opaque implementation/custody identities, never semantic surface-language names.
 
-Automatic minting is session memory, not permission to drop a value inside a chain.
+**RULED:** in complete-program mode, the runtime never mints automatic language-visible binding names. Runtime-side binding introduction is explicit in the program. If a result is part of the program's meaning, the author names it with `: name`; explicit `: name` is therefore the only language-visible binding introduced for that invocation result. This does not erase the bridge-owned invocation record, custody state, or opaque reference/handle.
 
-**RULED:** an explicit `: name` binding suppresses automatic minting for that invocation result. The explicit name is the only language-visible binding introduced for that result. Suppression does not erase the bridge-owned invocation record, custody state, or opaque reference/handle; it suppresses only the extra minted binding name.
+**RULED:** unhandled outcome-branch payloads are still bridge memory. If an unhandled branch carries a resource or other referenceable payload, the bridge records the payload behind an opaque reference together with unhandled-branch outcome evidence, custody state, and provenance. The absence of a matching arm or arm binding never makes the produced resource unreal, but it also does not introduce a source-language binding in complete-program mode.
 
-**RULED:** an unbound terminal chain step that produces a non-void direct result is treated like a bare item result for binding disposition: the result is automatically represented in invocation memory and a language-visible binding is minted unless the author explicitly names or deliberately discards it. This does not permit hidden dataflow across a pipe; the terminal result does not cross to another step. Automatic minting is required even when the program is complete, because partial/session composition remains the architectural posture of the runtime.
+**RULED direction:** automatic semantic minting is deferred stretch work for interactive/session profiles. It may later layer human/teachable names over already-existing opaque bridge references, but it is not part of the AoC complete-program nucleus. The two-step growth path is opaque references first, semantic minting second.
 
-**RULED direction:** automatic minted names should be deterministic, invocation-derived, semantic names rather than random opaque identifiers. They must be teachable and inspectable. Exact spelling, collision behavior, display format, visibility rules, and whether same-chain references to auto-minted names are ever admitted remain **OPEN**. The conservative design is that same-chain composition requires explicit `: name` binding.
+**OPEN:** exact validation behavior for an unbound non-void terminal direct result in complete mode — bridge-recorded deliberate non-binding versus contract/dispatch refusal — plus explicit discard spelling and semantics. This must not become hidden dataflow across a pipe.
 
 ### 3.2 Discard — PROPOSED
 
@@ -759,7 +759,7 @@ These cases must become executable probes before implementation choices harden.
 | C-088 | unterminated or unbalanced quoted branch name | refused as malformed branch syntax |
 | C-089 | unchanged program re-rendered from program representation | byte-identical output required |
 | C-090 | surgical program transformation | only intended source/provenance regions change |
-| C-091 | explicit `: name` direct binding | suppresses automatic minted binding name |
+| C-091 | explicit `: name` direct binding | sole language-visible runtime binding for that invocation result |
 | C-092 | bridge result record after explicit binding | retained as opaque reference/custody memory |
 | C-093 | same opaque reference shared by two connected runtimes | required north-star behavior; exact protocol pending |
 | C-094 | runtime-internal pointer crossing bridge/runtime boundary | refused/impossible |
@@ -775,7 +775,8 @@ These cases must become executable probes before implementation choices harden.
 | C-104 | verb outside attachment grammar/profile dispatched by crafted path | refused by bridge authority enforcement |
 | C-105 | reference guessed/copied without legal transfer | refused or invalid under bridge custody rules |
 | C-106 | bridge teardown with live activations | deterministic drain orchestration required |
-| C-107 | unbound terminal chain step producing non-void direct result | automatic semantic binding mint required |
+| C-107 | unbound terminal chain step producing non-void direct result | bridge result/opaque-reference memory without automatic language-visible mint; exact validation behavior open |
+| C-108 | unhandled outcome branch carrying resource payload | opaque bridge reference/custody/outcome evidence required; no implicit runtime binding |
 
 ## 17. Immediate implementation order
 
@@ -786,7 +787,7 @@ The first implementation milestone is not the old interpreter ported. It is a nu
 3. implement outcome arms and predictive continuation;
 4. implement sibling itemization and failure isolation;
 5. implement one host-dispatch seam;
-6. implement durable bridge bindings;
+6. implement durable bridge result memory and opaque references;
 7. run the conformance matrix against real execution.
 
 Only after that nucleus exists should control forms, richer expressions, subflow-like definition, introspection, or comptime use be considered.

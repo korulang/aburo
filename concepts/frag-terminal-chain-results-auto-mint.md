@@ -1,13 +1,13 @@
 ---
 type: belief
 id: frag-terminal-chain-results-auto-mint
-provenance: terminal chain disposition ruling, 2026-12-01
+provenance: terminal chain disposition ruling corrected after unhandled-branch pressure, 2026-12-01
 ts: 2026-12-01
-tags: [aburo, bindings, chains, durable-memory, partial-programs]
+tags: [aburo, bindings, chains, durable-memory, partial-programs, correction]
 ---
 
-An unbound terminal chain step that produces a non-void direct result receives automatic binding minting like a bare item result. The terminal result does not cross a pipe, so automatic minting does not violate the rule that dataflow through composition must be explicitly named. Treating terminal chain results differently from bare results would make invocation memory depend on incidental syntactic position and would weaken partial, incremental program composition.
+CORRECTED: the blanket claim that an unbound terminal chain result should receive automatic language-visible semantic minting was wrong for the complete-program nucleus. It centered the lazy direct-result case and missed the stronger unpredicted-outcome case: when `verb() | success |> ...` actually yields `failure Resource`, the resource exists whether or not the program predicted that branch. Treating naming as automatic runtime behavior would force the initial evaluator to solve dynamic outcome-dependent semantic naming before basic execution.
 
-The minted name should be deterministic, invocation-derived, and semantic rather than random or opaque. Exact spelling, collision behavior, and visibility mechanics remain open. Automatic minting still does not erase the distinction between plain values and resource activations: plain values cross by value, while custodied resources remain behind bridge references. Invocation memory may record both without turning plain values into resources.
+The corrected belief is a three-way separation. First, bridge reference names are always opaque custody/implementation identities. Second, complete-program runtime bindings are explicit source facts: if a result matters to the program, the program names it. Third, semantic minting is a future interactive/session layer over already-existing opaque references, not part of the AoC nucleus. Partial-program composition remains a north-star constraint, but it must not force premature semantic naming machinery into complete-program execution.
 
-Open pressure: discard spelling, same-chain visibility, collision handling, and the exact plain-value memory representation remain unresolved. This belief would be wrong if terminal automatic minting creates enough noise or false authority to outweigh the incremental-composition benefit, but that must be measured against real session behavior.
+Unhandled outcome payloads are never optional memory. A resource produced by an unpredicted branch must still be captured behind an opaque bridge reference with custody, provenance, and unhandled-branch evidence, even though no language-visible binding is introduced. This belief would be wrong only if opaque references cannot support inspection, draining, and later semantic naming; that is a bridge-design failure to measure, not a reason to reintroduce implicit runtime binding names now.
