@@ -132,3 +132,21 @@ koru/regressions:case(exec red lowering arm body chain oracle) {
   "category": ["execution", "lowering", "execution-input"],
   "tags": ["execution-red", "lowering", "execution-input", "arm-body-chain", "arm-resolution"]
 }
+
+koru/regressions:case(exec red field access parse control) {
+  "file": "field_access_parse_control.k",
+  "category": ["execution", "lowering", "seam-attribution-control"],
+  "tags": ["execution-red", "field-access", "execution-input", "parse-evidence", "control"]
+}
+
+koru/regressions:case(exec red field access lowering control) {
+  "file": "field_access_lowering_control.k",
+  "category": ["execution", "lowering", "substrate-control"],
+  "tags": ["execution-red", "field-access", "execution-input", "lowering", "control"]
+}
+
+koru/regressions:case(exec red field access lowering oracle) {
+  "file": "field_access_lowering_oracle.k",
+  "category": ["execution", "lowering", "execution-input"],
+  "tags": ["execution-red", "field-access", "execution-input", "lowering", "schema-gap"]
+}
