@@ -26,9 +26,9 @@ The surface is intentionally small. Aburo does not aim to reproduce Koru's compt
 
 ## Status
 
-This repository currently contains the pre-implementation language contract in `SPEC.md`. There is no implementation here yet.
+This repository contains the language contract in `SPEC.md` and the first measured implementation slices in `src/`: parsing/lowering/evaluator rows plus `src/membrane.k`, the thin envelope membrane surface. The membrane slice is vertical evidence, not a finished runtime: it carries dense evaluator capability and field ordinals through the registered-capability substrate, accepts only inline plain integers in the fixed eight-row projection, preserves the evaluator schedule node as receipt correlation, and rejects every other kind loudly. It contains no verb spelling table, source reparse, AST invocation, session/rN binder, or capability-specific produce/consume logic.
 
-The specification is a draft seeded from design discussion and measured behavior in the prior Koru resource-bridge interpreter. It is normative only where it says so; open questions are marked explicitly rather than hidden.
+The specification remains a draft seeded from design discussion and measured behavior in the prior Koru resource-bridge interpreter. It is normative only where it says so; open questions are marked explicitly rather than hidden.
 
 ## Intended implementation thesis
 
