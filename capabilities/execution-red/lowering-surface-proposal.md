@@ -1,6 +1,6 @@
 ---
 surface: src/lowering.k (proposed, unimplemented)
-status: oracle-author proposal, 2026-12-01
+status: oracle-author proposal, 2026-12-01; base chain surface now implemented, overflow fields still proposed
 vertical: 003 — produce(): p |> consume(value: p)
 oracle: lowering_chain_oracle.k
 ---
@@ -8,9 +8,10 @@ oracle: lowering_chain_oracle.k
 # Proposed `src/lowering.k` surface — execution input for tracer vertical 003
 
 This is the smallest honest lowering surface the oracle `lowering_chain_oracle.k`
-is written against. It is a proposal encoded so a red oracle can exist before
-implementation; it is not a user ruling. Nothing here is implemented in this
-contest.
+was written against. It was encoded so a red oracle could exist before
+implementation; it is not a user ruling. The base chain surface has since been
+implemented in `src/lowering.k`; `nodeoverflow` and `argoverflow` remain the
+proposed schema growth measured red by `lowering_overflow_oracle.k`.
 
 ## Signature
 
@@ -62,7 +63,18 @@ argvaluestarts/ends: [64]i64    value-node spans (reference span for kind 1)
 argresolveinvocations: [64]i64  schedule row of the introducing invocation; -1 unresolved
 argresolvestarts/ends: [64]i64  introduction span cited by the resolution edge
 refusalcount: i64               lowering-originated composition refusals
+nodeoverflow: i64               invocation evidence rows clipped by fixed capacity
+argoverflow: i64                typed argument evidence rows clipped by fixed capacity
 ```
+
+`nodeoverflow` and `argoverflow` are representation-completeness evidence, not
+user-level error semantics. They make fixed-table clipping machine-inspectable
+at the execution-input seam rather than letting a clipped prefix masquerade as a
+complete schedule. This proposal deliberately does not rule the row/refusal
+disposition of an overflowed input: whether lowering empties the schedule,
+preserves representable rows under a downstream typed gate, or gains a separate
+lowering refusal class is unresolved user-visible semantics. The minimum is
+explicit overflow counts; silently dropping the fact is refused.
 
 Binding kind is structural fact, not contract knowledge: `1` means the source
 explicitly introduces a runtime binding; `0` means it does not. Complete-program
@@ -79,7 +91,7 @@ joins. Value resolution, visibility, and custody are runtime/evaluation seams.
 Carried executable in `lowering_exact_shape_control.k`. Scalars and row 0/1:
 
 ```text
-nodecount=2  refusalcount=0  argcount=1
+nodecount=2  refusalcount=0  argcount=1  nodeoverflow=0  argoverflow=0
 row 0: item=0 step=0 verb=0..7 call=0..9 alias=11..12 bindingkind=1 pipes=1 edgefrom=-1
 row 1: item=0 step=1 verb=16..23 call=16..33 alias=-1..-1 bindingkind=0 pipes=0 edgefrom=0
 arg 0: node=1 label=24..29 sep=29..31 kind=1 value=31..32 resolveinvocation=0 resolve=11..12

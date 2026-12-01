@@ -35,6 +35,10 @@ Measured 2026-12-01: execution-red 9/11 — a precise red board for the document
 
 Classification: missing lowering behavior for the continuation/resolution edges; API-design gap for arm ownership/resolution-target rows; no upstream parse-evidence gap, upstream Koru gap, harness gap, or spec-open block measured for this narrow vertical.
 
+## Lowering overflow slice
+
+Measured 2026-12-01: execution-red 8/9 on the pre-arm/pre-evaluator board — a precise red for missing lowering schema. `lowering_overflow_parse_control.k` is green: parse evidence already exposes invocation/argument overflow counts for the resolution-clean probes. `lowering_overflow_oracle.k` is compile-time red because `aburo/lowering:lower` has no `nodeoverflow`/`argoverflow` fields. LOWER-OVF-001..003 pin explicit completeness evidence for 65 bare invocations (`nodeoverflow=1, argoverflow=0`), producer plus 65 one-argument consumers (`nodeoverflow=2, argoverflow=1`), and the representable node boundary (`nodeoverflow=0, argoverflow=0, nodecount=64, argcount=63`). The oracle deliberately does not pin row/refusal disposition; that remains user-visible semantics. `parse-api-red/multi_argument_surface_control.k` pins that valid-label multi-argument invocation is not grammatical in the current strict slice, so isolated argument overflow cannot yet be expressed without invocation overflow.
+
 ## Vertical 003 — evaluator slice (`produce(): p |> consume(value: p)`)
 
 Board: `koruc suite.k test` from this directory. First run 2026-12-02: 9/10 — a precise red board. The one red is the evaluator oracle's compile-time absence (`KORU002 module not found: 'aburo/evaluator'`), classified **missing implementation**; every control is green.

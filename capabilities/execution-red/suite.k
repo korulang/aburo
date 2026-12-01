@@ -49,6 +49,12 @@ koru/regressions:case(exec red lowering chain control) {
   "tags": ["execution-red", "C-003", "lowering", "execution-input", "vertical-003", "control"]
 }
 
+koru/regressions:case(exec red lowering overflow parse control) {
+  "file": "lowering_overflow_parse_control.k",
+  "category": ["execution", "lowering", "seam-attribution-control"],
+  "tags": ["execution-red", "lowering", "execution-input", "overflow", "control"]
+}
+
 koru/regressions:case(exec red lowering chain oracle) {
   "file": "lowering_chain_oracle.k",
   "category": ["execution", "lowering", "execution-input"],
@@ -95,4 +101,10 @@ koru/regressions:case(exec red evaluator chain oracle) {
   "file": "evaluator_chain_oracle.k",
   "category": ["execution", "evaluator", "dispatch-decisions"],
   "tags": ["execution-red", "C-003", "evaluator", "vertical-003"]
+}
+
+koru/regressions:case(exec red lowering overflow oracle) {
+  "file": "lowering_overflow_oracle.k",
+  "category": ["execution", "lowering", "execution-input"],
+  "tags": ["execution-red", "lowering", "execution-input", "overflow"]
 }

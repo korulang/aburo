@@ -89,3 +89,9 @@ koru/regressions:case(parse api overflow invocation ownership) {
   "category": ["parser", "parse-api", "itemization"],
   "tags": ["parse-api-red", "overflow", "ownership", "evidence-boundary"]
 }
+
+koru/regressions:case(parse api multi argument surface control) {
+  "file": "multi_argument_surface_control.k",
+  "category": ["parser", "parse-api", "arguments", "control"],
+  "tags": ["parse-api-red", "arguments", "multi-argument", "oracle-design", "control"]
+}
