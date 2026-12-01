@@ -37,7 +37,7 @@ Source provenance must survive through lowering as opaque correlation/citation e
 1. Verb resolution precedence among language constructs, user-defined verbs, and ambient bridge vocabulary.
 2. Validation behavior for unbound non-void terminal results and explicit discard. Bridge result records/opaque references are always retained; complete-program mode has no automatic language-visible minting. Semantic minting is deferred interactive/session work layered over opaque references, so spelling/collision mechanics are not on the AoC critical path.
 3. Exact plain-value representation details. The plane split and initial argument protocol are now ruled: plain immutable values cross by value/serialization; custodied or capability-bearing entities use opaque bridge references; invocation arguments begin as named fields, literals, binding references, and field access with no nested invocation. Typed strict-parse evidence for labels, separators, references, and field access is now executable, but lowering/execution-input projection remains unresolved.
-4. Whether bare invocation of a branchful verb is zero-branch prediction or validation refusal.
+4. Exact branch-coverage algebra. Complete-program validation now rules out unhandled resource-carrying outcomes before first dispatch, but payloadless/non-resource prediction and explicit discard behavior remain open.
 5. Public machine failure vocabulary and payloads.
 6. Budget/interruption/cancellation surface.
 7. Observability event/correlation schema.

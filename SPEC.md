@@ -161,7 +161,9 @@ Every dispatch produces bridge-owned invocation memory. Where the result is refe
 
 **RULED:** in complete-program mode, the runtime never mints automatic language-visible binding names. Runtime-side binding introduction is explicit in the program. If a result is part of the program's meaning, the author names it with `: name`; explicit `: name` is therefore the only language-visible binding introduced for that invocation result. This does not erase the bridge-owned invocation record, custody state, or opaque reference/handle.
 
-**RULED:** unhandled outcome-branch payloads are still bridge memory. If an unhandled branch carries a resource or other referenceable payload, the bridge records the payload behind an opaque reference together with unhandled-branch outcome evidence, custody state, and provenance. The absence of a matching arm or arm binding never makes the produced resource unreal, but it also does not introduce a source-language binding in complete-program mode.
+**RULED:** complete-program validation must prevent unhandled resource-carrying outcomes before execution starts. If an invocation contract can yield a branch carrying a resource or other custodied/referenceable payload, the program must account for that branch explicitly. Otherwise validation refuses the program before dispatch. The strict parser does not perform this check because it does not know verb contracts; a contract-aware shape/reference validation pass owns it.
+
+Runtime invariant violations remain evidence, not semantics. If contract/version skew or a defective capability somehow produces an unhandled resource anyway, the bridge must still custody and record it behind an opaque reference with unhandled-branch outcome evidence. That defensive evidence never becomes a source-language binding and never makes the program valid.
 
 **RULED direction:** automatic semantic minting is deferred stretch work for interactive/session profiles. It may later layer human/teachable names over already-existing opaque bridge references, but it is not part of the AoC complete-program nucleus. The two-step growth path is opaque references first, semantic minting second.
 
@@ -244,6 +246,14 @@ Koru-style destructuring such as:
 is not initial Aburo surface. If encountered, it must be refused as unsupported rather than silently reinterpreted. Ordinary field access through a binding remains necessary; what is excluded is pattern destructuring, automatic punning, and implicit projection machinery in the binding position.
 
 General pattern matching is likewise deferred. Outcome branches already perform the important sum-like discrimination at continuation boundaries, so the initial language does not need a second pattern-matching machinery merely to handle branchful results. This does not rule out pattern matching forever; it means the pressure must come from first-class variant/data requirements that outcome branches cannot already express.
+
+### 4.4 Contract-aware shape/reference validation — RULED direction
+
+Strict parsing is vocabulary-blind and remains so. Complete-program validation is a later contract-aware pass over lowered schedule evidence plus bridge-visible capability contracts. It owns questions parsing cannot own: outcome coverage, payload custody shape, reference use, explicit binding presence, and whether resource-carrying branches are accounted for.
+
+For complete programs, validation runs before execution. A program that can produce an unhandled resource-carrying outcome is refused before the first dispatch. This is not a parse error and must not be reported as one; it is a machine-inspectable validation refusal with branch, invocation, contract, and provenance evidence.
+
+The exact coverage algebra remains **OPEN**: whether payloadless branches may remain unpredicted, how explicit discard participates, and whether branch coverage is all-or-nothing per invocation or refined by payload type. The ruled part is narrower and firm: unhandled custodied/resource payloads are not a legal complete-program outcome.
 
 ## 5. No implicit `ok` doctrine — RULED direction
 
@@ -678,7 +688,7 @@ These cases must become executable probes before implementation choices harden.
 | C-007 | leading `|` lines | same item's outcome structure |
 | C-008 | `fetch(...) | found x |> use(x)` | predictive branch chain |
 | C-009 | multi-line `| found` / `| missing` arms | one item, alternative handling |
-| C-010 | unpredicted branch fires | chain boundary `unhandled-branch`; siblings survive |
+| C-010 | unpredicted admitted non-resource branch fires | chain boundary `unhandled-branch`; siblings survive |
 | C-011 | `| branch _` | explicit alias discard; result still bridge-preserved |
 | C-012 | trailing `|>` before newline item | does not merge items |
 | C-013 | void tor followed by bare `|>` | legal if truly no result/outcome |
@@ -776,7 +786,7 @@ These cases must become executable probes before implementation choices harden.
 | C-105 | reference guessed/copied without legal transfer | refused or invalid under bridge custody rules |
 | C-106 | bridge teardown with live activations | deterministic drain orchestration required |
 | C-107 | unbound terminal chain step producing non-void direct result | bridge result/opaque-reference memory without automatic language-visible mint; exact validation behavior open |
-| C-108 | unhandled outcome branch carrying resource payload | opaque bridge reference/custody/outcome evidence required; no implicit runtime binding |
+| C-108 | complete program with potentially unhandled resource-carrying outcome branch | contract-aware validation refusal before first dispatch |
 
 ## 17. Immediate implementation order
 
