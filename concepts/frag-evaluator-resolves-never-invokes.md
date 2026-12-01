@@ -1,0 +1,40 @@
+---
+type: belief
+id: frag-evaluator-resolves-never-invokes
+provenance: evaluator oracle encoding for tracer vertical 003, 2026-12-02
+ts: 2026-12-02
+tags: [aburo, evaluator, dispatch, bridge, no-fallbacks, architecture]
+---
+
+The pure-Koru dynamic-dispatch question — how can a generic evaluator invoke
+bridge vocabulary without hard-coding verbs — dissolves once the seam map is
+read exactly: it cannot, and it must not, because dispatch is bridge-owned.
+Evaluation owns decisions (schedule order, resolution, contract-shape
+checking, value flow, item-local stopping); the bridge owns dispatch,
+contracts, custody, and effects. An evaluator surface honest to that split
+has no invocation mechanism at all: capability identity is a vocabulary row
+index resolved by spelling join against contract rows that cross in as
+execution-context data, denotations are opaque tokens carried unchanged from
+receipt into envelope, and what evaluation emits is dispatch-decision
+evidence, never effects.
+
+The sharp consequence: hard-coding `produce`/`consume` is not merely
+disciplined-against, it is impossible by construction — there is no call site
+where a verb could be hard-coded. This is what no-fallbacks demands of the
+seam. The genuine pure-Koru dynamic-invocation problem (runtime registration
+turning spellings into capability execution) does not vanish; it is confined
+to the bridge membrane, where registration-derived dispatch is bridge-owned
+design work. Any evaluator design that needs to invoke capabilities directly
+is evidence the seam has been inverted, not evidence that the evaluator needs
+a dispatch primitive.
+
+Open pressure: denotation tokens are an opaque-passage encoding that must
+survive the SPEC §10 value-model ruling; outcome-branch and effect protocol
+evidence (arm selection, unhandled-branch stopping, yield-only delivery) is
+absent from the vertical-003 schema and will pressure it when the effect-
+delivery vertical lands; prior-turn/session binding visibility is runtime/
+session evidence this slice does not carry. The belief would be wrong if a
+contract-carrying vertical shows evaluation genuinely needs to perform an
+effect to make its next decision — but that must be measured against a real
+vertical, and the seam map already predicts it will not, because direct/
+outcome truth is bridge evidence carried in receipts.

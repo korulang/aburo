@@ -1,0 +1,6 @@
+name: architecture-confirmed
+kind: inferred
+shape: categorical
+face: in
+membrane: true
+note: an executable or architectural measurement confirmed the predicted ownership split without changing its shape

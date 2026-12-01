@@ -78,3 +78,21 @@ koru/regressions:case(exec red lowering arm surface oracle) {
   "category": ["execution", "lowering", "execution-input"],
   "tags": ["execution-red", "lowering", "execution-input", "leading-arm", "surface-gap"]
 }
+
+koru/regressions:case(exec red evaluator exact shape control) {
+  "file": "evaluator_exact_shape_control.k",
+  "category": ["execution", "evaluator", "substrate-control"],
+  "tags": ["execution-red", "C-003", "evaluator", "vertical-003", "control"]
+}
+
+koru/regressions:case(exec red evaluator chain control) {
+  "file": "evaluator_chain_control.k",
+  "category": ["execution", "evaluator", "seam-attribution-control"],
+  "tags": ["execution-red", "C-003", "evaluator", "vertical-003", "control"]
+}
+
+koru/regressions:case(exec red evaluator chain oracle) {
+  "file": "evaluator_chain_oracle.k",
+  "category": ["execution", "evaluator", "dispatch-decisions"],
+  "tags": ["execution-red", "C-003", "evaluator", "vertical-003"]
+}
