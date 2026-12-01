@@ -25,15 +25,14 @@ are source-global byte offsets into it, exactly as in `aburo/parse_api`.
 ## Input discipline — no reparsing, ever
 
 Lowering consumes parse-seam evidence: the flat projection rows of
-`aburo/parse_api` plus typed argument-interior evidence owned by the strict
-parse seam. It must never byte-scan source interiors itself and never invoke
-the grammar — either one is lowering becoming a second parser, and both are
-refused as permanent architecture regardless of whether output rows happen
+`aburo/parse_api`, including the typed argument-interior rows now owned by
+the parse seam. It must never byte-scan source interiors itself and never
+invoke the grammar — either one is lowering becoming a second parser, and both
+are refused as permanent architecture regardless of whether output rows happen
 to match (`concepts/frag-program-representation-must-survive-seams.md`,
-tracer 003 seam verdict). How typed interior evidence crosses into lowering —
-flat projection rows versus tree evidence — is the open API-design question
-tracer 003 explicitly leaves unresolved; the oracle pins output shape only
-and does not pre-decide it.
+tracer 003 seam verdict). The oracle pins output shape only; it does not
+implement lowering and does not widen the parse projection beyond the ruled
+reference/field-access protocol.
 
 What lowering must never know: whether any verb exists, capability contracts,
 void/non-void result facts, values, bridge references, minted name spellings,

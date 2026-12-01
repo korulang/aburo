@@ -78,3 +78,8 @@ koru/regressions:case(parse api itemization parse-tree boundary) {
   "category": ["parser", "parse-api", "itemization"],
   "tags": ["parse-api-red", "evidence-boundary", "spans"]
 }
+koru/regressions:case(parse api argument interior rows) {
+  "file": "argument_interior_rows.k",
+  "category": ["parser", "parse-api", "arguments"],
+  "tags": ["parse-api-red", "arguments", "typed-interior", "lowering-input"]
+}
