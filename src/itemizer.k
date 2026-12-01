@@ -183,6 +183,26 @@ slot-for = switch()
 | [nc > 15] -> 15
 | default -> nc
 
+// 1 when the current item ordinal names a real row in the fixed 16-row item
+// table, else 0. Writes for items beyond capacity are no-ops through the
+// clamped slot; this flag is what keeps them no-ops instead of silent
+// overwrites of row 15. The clamped slot above remains only as mechanical
+// in-bounds indexing for those no-op writes.
+pub tor item-fit { nc: i64 } -> i64
+item-fit = switch()
+| [nc < 0] -> 0
+| [nc > 15] -> 0
+| default -> 1
+
+// Number of valid rows in the fixed item tables for a run of `count` total
+// items: the lesser of count and the 16-row capacity. count itself stays the
+// honest total; items beyond capacity are evidence only through overflow.
+pub tor table-rows { count: i64 } -> i64
+table-rows = switch()
+| [count < 0] -> 0
+| [count > 16] -> 16
+| default -> count
+
 pub tor touch-for { cls: i64, cur: i64, boundary: i64 } -> i64
 touch-for = if(boundary == 1)
 | then -> 1
@@ -225,9 +245,12 @@ verdict-for = switch()
 | [closed == 0 or tail_partial == 1] -> 1
 | default -> 0
 
-// The consumable machine itemization record. `count` sibling items occupy
-// starts/ends/arms/refusals/partials slots 0..count-1 (fixed 16-item slice
-// bound). `armcount` attached arm lines occupy armstarts/armends/armitems
+// The consumable machine itemization record. `count` is the honest total
+// number of sibling items; starts/ends/arms/refusals/partials carry rows
+// 0..min(count,16)-1 (fixed 16-item slice bound). Items beyond capacity write
+// no row — they never overwrite row 15 — and each is counted once in
+// `overflow`, so total = in-table rows + overflow stays explicit rather than
+// silently dropped. `armcount` attached arm lines occupy armstarts/armends/armitems
 // slots 0..armcount-1 in source order (fixed 32-slot bound, overflow counted
 // in armoverflow); armitems[n] is the owning item index of arm n, so arm
 // ownership joins line spans to items without duplicating itemization.
@@ -263,6 +286,7 @@ itemize = capture {
         |> arm-flag(cls, touch): armflag
         |> arm-slot-for(a.armcount): aslot
         |> arm-overflow-inc(armflag, a.armcount): armoverinc
+        |> item-fit(nc): fits
         |> captured {
             pos: a.pos + @as(i64, @intCast(line.len)) + 1,
             cur: nc,
@@ -272,14 +296,14 @@ itemize = capture {
             overflow: a.overflow + @as(i64, @intFromBool(nc >= 16)) * boundary,
             armcount: a.armcount + armflag,
             armoverflow: a.armoverflow + armoverinc,
-            starts[@as(usize, @intCast(slot))]: a.starts[@as(usize, @intCast(slot))] * (1 - boundary) + a.pos * boundary,
-            ends[@as(usize, @intCast(slot))]: a.ends[@as(usize, @intCast(slot))] * (1 - touch) + (a.pos + @as(i64, @intCast(line.len))) * touch,
-            arms[@as(usize, @intCast(slot))]: a.arms[@as(usize, @intCast(slot))] + @as(i64, @intFromBool(@mod(cls, 10) == 2 or @mod(cls, 10) == 3)) * touch,
-            refusals[@as(usize, @intCast(slot))]: a.refusals[@as(usize, @intCast(slot))] + @as(i64, @intFromBool(a.refusals[@as(usize, @intCast(slot))] == 0)) * lineref,
-            partials[@as(usize, @intCast(slot))]: a.partials[@as(usize, @intCast(slot))] + (1 - a.partials[@as(usize, @intCast(slot))]) * @divTrunc(cls, 10) * touch,
-            armstarts[@as(usize, @intCast(aslot))]: a.armstarts[@as(usize, @intCast(aslot))] * (1 - armflag) + a.pos * armflag,
-            armends[@as(usize, @intCast(aslot))]: a.armends[@as(usize, @intCast(aslot))] * (1 - armflag) + (a.pos + @as(i64, @intCast(line.len))) * armflag,
-            armitems[@as(usize, @intCast(aslot))]: a.armitems[@as(usize, @intCast(aslot))] * (1 - armflag) + nc * armflag
+            starts[@as(usize, @intCast(slot))]: a.starts[@as(usize, @intCast(slot))] * (1 - boundary * fits) + a.pos * boundary * fits,
+            ends[@as(usize, @intCast(slot))]: a.ends[@as(usize, @intCast(slot))] * (1 - touch * fits) + (a.pos + @as(i64, @intCast(line.len))) * touch * fits,
+            arms[@as(usize, @intCast(slot))]: a.arms[@as(usize, @intCast(slot))] + @as(i64, @intFromBool(@mod(cls, 10) == 2 or @mod(cls, 10) == 3)) * touch * fits,
+            refusals[@as(usize, @intCast(slot))]: a.refusals[@as(usize, @intCast(slot))] + @as(i64, @intFromBool(a.refusals[@as(usize, @intCast(slot))] == 0)) * lineref * fits,
+            partials[@as(usize, @intCast(slot))]: a.partials[@as(usize, @intCast(slot))] + (1 - a.partials[@as(usize, @intCast(slot))]) * @divTrunc(cls, 10) * touch * fits,
+            armstarts[@as(usize, @intCast(aslot))]: a.armstarts[@as(usize, @intCast(aslot))] * (1 - armflag * (1 - armoverinc)) + a.pos * armflag * (1 - armoverinc),
+            armends[@as(usize, @intCast(aslot))]: a.armends[@as(usize, @intCast(aslot))] * (1 - armflag * (1 - armoverinc)) + (a.pos + @as(i64, @intCast(line.len))) * armflag * (1 - armoverinc),
+            armitems[@as(usize, @intCast(aslot))]: a.armitems[@as(usize, @intCast(aslot))] * (1 - armflag * (1 - armoverinc)) + nc * armflag * (1 - armoverinc)
         }
         |> for(line)
             ! each ch |> captured {
@@ -293,7 +317,8 @@ itemize = capture {
     | done _ |> _
 | captured r |> closed-state(r.paren, r.brace, r.bracket, r.quote, r.backtick): finalclosed
     |> verdict-for(mode, closed: finalclosed, r.tail_partial): verdict
-    |> for(0..@as(usize, @intCast(r.count)))
+    |> table-rows(r.count): rows
+    |> for(0..@as(usize, @intCast(rows)))
         ! each i |> print-item(index: @as(i64, @intCast(i)), start: r.starts[i], end: r.ends[i], arms: r.arms[i], refusal: r.refusals[i], partial: r.partials[i])
     | done |> print-summary(items: r.count, verdict, r.open_layout, r.overflow): _ -> { r.count, r.starts, r.ends, r.arms, r.refusals, r.partials, r.armcount, r.armstarts, r.armends, r.armitems, r.armoverflow, verdict, r.open_layout, r.overflow }
 

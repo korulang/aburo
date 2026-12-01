@@ -23,6 +23,11 @@ koru/regressions:expect(text: "item 0 span=0..5 arms=0 refusal=1 partial=0")
 koru/regressions:expect(text: "item 1 span=6..16 arms=0 refusal=0 partial=0")
 koru/regressions:expect(text: "case R-002 mode=partial")
 koru/regressions:expect(text: "item 0 span=0..14 arms=0 refusal=1 partial=0")
+koru/regressions:expect(text: "case O-001 mode=partial seventeen-siblings")
+koru/regressions:expect(text: "item 14 span=56..59 arms=0 refusal=0 partial=0")
+koru/regressions:expect(text: "item 15 span=60..63 arms=0 refusal=0 partial=0")
+koru/regressions:expect(text: "summary items=17 verdict=0 open_layout=0 overflow=1")
+koru/regressions:expect(text: "case O-001 completed")
 
 import aburo/itemizer
 import std/io
@@ -57,3 +62,13 @@ aburo/itemizer:itemize(source: "bad??\nrecovery()", mode: 0)
 // shape) and must not be marked partial composition continuation.
 case-label(id: "case R-002 mode=partial")
 aburo/itemizer:itemize(source: "echo(text: \"|>", mode: 0)
+
+// O-001 seventeen sibling items exceed the fixed 16-row item table. The
+// overflow must remain explicit — counted in the summary overflow field —
+// while rows 0..15 keep their exact evidence undisturbed. Row 15 must carry
+// the sixteenth item's own span (60..63 at stride 4), never the seventeenth
+// item's bytes, and the run must complete: a panic in the evidence print or
+// an index out of the fixed table is the defect this case pins.
+case-label(id: "case O-001 mode=partial seventeen-siblings")
+aburo/itemizer:itemize(source: "x()\nx()\nx()\nx()\nx()\nx()\nx()\nx()\nx()\nx()\nx()\nx()\nx()\nx()\nx()\nx()\nx()", mode: 0)
+case-label(id: "case O-001 completed")
