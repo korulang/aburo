@@ -92,6 +92,35 @@ inspection, field-value selection, contract typing, value-model semantics,
 or bridge behavior. Depth-2+ tail segments remain unprojected parse-surface
 pressure; the count remains the honesty gate.
 
+Evolved 2026-12-01 (deep projection pinned red): the complete parse-evidence
+schema for depth-2+ access is now pinned by
+`parse-api-red/deep_field_access_rows.k`, without inventing value semantics.
+The minimal flat projection is a normalized scan-ordered segment table:
+`argumentfieldsegmentcount`, `argumentfieldsegmentarguments` (owner argument
+row), `argumentfieldsegmentordinals` (zero-based ordinal within one access),
+`argumentfieldsegmentstarts`/`argumentfieldsegmentends`, and
+`argumentfieldsegmentoverflow`. Fixed per-depth columns would invent a depth
+limit the grammar does not have; heterogeneous nested arrays are not the
+measured parse-API substrate. Dot spans are not additional required columns
+because access grammar admits no whitespace: each dot is exactly the byte
+before its field segment and remains recoverable from immutable source plus
+segment provenance. The existing first-field/count columns can remain as
+compatibility/checksum evidence, but ordinal 0 is the authoritative first
+segment. The first red is compile-time absence of these fields, classified
+as a parse API-design/flat segment-projection schema gap; the strict grammar
+already recognizes recursive tail segments, and the Koru substrate already
+proves scalar plus fixed `[64]i64` parallel tables expressible.
+
+Conditional downstream shape, deliberately not pinned as an oracle in this
+lane: lowering would carry the same normalized table as
+`argfieldsegment*` rows with owners rekeyed to lowering argument rows during
+refusal compaction, and evaluation would carry `dargaccesssegment*` rows
+with owners rekeyed to dispatch-argument rows beside the opaque base token.
+Those are structural carriage only. They are not separable reds yet because
+the parse input schema is absent and owner remapping under refusal/overflow
+is downstream behavior that cannot be measured without it. Pinning lowering
+or evaluator first would misattribute the primary parse-evidence gap.
+
 The belief would be wrong if a contract-carrying vertical measures that
 field selection is bridge-dispatch behavior rather than value-model
 semantics, or if punctuation recoverability arguments fail for depth-1 dot
