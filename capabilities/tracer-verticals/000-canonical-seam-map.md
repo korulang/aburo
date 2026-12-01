@@ -35,7 +35,7 @@ Source provenance must survive through lowering as opaque correlation/citation e
 ## Immediate open rulings
 
 1. Verb resolution precedence among language constructs, user-defined verbs, and ambient bridge vocabulary.
-2. Durable minting algorithm, collision behavior, display format, and visibility **for unnamed results**. Explicit `: name` now suppresses the automatic minted binding name while the bridge-owned result record/reference remains.
+2. Durable minting algorithm, collision behavior, display format, and visibility **for unnamed results**. Explicit `: name` suppresses the automatic minted binding name while the bridge-owned result record/reference remains; unbound terminal chain steps now auto-mint like bare item results. Minted names should be deterministic, invocation-derived, and semantic, but exact spelling/collision mechanics remain open.
 3. Exact plain-value representation details. The plane split and initial argument protocol are now ruled: plain immutable values cross by value/serialization; custodied or capability-bearing entities use opaque bridge references; invocation arguments begin as named fields, literals, binding references, and field access with no nested invocation. Typed strict-parse evidence for labels, separators, references, and field access is now executable, but lowering/execution-input projection remains unresolved.
 4. Whether bare invocation of a branchful verb is zero-branch prediction or validation refusal.
 5. Public machine failure vocabulary and payloads.

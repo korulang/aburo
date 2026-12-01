@@ -163,7 +163,9 @@ Automatic minting is session memory, not permission to drop a value inside a cha
 
 **RULED:** an explicit `: name` binding suppresses automatic minting for that invocation result. The explicit name is the only language-visible binding introduced for that result. Suppression does not erase the bridge-owned invocation record, custody state, or opaque reference/handle; it suppresses only the extra minted binding name.
 
-**OPEN:** the exact deterministic minting algorithm for unnamed results, collision behavior, display format, and whether same-chain references to auto-minted names are ever admitted. The conservative design is that same-chain composition requires explicit `: name` binding.
+**RULED:** an unbound terminal chain step that produces a non-void direct result is treated like a bare item result for binding disposition: the result is automatically represented in invocation memory and a language-visible binding is minted unless the author explicitly names or deliberately discards it. This does not permit hidden dataflow across a pipe; the terminal result does not cross to another step. Automatic minting is required even when the program is complete, because partial/session composition remains the architectural posture of the runtime.
+
+**RULED direction:** automatic minted names should be deterministic, invocation-derived, semantic names rather than random opaque identifiers. They must be teachable and inspectable. Exact spelling, collision behavior, display format, visibility rules, and whether same-chain references to auto-minted names are ever admitted remain **OPEN**. The conservative design is that same-chain composition requires explicit `: name` binding.
 
 ### 3.2 Discard — PROPOSED
 
@@ -773,6 +775,7 @@ These cases must become executable probes before implementation choices harden.
 | C-104 | verb outside attachment grammar/profile dispatched by crafted path | refused by bridge authority enforcement |
 | C-105 | reference guessed/copied without legal transfer | refused or invalid under bridge custody rules |
 | C-106 | bridge teardown with live activations | deterministic drain orchestration required |
+| C-107 | unbound terminal chain step producing non-void direct result | automatic semantic binding mint required |
 
 ## 17. Immediate implementation order
 
