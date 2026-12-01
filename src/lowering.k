@@ -139,18 +139,23 @@ refusal-inc = switch()
 | [refused == 1 and item != lastref] -> 1
 | default -> 0
 
-// Argument rows are scan-ordered by owning invocation and each invocation
-// carries at most one typed argument row in the current parse projection, so
-// a moving cursor joins them without search.
+// Argument rows are scan-ordered by owning invocation. Ownership-aware
+// carriage consumes every contiguous row owned by the current invocation; the
+// scan cursor is only the starting edge of that owned run, never a one-row
+// join.
 tor inv-hit { inv: i64, ri: i64 } -> i64
 inv-hit = switch()
 | [inv == ri] -> 1
 | default -> 0
 
-tor arg-hit { invocations: [64]i64, argcount: i64, cursor: i64, acur: i64, ri: i64 } -> i64
-arg-hit = switch()
-| [cursor >= argcount] -> 0
-| default |> at64(t: invocations, i: acur): inv
+tor pass64 { n: i64 } -> i64
+pass64 -> n
+
+tor arg-hit-at { invocations: [64]i64, argcount: i64, index: i64, ri: i64 } -> i64
+arg-hit-at = switch()
+| [index < 0 or index >= argcount or index >= 64] -> 0
+| default |> cap64(n: index): acur
+    |> at64(t: invocations, i: acur): inv
     |> inv-hit(inv, ri): v -> v
 
 tor arg-fit { hasarg: i64, accept: i64, count: i64 } -> i64
@@ -161,39 +166,31 @@ arg-fit = switch()
 // Deep field-access segment carriage. Lowering owns refusal compaction, so it
 // cannot copy parse owner rows blindly: rows whose owning parse argument was
 // refused disappear, while rows for surviving arguments are rewritten to the
-// compacted lowering argument row. Parse rows are scan-ordered, and each typed
-// argument contributes exactly its projected fieldcount segment rows. This
-// helper copies the rows for one surviving argument, preserving ordinals and
-// exact source-global spans while replacing only the owner. Logical count and
-// overflow remain explicit when the fixed [64]i64 table cannot represent every
-// row; unavailable upstream rows count as overflow rather than being clamped.
+// compacted lowering argument row. Parse segment rows already carry their
+// logical argument owner; this helper joins on that owner instead of assuming
+// one argument per invocation or a fixed-width contiguous segment block.
 tor segment-output-fit { row: i64 } -> i64
 segment-output-fit = switch()
 | [row >= 0 and row < 64] -> 1
 | default -> 0
 
-tor segment-input-fit { row: i64 } -> i64
-segment-input-fit = switch()
-| [row >= 0 and row < 64] -> 1
-| default -> 0
-
-tor copy-access-segments { owner: i64, copycount: i64, sourceoffset: i64, count: i64, overflow: i64, sourceordinals: [64]i64, sourcestarts: [64]i64, sourceends: [64]i64, arguments: [64]i64, ordinals: [64]i64, starts: [64]i64, ends: [64]i64 } -> { count: i64, overflow: i64, arguments: [64]i64, ordinals: [64]i64, starts: [64]i64, ends: [64]i64 }
+tor copy-access-segments { owner: i64, sourceowner: i64, enabled: i64, sourcecount: i64, count: i64, overflow: i64, sourcearguments: [64]i64, sourceordinals: [64]i64, sourcestarts: [64]i64, sourceends: [64]i64, arguments: [64]i64, ordinals: [64]i64, starts: [64]i64, ends: [64]i64 } -> { count: i64, overflow: i64, arguments: [64]i64, ordinals: [64]i64, starts: [64]i64, ends: [64]i64 }
 copy-access-segments = capture { count, overflow, arguments, ordinals, starts, ends }
-    ! as a |> for(0..@as(usize, @intCast(copycount)))
+    ! as a |> for(0..@as(usize, @intCast(sourcecount)))
         ! each ui |> cap64(n: a.count): row
+            |> cap64(n: @as(i64, @intCast(ui))): sourcerow
+            |> at64(t: sourcearguments, i: sourcerow): segmentowner
             |> segment-output-fit(row: a.count): outputfit
-            |> segment-input-fit(row: sourceoffset + @as(i64, @intCast(ui))): inputfit
-            |> cap64(n: sourceoffset + @as(i64, @intCast(ui))): sourcerow
             |> at64(t: sourceordinals, i: sourcerow): ordinal
             |> at64(t: sourcestarts, i: sourcerow): start
             |> at64(t: sourceends, i: sourcerow): end
             |> captured {
-                count: a.count + 1,
-                overflow: a.overflow + (1 - outputfit * inputfit),
-                arguments[@as(usize, @intCast(row))]: a.arguments[@as(usize, @intCast(row))] * (1 - outputfit * inputfit) + owner * outputfit * inputfit,
-                ordinals[@as(usize, @intCast(row))]: a.ordinals[@as(usize, @intCast(row))] * (1 - outputfit * inputfit) + ordinal * outputfit * inputfit,
-                starts[@as(usize, @intCast(row))]: a.starts[@as(usize, @intCast(row))] * (1 - outputfit * inputfit) + start * outputfit * inputfit,
-                ends[@as(usize, @intCast(row))]: a.ends[@as(usize, @intCast(row))] * (1 - outputfit * inputfit) + end * outputfit * inputfit
+                count: a.count + (if(segmentowner == sourceowner) enabled else 0),
+                overflow: a.overflow + (if(segmentowner == sourceowner) enabled * (1 - outputfit) else 0),
+                arguments[@as(usize, @intCast(row))]: a.arguments[@as(usize, @intCast(row))] * (1 - (if(segmentowner == sourceowner) enabled * outputfit else 0)) + owner * (if(segmentowner == sourceowner) enabled * outputfit else 0),
+                ordinals[@as(usize, @intCast(row))]: a.ordinals[@as(usize, @intCast(row))] * (1 - (if(segmentowner == sourceowner) enabled * outputfit else 0)) + ordinal * (if(segmentowner == sourceowner) enabled * outputfit else 0),
+                starts[@as(usize, @intCast(row))]: a.starts[@as(usize, @intCast(row))] * (1 - (if(segmentowner == sourceowner) enabled * outputfit else 0)) + start * (if(segmentowner == sourceowner) enabled * outputfit else 0),
+                ends[@as(usize, @intCast(row))]: a.ends[@as(usize, @intCast(row))] * (1 - (if(segmentowner == sourceowner) enabled * outputfit else 0)) + end * (if(segmentowner == sourceowner) enabled * outputfit else 0)
             }
     | captured r -> { r.count, r.overflow, r.arguments, r.ordinals, r.starts, r.ends }
 
@@ -252,8 +249,8 @@ binding-kind = switch()
 | [bindstart != -1] -> 1
 | default -> 0
 
-tor zero-lowering { } -> { nodeitems: [64]i64, nodearms: [64]i64, nodesteps: [64]i64, nodeverbstarts: [64]i64, nodeverbends: [64]i64, nodecallstarts: [64]i64, nodecallends: [64]i64, nodealiasstarts: [64]i64, nodealiasends: [64]i64, nodebindingkinds: [64]i64, nodepipes: [64]i64, nodeedgefrom: [64]i64, argnodes: [64]i64, arglabelstarts: [64]i64, arglabelends: [64]i64, argsepstarts: [64]i64, argsepends: [64]i64, argvaluekinds: [64]i64, argvaluestarts: [64]i64, argvalueends: [64]i64, argresolveinvocations: [64]i64, argresolvearms: [64]i64, argresolvestarts: [64]i64, argresolveends: [64]i64, argfieldstarts: [64]i64, argfieldends: [64]i64, argfieldcounts: [64]i64 }
-zero-lowering -> { nodeitems: [64]i64{ 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0 }, nodearms: [64]i64{ 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0 }, nodesteps: [64]i64{ 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0 }, nodeverbstarts: [64]i64{ 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0 }, nodeverbends: [64]i64{ 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0 }, nodecallstarts: [64]i64{ 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0 }, nodecallends: [64]i64{ 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0 }, nodealiasstarts: [64]i64{ 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0 }, nodealiasends: [64]i64{ 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0 }, nodebindingkinds: [64]i64{ 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0 }, nodepipes: [64]i64{ 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0 }, nodeedgefrom: [64]i64{ 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0 }, argnodes: [64]i64{ 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0 }, arglabelstarts: [64]i64{ 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0 }, arglabelends: [64]i64{ 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0 }, argsepstarts: [64]i64{ 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0 }, argsepends: [64]i64{ 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0 }, argvaluekinds: [64]i64{ 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0 }, argvaluestarts: [64]i64{ 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0 }, argvalueends: [64]i64{ 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0 }, argresolveinvocations: [64]i64{ 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0 }, argresolvearms: [64]i64{ 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0 }, argresolvestarts: [64]i64{ 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0 }, argresolveends: [64]i64{ 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0 }, argfieldstarts: [64]i64{ 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0 }, argfieldends: [64]i64{ 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0 }, argfieldcounts: [64]i64{ 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0 } }
+tor zero-lowering { } -> { nodeitems: [64]i64, nodearms: [64]i64, nodesteps: [64]i64, nodeverbstarts: [64]i64, nodeverbends: [64]i64, nodecallstarts: [64]i64, nodecallends: [64]i64, nodealiasstarts: [64]i64, nodealiasends: [64]i64, nodebindingkinds: [64]i64, nodepipes: [64]i64, nodeedgefrom: [64]i64, argnodes: [64]i64, arglabelstarts: [64]i64, arglabelends: [64]i64, argsepstarts: [64]i64, argsepends: [64]i64, argvaluekinds: [64]i64, argvaluestarts: [64]i64, argvalueends: [64]i64, argcommastarts: [64]i64, argcommaends: [64]i64, argresolveinvocations: [64]i64, argresolvearms: [64]i64, argresolvestarts: [64]i64, argresolveends: [64]i64, argfieldstarts: [64]i64, argfieldends: [64]i64, argfieldcounts: [64]i64 }
+zero-lowering -> { nodeitems: [64]i64{ 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0 }, nodearms: [64]i64{ 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0 }, nodesteps: [64]i64{ 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0 }, nodeverbstarts: [64]i64{ 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0 }, nodeverbends: [64]i64{ 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0 }, nodecallstarts: [64]i64{ 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0 }, nodecallends: [64]i64{ 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0 }, nodealiasstarts: [64]i64{ 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0 }, nodealiasends: [64]i64{ 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0 }, nodebindingkinds: [64]i64{ 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0 }, nodepipes: [64]i64{ 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0 }, nodeedgefrom: [64]i64{ 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0 }, argnodes: [64]i64{ 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0 }, arglabelstarts: [64]i64{ 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0 }, arglabelends: [64]i64{ 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0 }, argsepstarts: [64]i64{ 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0 }, argsepends: [64]i64{ 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0 }, argvaluekinds: [64]i64{ 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0 }, argvaluestarts: [64]i64{ 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0 }, argvalueends: [64]i64{ 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0 }, argcommastarts: [64]i64{ 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0 }, argcommaends: [64]i64{ 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0 }, argresolveinvocations: [64]i64{ 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0 }, argresolvearms: [64]i64{ 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0 }, argresolvestarts: [64]i64{ 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0 }, argresolveends: [64]i64{ 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0 }, argfieldstarts: [64]i64{ 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0 }, argfieldends: [64]i64{ 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0 }, argfieldcounts: [64]i64{ 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0 } }
 
 // Lower one source turn into the flat execution-input record. Items the parse
 // projection marks as unbound-chain crossings are lowering-originated
@@ -262,11 +259,11 @@ zero-lowering -> { nodeitems: [64]i64{ 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0,
 // for the item, and exactly one refusal per item. Whether the producer of
 // such a chain may still schedule as a bare item is spec-open; the oracle
 // pins the conservative empty-schedule reading implemented here.
-pub tor lower { source: string, mode: i64 } -> { nodecount: i64, nodeitems: [64]i64, nodearms: [64]i64, nodesteps: [64]i64, nodeverbstarts: [64]i64, nodeverbends: [64]i64, nodecallstarts: [64]i64, nodecallends: [64]i64, nodealiasstarts: [64]i64, nodealiasends: [64]i64, nodebindingkinds: [64]i64, nodepipes: [64]i64, nodeedgefrom: [64]i64, argcount: i64, argnodes: [64]i64, arglabelstarts: [64]i64, arglabelends: [64]i64, argsepstarts: [64]i64, argsepends: [64]i64, argvaluekinds: [64]i64, argvaluestarts: [64]i64, argvalueends: [64]i64, argresolveinvocations: [64]i64, argresolvearms: [64]i64, argresolvestarts: [64]i64, argresolveends: [64]i64, argfieldstarts: [64]i64, argfieldends: [64]i64, argfieldcounts: [64]i64, argfieldsegmentcount: i64, argfieldsegmentarguments: [64]i64, argfieldsegmentordinals: [64]i64, argfieldsegmentstarts: [64]i64, argfieldsegmentends: [64]i64, argfieldsegmentoverflow: i64, refusalcount: i64, nodeoverflow: i64, argoverflow: i64 }
+pub tor lower { source: string, mode: i64 } -> { nodecount: i64, nodeitems: [64]i64, nodearms: [64]i64, nodesteps: [64]i64, nodeverbstarts: [64]i64, nodeverbends: [64]i64, nodecallstarts: [64]i64, nodecallends: [64]i64, nodealiasstarts: [64]i64, nodealiasends: [64]i64, nodebindingkinds: [64]i64, nodepipes: [64]i64, nodeedgefrom: [64]i64, argcount: i64, argnodes: [64]i64, arglabelstarts: [64]i64, arglabelends: [64]i64, argsepstarts: [64]i64, argsepends: [64]i64, argvaluekinds: [64]i64, argvaluestarts: [64]i64, argvalueends: [64]i64, argcommastarts: [64]i64, argcommaends: [64]i64, argresolveinvocations: [64]i64, argresolvearms: [64]i64, argresolvestarts: [64]i64, argresolveends: [64]i64, argfieldstarts: [64]i64, argfieldends: [64]i64, argfieldcounts: [64]i64, argfieldsegmentcount: i64, argfieldsegmentarguments: [64]i64, argfieldsegmentordinals: [64]i64, argfieldsegmentstarts: [64]i64, argfieldsegmentends: [64]i64, argfieldsegmentoverflow: i64, refusalcount: i64, nodeoverflow: i64, argoverflow: i64 }
 
 lower = aburo/parse_api:parse(source, mode): p
     |> zero-lowering(): z
-    |> capture { refusalcount: 0[i64], nodecount: 0[i64], argcount: 0[i64], argcursor: 0[i64], segcursor: 0[i64], argfieldsegmentcount: 0[i64], argfieldsegmentoverflow: 0[i64], argfieldsegmentarguments: z.argfieldcounts, argfieldsegmentordinals: z.argfieldcounts, argfieldsegmentstarts: z.argfieldcounts, argfieldsegmentends: z.argfieldcounts, lastrefitem: -1[i64], z.nodeitems, z.nodearms, z.nodesteps, z.nodeverbstarts, z.nodeverbends, z.nodecallstarts, z.nodecallends, z.nodealiasstarts, z.nodealiasends, z.nodebindingkinds, z.nodepipes, z.nodeedgefrom, z.argnodes, z.arglabelstarts, z.arglabelends, z.argsepstarts, z.argsepends, z.argvaluekinds, z.argvaluestarts, z.argvalueends, z.argresolveinvocations, z.argresolvearms, z.argresolvestarts, z.argresolveends, z.argfieldstarts, z.argfieldends, z.argfieldcounts }
+    |> capture { refusalcount: 0[i64], nodecount: 0[i64], argcount: 0[i64], argcursor: 0[i64], argfieldsegmentcount: 0[i64], argfieldsegmentoverflow: 0[i64], argfieldsegmentarguments: z.argfieldcounts, argfieldsegmentordinals: z.argfieldcounts, argfieldsegmentstarts: z.argfieldcounts, argfieldsegmentends: z.argfieldcounts, lastrefitem: -1[i64], z.nodeitems, z.nodearms, z.nodesteps, z.nodeverbstarts, z.nodeverbends, z.nodecallstarts, z.nodecallends, z.nodealiasstarts, z.nodealiasends, z.nodebindingkinds, z.nodepipes, z.nodeedgefrom, z.argnodes, z.arglabelstarts, z.arglabelends, z.argsepstarts, z.argsepends, z.argvaluekinds, z.argvaluestarts, z.argvalueends, argcommastarts: z.argfieldcounts, argcommaends: z.argfieldcounts, z.argresolveinvocations, z.argresolvearms, z.argresolvestarts, z.argresolveends, z.argfieldstarts, z.argfieldends, z.argfieldcounts }
     ! as a |> for(0..@as(usize, @intCast(p.invocationcount)))
         ! each iu |> cap64(n: @as(i64, @intCast(iu))): ri
             |> at64(t: p.invocationitems, i: ri): itemraw
@@ -279,12 +276,6 @@ lower = aburo/parse_api:parse(source, mode): p
             |> next-pipes(steps: p.invocationsteps, arms: p.invocationarms, items: p.invocationitems, count: p.invocationcount, ri, step, arm: nodearm, item: itemraw): pipes
             |> edge-for(step, a.nodecount, item: itemraw, nodearm, scheduleitems: a.nodeitems, schedulearms: a.nodearms): edgefrom
             |> refusal-inc(refused, item: itemraw, lastref: a.lastrefitem): refinc
-            |> cap64(n: a.argcursor): acur
-            |> arg-hit(invocations: p.argumentinvocations, argcount: p.argumentcount, cursor: a.argcursor, acur, ri): hasarg
-            |> arg-fit(hasarg, accept: 1 - refused, count: a.argcount): argfit
-            |> cap64(n: a.argcount): argumentrow
-            |> at64(t: p.argumentreferencestarts, i: acur): refstart
-            |> at64(t: p.argumentreferenceends, i: acur): refend
             |> at64(t: p.verbstarts, i: ri): vstart
             |> at64(t: p.verbends, i: ri): vend
             |> at64(t: p.callstarts, i: ri): cstart
@@ -292,58 +283,71 @@ lower = aburo/parse_api:parse(source, mode): p
             |> at64(t: p.bindstarts, i: ri): bstartv
             |> at64(t: p.bindends, i: ri): bendv
             |> binding-kind(bindstart: bstartv): bkind
-            |> at64(t: p.argumentlabelstarts, i: acur): labstart
-            |> at64(t: p.argumentlabelends, i: acur): labend
-            |> at64(t: p.argumentseparatorstarts, i: acur): sepstart
-            |> at64(t: p.argumentseparatorends, i: acur): sepend
-            |> at64(t: p.argumentvaluekinds, i: acur): valkind
-            |> at64(t: p.argumentvaluestarts, i: acur): valstart
-            |> at64(t: p.argumentvalueends, i: acur): valend
-            |> at64(t: p.argumentfieldstarts, i: acur): fstart
-            |> at64(t: p.argumentfieldends, i: acur): fend
-            |> at64(t: p.argumentfieldcounts, i: acur): fcount
-            |> copy-access-segments(owner: a.argcount, copycount: fcount * hasarg * (1 - refused), sourceoffset: a.segcursor, count: a.argfieldsegmentcount, overflow: a.argfieldsegmentoverflow, sourceordinals: p.argumentfieldsegmentordinals, sourcestarts: p.argumentfieldsegmentstarts, sourceends: p.argumentfieldsegmentends, arguments: a.argfieldsegmentarguments, ordinals: a.argfieldsegmentordinals, starts: a.argfieldsegmentstarts, ends: a.argfieldsegmentends): segs
             |> producer-for(nodearm, item: itemraw, schedulenodes: a.nodecount, scheduleitems: a.nodeitems, schedulearms: a.nodearms): producer
-            |> resolve-walk(source, j: 0, limit: a.nodecount, item: itemraw, refstart, refend, best: -1, beststart: -1, bestend: -1, scheduleitems: a.nodeitems, aliasstarts: a.nodealiasstarts, aliasends: a.nodealiasends, arm: nodearm, producer, armpayloadstarts: p.payloadstarts, armpayloadends: p.payloadends): res
+            |> pass64(n: a.argcursor): argbase
+            |> for(0..@as(usize, @intCast(p.argumentcount)))
+                ! each ai |> arg-hit-at(invocations: p.argumentinvocations, argcount: p.argumentcount, index: argbase + @as(i64, @intCast(ai)), ri): hasarg
+                    |> arg-fit(hasarg, accept: 1 - refused, count: a.argcount): argfit
+                    |> cap64(n: a.argcount): argumentrow
+                    |> cap64(n: argbase + @as(i64, @intCast(ai))): acur
+                    |> at64(t: p.argumentreferencestarts, i: acur): refstart
+                    |> at64(t: p.argumentreferenceends, i: acur): refend
+                    |> at64(t: p.argumentlabelstarts, i: acur): labstart
+                    |> at64(t: p.argumentlabelends, i: acur): labend
+                    |> at64(t: p.argumentseparatorstarts, i: acur): sepstart
+                    |> at64(t: p.argumentseparatorends, i: acur): sepend
+                    |> at64(t: p.argumentvaluekinds, i: acur): valkind
+                    |> at64(t: p.argumentvaluestarts, i: acur): valstart
+                    |> at64(t: p.argumentvalueends, i: acur): valend
+                    |> at64(t: p.argumentcommastarts, i: acur): commastart
+                    |> at64(t: p.argumentcommaends, i: acur): commaend
+                    |> at64(t: p.argumentfieldstarts, i: acur): fstart
+                    |> at64(t: p.argumentfieldends, i: acur): fend
+                    |> at64(t: p.argumentfieldcounts, i: acur): fcount
+                    |> copy-access-segments(owner: a.argcount, sourceowner: argbase + @as(i64, @intCast(ai)), enabled: hasarg * (1 - refused), sourcecount: p.argumentfieldsegmentcount, count: a.argfieldsegmentcount, overflow: a.argfieldsegmentoverflow, sourcearguments: p.argumentfieldsegmentarguments, sourceordinals: p.argumentfieldsegmentordinals, sourcestarts: p.argumentfieldsegmentstarts, sourceends: p.argumentfieldsegmentends, arguments: a.argfieldsegmentarguments, ordinals: a.argfieldsegmentordinals, starts: a.argfieldsegmentstarts, ends: a.argfieldsegmentends): segs
+                    |> resolve-walk(source, j: 0, limit: a.nodecount, item: itemraw, refstart, refend, best: -1, beststart: -1, bestend: -1, scheduleitems: a.nodeitems, aliasstarts: a.nodealiasstarts, aliasends: a.nodealiasends, arm: nodearm, producer, armpayloadstarts: p.payloadstarts, armpayloadends: p.payloadends): res
+                    |> captured {
+                        argcount: a.argcount + argfit,
+                        argcursor: a.argcursor + hasarg,
+                        argfieldsegmentcount: segs.count,
+                        argfieldsegmentoverflow: segs.overflow,
+                        argfieldsegmentarguments: segs.arguments,
+                        argfieldsegmentordinals: segs.ordinals,
+                        argfieldsegmentstarts: segs.starts,
+                        argfieldsegmentends: segs.ends,
+                        argnodes[@as(usize, @intCast(argumentrow))]: a.argnodes[@as(usize, @intCast(argumentrow))] * (1 - argfit) + (a.nodecount) * argfit,
+                        arglabelstarts[@as(usize, @intCast(argumentrow))]: a.arglabelstarts[@as(usize, @intCast(argumentrow))] * (1 - argfit) + (labstart) * argfit,
+                        arglabelends[@as(usize, @intCast(argumentrow))]: a.arglabelends[@as(usize, @intCast(argumentrow))] * (1 - argfit) + (labend) * argfit,
+                        argsepstarts[@as(usize, @intCast(argumentrow))]: a.argsepstarts[@as(usize, @intCast(argumentrow))] * (1 - argfit) + (sepstart) * argfit,
+                        argsepends[@as(usize, @intCast(argumentrow))]: a.argsepends[@as(usize, @intCast(argumentrow))] * (1 - argfit) + (sepend) * argfit,
+                        argvaluekinds[@as(usize, @intCast(argumentrow))]: a.argvaluekinds[@as(usize, @intCast(argumentrow))] * (1 - argfit) + (valkind) * argfit,
+                        argvaluestarts[@as(usize, @intCast(argumentrow))]: a.argvaluestarts[@as(usize, @intCast(argumentrow))] * (1 - argfit) + (valstart) * argfit,
+                        argvalueends[@as(usize, @intCast(argumentrow))]: a.argvalueends[@as(usize, @intCast(argumentrow))] * (1 - argfit) + (valend) * argfit,
+                        argcommastarts[@as(usize, @intCast(argumentrow))]: a.argcommastarts[@as(usize, @intCast(argumentrow))] * (1 - argfit) + (commastart) * argfit,
+                        argcommaends[@as(usize, @intCast(argumentrow))]: a.argcommaends[@as(usize, @intCast(argumentrow))] * (1 - argfit) + (commaend) * argfit,
+                        argresolveinvocations[@as(usize, @intCast(argumentrow))]: a.argresolveinvocations[@as(usize, @intCast(argumentrow))] * (1 - argfit) + (res.row) * argfit,
+                        argresolvearms[@as(usize, @intCast(argumentrow))]: a.argresolvearms[@as(usize, @intCast(argumentrow))] * (1 - argfit) + (res.arm) * argfit,
+                        argresolvestarts[@as(usize, @intCast(argumentrow))]: a.argresolvestarts[@as(usize, @intCast(argumentrow))] * (1 - argfit) + (res.start) * argfit,
+                        argresolveends[@as(usize, @intCast(argumentrow))]: a.argresolveends[@as(usize, @intCast(argumentrow))] * (1 - argfit) + (res.end) * argfit,
+                        argfieldstarts[@as(usize, @intCast(argumentrow))]: a.argfieldstarts[@as(usize, @intCast(argumentrow))] * (1 - argfit) + (fstart) * argfit,
+                        argfieldends[@as(usize, @intCast(argumentrow))]: a.argfieldends[@as(usize, @intCast(argumentrow))] * (1 - argfit) + (fend) * argfit,
+                        argfieldcounts[@as(usize, @intCast(argumentrow))]: a.argfieldcounts[@as(usize, @intCast(argumentrow))] * (1 - argfit) + (fcount) * argfit
+                    }
             |> captured {
-            nodecount: a.nodecount + nodefit,
-            refusalcount: a.refusalcount + refinc,
-            lastrefitem: if(refused == 1) itemraw else a.lastrefitem,
-            argcount: a.argcount + argfit,
-            argcursor: a.argcursor + hasarg,
-            segcursor: a.segcursor + fcount * hasarg,
-            argfieldsegmentcount: segs.count,
-            argfieldsegmentoverflow: segs.overflow,
-            argfieldsegmentarguments: segs.arguments,
-            argfieldsegmentordinals: segs.ordinals,
-            argfieldsegmentstarts: segs.starts,
-            argfieldsegmentends: segs.ends,
-            nodeitems[@as(usize, @intCast(nodecap))]: a.nodeitems[@as(usize, @intCast(nodecap))] * (1 - nodefit) + (itemraw) * nodefit,
-            nodearms[@as(usize, @intCast(nodecap))]: a.nodearms[@as(usize, @intCast(nodecap))] * (1 - nodefit) + (nodearm) * nodefit,
-            nodesteps[@as(usize, @intCast(nodecap))]: a.nodesteps[@as(usize, @intCast(nodecap))] * (1 - nodefit) + (step) * nodefit,
-            nodeverbstarts[@as(usize, @intCast(nodecap))]: a.nodeverbstarts[@as(usize, @intCast(nodecap))] * (1 - nodefit) + (vstart) * nodefit,
-            nodeverbends[@as(usize, @intCast(nodecap))]: a.nodeverbends[@as(usize, @intCast(nodecap))] * (1 - nodefit) + (vend) * nodefit,
-            nodecallstarts[@as(usize, @intCast(nodecap))]: a.nodecallstarts[@as(usize, @intCast(nodecap))] * (1 - nodefit) + (cstart) * nodefit,
-            nodecallends[@as(usize, @intCast(nodecap))]: a.nodecallends[@as(usize, @intCast(nodecap))] * (1 - nodefit) + (cend) * nodefit,
-            nodealiasstarts[@as(usize, @intCast(nodecap))]: a.nodealiasstarts[@as(usize, @intCast(nodecap))] * (1 - nodefit) + (bstartv) * nodefit,
-            nodealiasends[@as(usize, @intCast(nodecap))]: a.nodealiasends[@as(usize, @intCast(nodecap))] * (1 - nodefit) + (bendv) * nodefit,
-            nodebindingkinds[@as(usize, @intCast(nodecap))]: a.nodebindingkinds[@as(usize, @intCast(nodecap))] * (1 - nodefit) + (bkind) * nodefit,
-            nodepipes[@as(usize, @intCast(nodecap))]: a.nodepipes[@as(usize, @intCast(nodecap))] * (1 - nodefit) + (pipes) * nodefit,
-            nodeedgefrom[@as(usize, @intCast(nodecap))]: a.nodeedgefrom[@as(usize, @intCast(nodecap))] * (1 - nodefit) + (edgefrom) * nodefit,
-            argnodes[@as(usize, @intCast(argumentrow))]: a.argnodes[@as(usize, @intCast(argumentrow))] * (1 - argfit) + (a.nodecount) * argfit,
-            arglabelstarts[@as(usize, @intCast(argumentrow))]: a.arglabelstarts[@as(usize, @intCast(argumentrow))] * (1 - argfit) + (labstart) * argfit,
-            arglabelends[@as(usize, @intCast(argumentrow))]: a.arglabelends[@as(usize, @intCast(argumentrow))] * (1 - argfit) + (labend) * argfit,
-            argsepstarts[@as(usize, @intCast(argumentrow))]: a.argsepstarts[@as(usize, @intCast(argumentrow))] * (1 - argfit) + (sepstart) * argfit,
-            argsepends[@as(usize, @intCast(argumentrow))]: a.argsepends[@as(usize, @intCast(argumentrow))] * (1 - argfit) + (sepend) * argfit,
-            argvaluekinds[@as(usize, @intCast(argumentrow))]: a.argvaluekinds[@as(usize, @intCast(argumentrow))] * (1 - argfit) + (valkind) * argfit,
-            argvaluestarts[@as(usize, @intCast(argumentrow))]: a.argvaluestarts[@as(usize, @intCast(argumentrow))] * (1 - argfit) + (valstart) * argfit,
-            argvalueends[@as(usize, @intCast(argumentrow))]: a.argvalueends[@as(usize, @intCast(argumentrow))] * (1 - argfit) + (valend) * argfit,
-            argresolveinvocations[@as(usize, @intCast(argumentrow))]: a.argresolveinvocations[@as(usize, @intCast(argumentrow))] * (1 - argfit) + (res.row) * argfit,
-            argresolvearms[@as(usize, @intCast(argumentrow))]: a.argresolvearms[@as(usize, @intCast(argumentrow))] * (1 - argfit) + (res.arm) * argfit,
-            argresolvestarts[@as(usize, @intCast(argumentrow))]: a.argresolvestarts[@as(usize, @intCast(argumentrow))] * (1 - argfit) + (res.start) * argfit,
-            argresolveends[@as(usize, @intCast(argumentrow))]: a.argresolveends[@as(usize, @intCast(argumentrow))] * (1 - argfit) + (res.end) * argfit,
-            argfieldstarts[@as(usize, @intCast(argumentrow))]: a.argfieldstarts[@as(usize, @intCast(argumentrow))] * (1 - argfit) + (fstart) * argfit,
-            argfieldends[@as(usize, @intCast(argumentrow))]: a.argfieldends[@as(usize, @intCast(argumentrow))] * (1 - argfit) + (fend) * argfit,
-            argfieldcounts[@as(usize, @intCast(argumentrow))]: a.argfieldcounts[@as(usize, @intCast(argumentrow))] * (1 - argfit) + (fcount) * argfit
-        }
-    | captured r -> { r.nodecount, r.nodeitems, r.nodearms, r.nodesteps, r.nodeverbstarts, r.nodeverbends, r.nodecallstarts, r.nodecallends, r.nodealiasstarts, r.nodealiasends, r.nodebindingkinds, r.nodepipes, r.nodeedgefrom, r.argcount, r.argnodes, r.arglabelstarts, r.arglabelends, r.argsepstarts, r.argsepends, r.argvaluekinds, r.argvaluestarts, r.argvalueends, r.argresolveinvocations, r.argresolvearms, r.argresolvestarts, r.argresolveends, r.argfieldstarts, r.argfieldends, r.argfieldcounts, r.argfieldsegmentcount, r.argfieldsegmentarguments, r.argfieldsegmentordinals, r.argfieldsegmentstarts, r.argfieldsegmentends, r.argfieldsegmentoverflow, r.refusalcount, nodeoverflow: p.invocationoverflow, argoverflow: p.argumentoverflow }
+                nodecount: a.nodecount + nodefit,
+                refusalcount: a.refusalcount + refinc,
+                lastrefitem: if(refused == 1) itemraw else a.lastrefitem,
+                nodeitems[@as(usize, @intCast(nodecap))]: a.nodeitems[@as(usize, @intCast(nodecap))] * (1 - nodefit) + (itemraw) * nodefit,
+                nodearms[@as(usize, @intCast(nodecap))]: a.nodearms[@as(usize, @intCast(nodecap))] * (1 - nodefit) + (nodearm) * nodefit,
+                nodesteps[@as(usize, @intCast(nodecap))]: a.nodesteps[@as(usize, @intCast(nodecap))] * (1 - nodefit) + (step) * nodefit,
+                nodeverbstarts[@as(usize, @intCast(nodecap))]: a.nodeverbstarts[@as(usize, @intCast(nodecap))] * (1 - nodefit) + (vstart) * nodefit,
+                nodeverbends[@as(usize, @intCast(nodecap))]: a.nodeverbends[@as(usize, @intCast(nodecap))] * (1 - nodefit) + (vend) * nodefit,
+                nodecallstarts[@as(usize, @intCast(nodecap))]: a.nodecallstarts[@as(usize, @intCast(nodecap))] * (1 - nodefit) + (cstart) * nodefit,
+                nodecallends[@as(usize, @intCast(nodecap))]: a.nodecallends[@as(usize, @intCast(nodecap))] * (1 - nodefit) + (cend) * nodefit,
+                nodealiasstarts[@as(usize, @intCast(nodecap))]: a.nodealiasstarts[@as(usize, @intCast(nodecap))] * (1 - nodefit) + (bstartv) * nodefit,
+                nodealiasends[@as(usize, @intCast(nodecap))]: a.nodealiasends[@as(usize, @intCast(nodecap))] * (1 - nodefit) + (bendv) * nodefit,
+                nodebindingkinds[@as(usize, @intCast(nodecap))]: a.nodebindingkinds[@as(usize, @intCast(nodecap))] * (1 - nodefit) + (bkind) * nodefit,
+                nodepipes[@as(usize, @intCast(nodecap))]: a.nodepipes[@as(usize, @intCast(nodecap))] * (1 - nodefit) + (pipes) * nodefit,
+                nodeedgefrom[@as(usize, @intCast(nodecap))]: a.nodeedgefrom[@as(usize, @intCast(nodecap))] * (1 - nodefit) + (edgefrom) * nodefit
+            }
+    | captured r -> { r.nodecount, r.nodeitems, r.nodearms, r.nodesteps, r.nodeverbstarts, r.nodeverbends, r.nodecallstarts, r.nodecallends, r.nodealiasstarts, r.nodealiasends, r.nodebindingkinds, r.nodepipes, r.nodeedgefrom, r.argcount, r.argnodes, r.arglabelstarts, r.arglabelends, r.argsepstarts, r.argsepends, r.argvaluekinds, r.argvaluestarts, r.argvalueends, r.argcommastarts, r.argcommaends, r.argresolveinvocations, r.argresolvearms, r.argresolvestarts, r.argresolveends, r.argfieldstarts, r.argfieldends, r.argfieldcounts, r.argfieldsegmentcount, r.argfieldsegmentarguments, r.argfieldsegmentordinals, r.argfieldsegmentstarts, r.argfieldsegmentends, r.argfieldsegmentoverflow, r.refusalcount, nodeoverflow: p.invocationoverflow, argoverflow: p.argumentoverflow }

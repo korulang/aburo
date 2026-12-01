@@ -76,14 +76,15 @@ aburo/lowering:lower(source: "produce(): p |> make(): q |> combine(a: p, b: q)",
     | else |> std/io:print.ln("RED LOWER-MARG-002 per-argument-resolution-wrong")
 
 // LOWER-MARG-003 — the discriminating cursor probe. In
-// `produce(): p |> consume(a: p, b: p) |> use(c: p)` the middle invocation
+// `produce(): p |> consume(a: p, b: p): r |> use(c: p)` the middle invocation
 // carries two rows and the tail invocation one. A one-row-per-invocation
 // moving cursor strands the tail row behind the middle row it never
 // consumed; ownership-aware carriage carries all three rows with owners
-// 1,1,2. Byte layout of the tail: pipe=35..39 use=39..42 (=42 c=43..44
-// sep=44..46 p=46..47 )=47..48.
-aburo/lowering:lower(source: "produce(): p |> consume(a: p, b: p) |> use(c: p)", mode: 0): l
-|> if(l.nodecount == 3 and l.argcount == 3 and l.argnodes[0] == 1 and l.argnodes[1] == 1 and l.argnodes[2] == 2 and l.arglabelstarts[2] == 43 and l.arglabelends[2] == 44 and l.argvaluestarts[2] == 46 and l.argvalueends[2] == 47 and l.argresolveinvocations[2] == 0 and l.argresolvestarts[2] == 11 and l.argresolveends[2] == 12)
+// 1,1,2. The middle result is explicitly bound because every non-terminal
+// producer crosses a pipe; byte layout of the tail: pipe=38..42 use=42..45
+// (=45 c=46..47 sep=47..49 p=49..50 )=50..51.
+aburo/lowering:lower(source: "produce(): p |> consume(a: p, b: p): r |> use(c: p)", mode: 0): l
+|> if(l.nodecount == 3 and l.argcount == 3 and l.argnodes[0] == 1 and l.argnodes[1] == 1 and l.argnodes[2] == 2 and l.arglabelstarts[2] == 46 and l.arglabelends[2] == 47 and l.argvaluestarts[2] == 49 and l.argvalueends[2] == 50 and l.argresolveinvocations[2] == 0 and l.argresolvestarts[2] == 11 and l.argresolveends[2] == 12)
     | then |> std/io:print.ln("PASS LOWER-MARG-003 chain-tail-cursor-alignment third-row-owned-by-node2 argcount=3")
     | else |> std/io:print.ln("RED LOWER-MARG-003 chain-tail-carriage-misaligned")
 

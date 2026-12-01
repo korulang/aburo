@@ -40,6 +40,16 @@ the productions is therefore not a new alias spelling or a convenience
 surface; it is the uniform application of explicit disposition to every
 producer whose value crosses a pipe.
 
+Measured again in the multi-argument carriage lane: the first chain-tail
+probes omitted `: r` on the middle producer while expecting all three nodes
+to lower and dispatch. That input could not isolate carriage at all, because
+the independent producer-local unbound-crossing rule correctly refused the
+chain. Correcting the probe to bind the middle result did not weaken the
+carriage assertion; it made the probe measure the mechanism it named. A red
+oracle must satisfy the semantic preconditions outside its target mechanism,
+or its green implementation pressure becomes pressure to violate an
+unrelated ruled boundary.
+
 Open pressure: whether a terminal alias inside an arm body interacts with
 arm-payload shadowing or multi-arm scope is deliberately unpinned by the
 oracle that measured this; the pin covers ownership, connectivity, ordered

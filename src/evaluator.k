@@ -176,19 +176,70 @@ bind-for = switch()
         | then -> bd
         | else |> bind-for(node, b: b + 1, bindcount, bindnodes, binddenotations): r -> r
 
-// Argument rows are scan-ordered by owning schedule node and each node
-// carries at most one typed argument row in the current projection, so a
-// moving cursor joins them without search — the same discipline as lowering.
+// Argument rows are scan-ordered by owning schedule node. Ownership-aware
+// carriage consumes every contiguous row owned by the current node; the scan
+// cursor is only the starting edge of that owned run, never a one-row join.
 tor inv-hit { inv: i64, ri: i64 } -> i64
 inv-hit = switch()
 | [inv == ri] -> 1
 | default -> 0
 
-tor arg-hit { nodes: [64]i64, argcount: i64, cursor: i64, acur: i64, ri: i64 } -> i64
-arg-hit = switch()
-| [cursor >= argcount] -> 0
-| default |> at64(t: nodes, i: acur): inv
+tor pass64 { n: i64 } -> i64
+pass64 -> n
+
+tor any-positive { n: i64 } -> i64
+any-positive = switch()
+| [n > 0] -> 1
+| default -> 0
+
+tor missing-field-row { fieldmissing: i64 } -> i64
+missing-field-row = switch()
+| [fieldmissing == 1] -> -1
+| default -> 0
+
+tor arg-hit-at { nodes: [64]i64, argcount: i64, index: i64, ri: i64 } -> i64
+arg-hit-at = switch()
+| [index < 0 or index >= argcount or index >= 64] -> 0
+| default |> cap64(n: index): acur
+    |> at64(t: nodes, i: acur): inv
     |> inv-hit(inv, ri): v -> v
+
+// Per-row argument checking for one schedule node. The walk starts at the
+// node's contiguous ownership run and stops at the first foreign owner. It is
+// aggregation only: every reference/access base and every contract-field
+// spelling join is checked independently, while the node-level failure class
+// remains the existing class-2/class-3 evidence.
+tor combine-arg-check { fieldrow: i64, unres: i64, restcount: i64, restunres: i64, restmissing: i64 } -> { count: i64, unres: i64, fieldmissing: i64 }
+combine-arg-check = switch()
+| [fieldrow == -1] -> { count: 1 + restcount, unres: unres + restunres - unres * restunres, fieldmissing: 1 }
+| default -> { count: 1 + restcount, unres: unres + restunres - unres * restunres, fieldmissing: restmissing }
+
+tor node-arg-check-row { source: string, capfieldtext: string, nodes: [64]i64, argcount: i64, index: i64, ri: i64, owner: i64, caprowclamp: i64, capfieldbase: [8]i64, capfieldcounts: [8]i64, fieldnamestarts: [8]i64, fieldnameends: [8]i64, valkinds: [64]i64, resolveinvocations: [64]i64, resolvearms: [64]i64, labelstarts: [64]i64, labelends: [64]i64, bindcount: i64, bindnodes: [64]i64, binddenotations: [64]i64, receiptcount: i64, receiptnodes: [8]i64, receiptdenotations: [8]i64 } -> { count: i64, unres: i64, fieldmissing: i64 }
+node-arg-check-row = switch()
+| [owner != ri] -> { count: 0, unres: 0, fieldmissing: 0 }
+| default |> cap64(n: index): acur
+    |> at64(t: valkinds, i: acur): valkind
+    |> at64(t: resolveinvocations, i: acur): resinv
+    |> at64(t: resolvearms, i: acur): resarm
+    |> receipt-for(node: resinv, r: 0, receiptcount, receiptnodes, receiptdenotations): payloaddenot
+    |> bind-for(node: resinv, b: 0, bindcount, bindnodes, binddenotations): binddenot
+    |> resolved-denot(resarm, payloaddenot, binddenot): introdenot
+    |> unres-val(valkind, binddenot: introdenot): unres
+    |> at64(t: labelstarts, i: acur): labstart
+    |> at64(t: labelends, i: acur): labend
+    |> at8(t: capfieldbase, i: caprowclamp): fbase
+    |> at8(t: capfieldcounts, i: caprowclamp): fcount
+    |> field-resolve(source, capfieldtext, lstart: labstart, lend: labend, base: fbase, count: fcount, f: 0, fieldnamestarts, fieldnameends): fieldrow
+    |> node-arg-check(source, capfieldtext, nodes, argcount, index: index + 1, ri, caprowclamp, capfieldbase, capfieldcounts, fieldnamestarts, fieldnameends, valkinds, resolveinvocations, resolvearms, labelstarts, labelends, bindcount, bindnodes, binddenotations, receiptcount, receiptnodes, receiptdenotations): rest |> combine-arg-check(fieldrow, unres, restcount: rest.count, restunres: rest.unres, restmissing: rest.fieldmissing): out -> out
+
+// Per-row argument checking for one schedule node. The walk starts at the
+// node's contiguous ownership run and stops at the first foreign owner.
+tor node-arg-check { source: string, capfieldtext: string, nodes: [64]i64, argcount: i64, index: i64, ri: i64, caprowclamp: i64, capfieldbase: [8]i64, capfieldcounts: [8]i64, fieldnamestarts: [8]i64, fieldnameends: [8]i64, valkinds: [64]i64, resolveinvocations: [64]i64, resolvearms: [64]i64, labelstarts: [64]i64, labelends: [64]i64, bindcount: i64, bindnodes: [64]i64, binddenotations: [64]i64, receiptcount: i64, receiptnodes: [8]i64, receiptdenotations: [8]i64 } -> { count: i64, unres: i64, fieldmissing: i64 }
+node-arg-check = switch()
+| [index < 0 or index >= argcount or index >= 64] -> { count: 0, unres: 0, fieldmissing: 0 }
+| default |> cap64(n: index): acur
+    |> at64(t: nodes, i: acur): owner
+    |> node-arg-check-row(source, capfieldtext, nodes, argcount, index, ri, owner, caprowclamp, capfieldbase, capfieldcounts, fieldnamestarts, fieldnameends, valkinds, resolveinvocations, resolvearms, labelstarts, labelends, bindcount, bindnodes, binddenotations, receiptcount, receiptnodes, receiptdenotations): r -> r
 
 // Reference arguments carry the denotation of the binding they resolve to;
 // non-reference values carry -1 because their representation is SPEC-OPEN.
@@ -235,39 +286,30 @@ access-field-count = switch()
 // independently meaningful compaction: lowering argument rows belong to the
 // schedule, while dispatch-argument rows exist only for arguments on nodes
 // that actually dispatch. Segment owners therefore cannot be copied from
-// lowering. This helper copies the rows for one dispatched argument in scan
-// order, preserves ordinals and exact source-global spans, and rewrites only
-// the owner to the compacted dispatch-argument row. Count and overflow remain
-// logical completeness evidence; unavailable upstream rows count as overflow
-// rather than being clamped. The rows remain structural evidence beside the
-// opaque base token — no field selection or value representation.
+// lowering. This helper joins rows by their exact lowering argument owner and
+// rewrites only that owner to the compacted dispatch-argument row.
 tor segment-output-fit { row: i64 } -> i64
 segment-output-fit = switch()
 | [row >= 0 and row < 64] -> 1
 | default -> 0
 
-tor segment-input-fit { row: i64 } -> i64
-segment-input-fit = switch()
-| [row >= 0 and row < 64] -> 1
-| default -> 0
-
-tor copy-access-segments { owner: i64, copycount: i64, sourceoffset: i64, count: i64, overflow: i64, sourceordinals: [64]i64, sourcestarts: [64]i64, sourceends: [64]i64, arguments: [64]i64, ordinals: [64]i64, starts: [64]i64, ends: [64]i64 } -> { count: i64, overflow: i64, arguments: [64]i64, ordinals: [64]i64, starts: [64]i64, ends: [64]i64 }
+tor copy-access-segments { owner: i64, sourceowner: i64, enabled: i64, sourcecount: i64, count: i64, overflow: i64, sourcearguments: [64]i64, sourceordinals: [64]i64, sourcestarts: [64]i64, sourceends: [64]i64, arguments: [64]i64, ordinals: [64]i64, starts: [64]i64, ends: [64]i64 } -> { count: i64, overflow: i64, arguments: [64]i64, ordinals: [64]i64, starts: [64]i64, ends: [64]i64 }
 copy-access-segments = capture { count, overflow, arguments, ordinals, starts, ends }
-    ! as a |> for(0..@as(usize, @intCast(copycount)))
+    ! as a |> for(0..@as(usize, @intCast(sourcecount)))
         ! each ui |> cap64(n: a.count): row
+            |> cap64(n: @as(i64, @intCast(ui))): sourcerow
+            |> at64(t: sourcearguments, i: sourcerow): segmentowner
             |> segment-output-fit(row: a.count): outputfit
-            |> segment-input-fit(row: sourceoffset + @as(i64, @intCast(ui))): inputfit
-            |> cap64(n: sourceoffset + @as(i64, @intCast(ui))): sourcerow
             |> at64(t: sourceordinals, i: sourcerow): ordinal
             |> at64(t: sourcestarts, i: sourcerow): start
             |> at64(t: sourceends, i: sourcerow): end
             |> captured {
-                count: a.count + 1,
-                overflow: a.overflow + (1 - outputfit * inputfit),
-                arguments[@as(usize, @intCast(row))]: a.arguments[@as(usize, @intCast(row))] * (1 - outputfit * inputfit) + owner * outputfit * inputfit,
-                ordinals[@as(usize, @intCast(row))]: a.ordinals[@as(usize, @intCast(row))] * (1 - outputfit * inputfit) + ordinal * outputfit * inputfit,
-                starts[@as(usize, @intCast(row))]: a.starts[@as(usize, @intCast(row))] * (1 - outputfit * inputfit) + start * outputfit * inputfit,
-                ends[@as(usize, @intCast(row))]: a.ends[@as(usize, @intCast(row))] * (1 - outputfit * inputfit) + end * outputfit * inputfit
+                count: a.count + (if(segmentowner == sourceowner) enabled else 0),
+                overflow: a.overflow + (if(segmentowner == sourceowner) enabled * (1 - outputfit) else 0),
+                arguments[@as(usize, @intCast(row))]: a.arguments[@as(usize, @intCast(row))] * (1 - (if(segmentowner == sourceowner) enabled * outputfit else 0)) + owner * (if(segmentowner == sourceowner) enabled * outputfit else 0),
+                ordinals[@as(usize, @intCast(row))]: a.ordinals[@as(usize, @intCast(row))] * (1 - (if(segmentowner == sourceowner) enabled * outputfit else 0)) + ordinal * (if(segmentowner == sourceowner) enabled * outputfit else 0),
+                starts[@as(usize, @intCast(row))]: a.starts[@as(usize, @intCast(row))] * (1 - (if(segmentowner == sourceowner) enabled * outputfit else 0)) + start * (if(segmentowner == sourceowner) enabled * outputfit else 0),
+                ends[@as(usize, @intCast(row))]: a.ends[@as(usize, @intCast(row))] * (1 - (if(segmentowner == sourceowner) enabled * outputfit else 0)) + end * (if(segmentowner == sourceowner) enabled * outputfit else 0)
             }
     | captured r -> { r.count, r.overflow, r.arguments, r.ordinals, r.starts, r.ends }
 
@@ -336,7 +378,7 @@ pub tor evaluate { source: string, mode: i64, captext: string, capcount: i64, ca
 
 evaluate = aburo/lowering:lower(source, mode): l
     |> zero-eval(): z
-    |> capture { dispatchcount: 0[i64], outcomecount: 0[i64], dargcount: 0[i64], bindcount: 0[i64], failurecount: 0[i64], argcursor: 0[i64], segcursor: 0[i64], dargaccesssegmentcount: 0[i64], dargaccesssegmentoverflow: 0[i64], dargaccesssegmentarguments: z.dargaccessfieldcounts, dargaccesssegmentordinals: z.dargaccessfieldcounts, dargaccesssegmentstarts: z.dargaccessfieldcounts, dargaccesssegmentends: z.dargaccessfieldcounts, outcomenodes: z.dispatchnodes, outcomeidentities: z.dispatchnodes, outcomearms: z.dispatchnodes, outcomedenotations: z.dispatchnodes, nodeselected: z.dispatchnodes, producerarmplus: z.dispatchnodes, z.dispatchnodes, z.dispatchcaps, z.dargdispatch, z.dargfieldrows, z.dargdenotations, z.dargaccessbasedenotations, z.dargaccessfieldstarts, z.dargaccessfieldends, z.dargaccessfieldcounts, z.bindnodes, z.bindnamestarts, z.bindnameends, z.binddenotations, z.failurenodes, z.failureclasses, z.faileditems }
+    |> capture { dispatchcount: 0[i64], outcomecount: 0[i64], dargcount: 0[i64], bindcount: 0[i64], failurecount: 0[i64], argcursor: 0[i64], dargaccesssegmentcount: 0[i64], dargaccesssegmentoverflow: 0[i64], dargaccesssegmentarguments: z.dargaccessfieldcounts, dargaccesssegmentordinals: z.dargaccessfieldcounts, dargaccesssegmentstarts: z.dargaccessfieldcounts, dargaccesssegmentends: z.dargaccessfieldcounts, outcomenodes: z.dispatchnodes, outcomeidentities: z.dispatchnodes, outcomearms: z.dispatchnodes, outcomedenotations: z.dispatchnodes, nodeselected: z.dispatchnodes, producerarmplus: z.dispatchnodes, z.dispatchnodes, z.dispatchcaps, z.dargdispatch, z.dargfieldrows, z.dargdenotations, z.dargaccessbasedenotations, z.dargaccessfieldstarts, z.dargaccessfieldends, z.dargaccessfieldcounts, z.bindnodes, z.bindnamestarts, z.bindnameends, z.binddenotations, z.failurenodes, z.failureclasses, z.faileditems }
     ! as a |> for(0..@as(usize, @intCast(l.nodecount)))
         ! each iu |> cap64(n: @as(i64, @intCast(iu))): ri
             |> at64(t: l.nodeitems, i: ri): itemraw
@@ -352,28 +394,12 @@ evaluate = aburo/lowering:lower(source, mode): l
             |> at64(t: l.nodeverbends, i: ri): vend
             |> cap-resolve(source, captext, vstart, vend, c: 0, capcount, capnamestarts, capnameends): caprow
             |> cap8v(n: caprow): caprowclamp
-            |> cap64(n: a.argcursor): acur
-            |> arg-hit(nodes: l.argnodes, l.argcount, cursor: a.argcursor, acur, ri): hasarg
-            |> at64(t: l.argvaluekinds, i: acur): valkind
-            |> at64(t: l.argresolveinvocations, i: acur): resinv
-            |> at64(t: l.argresolvearms, i: acur): resarm
-            |> receipt-for(node: resinv, r: 0, receiptcount, receiptnodes, receiptdenotations): payloaddenot
-            |> bind-for(node: resinv, b: 0, a.bindcount, a.bindnodes, a.binddenotations): binddenot
-            |> resolved-denot(resarm, payloaddenot, binddenot): introdenot
-            |> ref-denot(valkind, binddenot: introdenot): denot
-            |> unres-val(valkind, binddenot: introdenot): unres
-            |> at64(t: l.arglabelstarts, i: acur): labstart
-            |> at64(t: l.arglabelends, i: acur): labend
-            |> at64(t: l.argfieldstarts, i: acur): accessfstart
-            |> at64(t: l.argfieldends, i: acur): accessfend
-            |> at64(t: l.argfieldcounts, i: acur): accessfcount
-            |> access-base-denot(valkind, binddenot: introdenot): accessbase
-            |> access-field-span(valkind, span: accessfstart): accessstartout
-            |> access-field-span(valkind, span: accessfend): accessendout
-            |> access-field-count(valkind, count: accessfcount): accesscountout
-            |> at8(t: capfieldbase, i: caprowclamp): fbase
-            |> at8(t: capfieldcounts, i: caprowclamp): fcount
-            |> field-resolve(source, capfieldtext, lstart: labstart, lend: labend, base: fbase, count: fcount, f: 0, fieldnamestarts, fieldnameends): fieldrow
+            |> pass64(n: a.argcursor): argbase
+            |> node-arg-check(source, capfieldtext, nodes: l.argnodes, l.argcount, index: argbase, ri, caprowclamp, capfieldbase, capfieldcounts, fieldnamestarts, fieldnameends, valkinds: l.argvaluekinds, resolveinvocations: l.argresolveinvocations, resolvearms: l.argresolvearms, labelstarts: l.arglabelstarts, labelends: l.arglabelends, a.bindcount, a.bindnodes, a.binddenotations, receiptcount, receiptnodes, receiptdenotations): argcheck
+            |> any-positive(n: argcheck.count): hasarg
+            |> pass64(n: argcheck.unres): unres
+            |> pass64(n: argcheck.fieldmissing): fieldmissing
+            |> missing-field-row(fieldmissing): fieldrow
             |> fail-class(caprow, hasarg, unres, fieldrow): failclass
             |> fail-eff(failclass, itemfailed, routefit): fail
             |> disp-fit(failclass, itemfailed, routefit): dispfit
@@ -385,48 +411,71 @@ evaluate = aburo/lowering:lower(source, mode): l
             |> arm-for-outcome(identity: outcomeidentity, row: 0, armoutcomes): outcomearm
             |> outcome-fit(nodearm, outcome: outcomeidentity, dispfit): outcomefit
             |> bind-fit(dispfit, bkind, rdenot): bindfit
-            |> darg-fit(dispfit, hasarg): dargfit
-            |> copy-access-segments(owner: a.dargcount, copycount: accesscountout * dargfit, sourceoffset: a.segcursor, count: a.dargaccesssegmentcount, overflow: a.dargaccesssegmentoverflow, sourceordinals: l.argfieldsegmentordinals, sourcestarts: l.argfieldsegmentstarts, sourceends: l.argfieldsegmentends, arguments: a.dargaccesssegmentarguments, ordinals: a.dargaccesssegmentordinals, starts: a.dargaccesssegmentstarts, ends: a.dargaccesssegmentends): segs
+            |> for(0..@as(usize, @intCast(l.argcount)))
+                ! each ai |> arg-hit-at(nodes: l.argnodes, l.argcount, index: argbase + @as(i64, @intCast(ai)), ri): rowhit
+                    |> cap64(n: argbase + @as(i64, @intCast(ai))): acur
+                    |> at64(t: l.argvaluekinds, i: acur): valkind
+                    |> at64(t: l.argresolveinvocations, i: acur): resinv
+                    |> at64(t: l.argresolvearms, i: acur): resarm
+                    |> receipt-for(node: resinv, r: 0, receiptcount, receiptnodes, receiptdenotations): payloaddenot
+                    |> bind-for(node: resinv, b: 0, a.bindcount, a.bindnodes, a.binddenotations): binddenot
+                    |> resolved-denot(resarm, payloaddenot, binddenot): introdenot
+                    |> ref-denot(valkind, binddenot: introdenot): denot
+                    |> at64(t: l.arglabelstarts, i: acur): labstart
+                    |> at64(t: l.arglabelends, i: acur): labend
+                    |> at64(t: l.argfieldstarts, i: acur): accessfstart
+                    |> at64(t: l.argfieldends, i: acur): accessfend
+                    |> at64(t: l.argfieldcounts, i: acur): accessfcount
+                    |> access-base-denot(valkind, binddenot: introdenot): accessbase
+                    |> access-field-span(valkind, span: accessfstart): accessstartout
+                    |> access-field-span(valkind, span: accessfend): accessendout
+                    |> access-field-count(valkind, count: accessfcount): accesscountout
+                    |> at8(t: capfieldbase, i: caprowclamp): fbase
+                    |> at8(t: capfieldcounts, i: caprowclamp): fcount
+                    |> field-resolve(source, capfieldtext, lstart: labstart, lend: labend, base: fbase, count: fcount, f: 0, fieldnamestarts, fieldnameends): rowfield
+                    |> darg-fit(dispfit, hasarg: rowhit): dargfit
+                    |> copy-access-segments(owner: a.dargcount, sourceowner: argbase + @as(i64, @intCast(ai)), enabled: dargfit, sourcecount: l.argfieldsegmentcount, count: a.dargaccesssegmentcount, overflow: a.dargaccesssegmentoverflow, sourcearguments: l.argfieldsegmentarguments, sourceordinals: l.argfieldsegmentordinals, sourcestarts: l.argfieldsegmentstarts, sourceends: l.argfieldsegmentends, arguments: a.dargaccesssegmentarguments, ordinals: a.dargaccesssegmentordinals, starts: a.dargaccesssegmentstarts, ends: a.dargaccesssegmentends): segs
+                    |> cap64(n: a.dargcount): da
+                    |> captured {
+                        dargcount: a.dargcount + dargfit,
+                        argcursor: a.argcursor + rowhit,
+                        dargaccesssegmentcount: segs.count,
+                        dargaccesssegmentoverflow: segs.overflow,
+                        dargaccesssegmentarguments: segs.arguments,
+                        dargaccesssegmentordinals: segs.ordinals,
+                        dargaccesssegmentstarts: segs.starts,
+                        dargaccesssegmentends: segs.ends,
+                        dargdispatch[@as(usize, @intCast(da))]: a.dargdispatch[@as(usize, @intCast(da))] * (1 - dargfit) + (a.dispatchcount) * dargfit,
+                        dargfieldrows[@as(usize, @intCast(da))]: a.dargfieldrows[@as(usize, @intCast(da))] * (1 - dargfit) + rowfield * dargfit,
+                        dargdenotations[@as(usize, @intCast(da))]: a.dargdenotations[@as(usize, @intCast(da))] * (1 - dargfit) + denot * dargfit,
+                        dargaccessbasedenotations[@as(usize, @intCast(da))]: a.dargaccessbasedenotations[@as(usize, @intCast(da))] * (1 - dargfit) + accessbase * dargfit,
+                        dargaccessfieldstarts[@as(usize, @intCast(da))]: a.dargaccessfieldstarts[@as(usize, @intCast(da))] * (1 - dargfit) + accessstartout * dargfit,
+                        dargaccessfieldends[@as(usize, @intCast(da))]: a.dargaccessfieldends[@as(usize, @intCast(da))] * (1 - dargfit) + accessendout * dargfit,
+                        dargaccessfieldcounts[@as(usize, @intCast(da))]: a.dargaccessfieldcounts[@as(usize, @intCast(da))] * (1 - dargfit) + accesscountout * dargfit
+                    }
             |> cap64(n: a.dispatchcount): di
             |> cap64(n: a.outcomecount): oc
-            |> cap64(n: a.dargcount): da
             |> cap64(n: a.bindcount): bi
             |> cap64(n: a.failurecount): fr
             |> captured {
-            dispatchcount: a.dispatchcount + dispfit,
-            outcomecount: a.outcomecount + outcomefit,
-            dargcount: a.dargcount + dargfit,
-            bindcount: a.bindcount + bindfit,
-            failurecount: a.failurecount + fail,
-            argcursor: a.argcursor + hasarg,
-            segcursor: a.segcursor + accessfcount * hasarg,
-            dargaccesssegmentcount: segs.count,
-            dargaccesssegmentoverflow: segs.overflow,
-            dargaccesssegmentarguments: segs.arguments,
-            dargaccesssegmentordinals: segs.ordinals,
-            dargaccesssegmentstarts: segs.starts,
-            dargaccesssegmentends: segs.ends,
-            dispatchnodes[@as(usize, @intCast(di))]: a.dispatchnodes[@as(usize, @intCast(di))] * (1 - dispfit) + ri * dispfit,
-            dispatchcaps[@as(usize, @intCast(di))]: a.dispatchcaps[@as(usize, @intCast(di))] * (1 - dispfit) + caprow * dispfit,
-            outcomenodes[@as(usize, @intCast(oc))]: a.outcomenodes[@as(usize, @intCast(oc))] * (1 - outcomefit) + ri * outcomefit,
-            outcomeidentities[@as(usize, @intCast(oc))]: a.outcomeidentities[@as(usize, @intCast(oc))] * (1 - outcomefit) + outcomeidentity * outcomefit,
-            outcomearms[@as(usize, @intCast(oc))]: a.outcomearms[@as(usize, @intCast(oc))] * (1 - outcomefit) + outcomearm * outcomefit,
-            outcomedenotations[@as(usize, @intCast(oc))]: a.outcomedenotations[@as(usize, @intCast(oc))] * (1 - outcomefit) + rdenot * outcomefit,
-            nodeselected[@as(usize, @intCast(ri))]: a.nodeselected[@as(usize, @intCast(ri))] * (1 - routefit) + routefit,
-            producerarmplus[@as(usize, @intCast(ri))]: a.producerarmplus[@as(usize, @intCast(ri))] * (1 - outcomefit) + (outcomearm + 1) * outcomefit,
-            dargdispatch[@as(usize, @intCast(da))]: a.dargdispatch[@as(usize, @intCast(da))] * (1 - dargfit) + (a.dispatchcount) * dargfit,
-            dargfieldrows[@as(usize, @intCast(da))]: a.dargfieldrows[@as(usize, @intCast(da))] * (1 - dargfit) + fieldrow * dargfit,
-            dargdenotations[@as(usize, @intCast(da))]: a.dargdenotations[@as(usize, @intCast(da))] * (1 - dargfit) + denot * dargfit,
-            dargaccessbasedenotations[@as(usize, @intCast(da))]: a.dargaccessbasedenotations[@as(usize, @intCast(da))] * (1 - dargfit) + accessbase * dargfit,
-            dargaccessfieldstarts[@as(usize, @intCast(da))]: a.dargaccessfieldstarts[@as(usize, @intCast(da))] * (1 - dargfit) + accessstartout * dargfit,
-            dargaccessfieldends[@as(usize, @intCast(da))]: a.dargaccessfieldends[@as(usize, @intCast(da))] * (1 - dargfit) + accessendout * dargfit,
-            dargaccessfieldcounts[@as(usize, @intCast(da))]: a.dargaccessfieldcounts[@as(usize, @intCast(da))] * (1 - dargfit) + accesscountout * dargfit,
-            bindnodes[@as(usize, @intCast(bi))]: a.bindnodes[@as(usize, @intCast(bi))] * (1 - bindfit) + ri * bindfit,
-            bindnamestarts[@as(usize, @intCast(bi))]: a.bindnamestarts[@as(usize, @intCast(bi))] * (1 - bindfit) + alstart * bindfit,
-            bindnameends[@as(usize, @intCast(bi))]: a.bindnameends[@as(usize, @intCast(bi))] * (1 - bindfit) + alend * bindfit,
-            binddenotations[@as(usize, @intCast(bi))]: a.binddenotations[@as(usize, @intCast(bi))] * (1 - bindfit) + rdenot * bindfit,
-            failurenodes[@as(usize, @intCast(fr))]: a.failurenodes[@as(usize, @intCast(fr))] * (1 - fail) + ri * fail,
-            failureclasses[@as(usize, @intCast(fr))]: a.failureclasses[@as(usize, @intCast(fr))] * (1 - fail) + failclass * fail,
-            faileditems[@as(usize, @intCast(itemcap))]: a.faileditems[@as(usize, @intCast(itemcap))] * (1 - fail) + fail
-        }
+                dispatchcount: a.dispatchcount + dispfit,
+                outcomecount: a.outcomecount + outcomefit,
+                bindcount: a.bindcount + bindfit,
+                failurecount: a.failurecount + fail,
+                dispatchnodes[@as(usize, @intCast(di))]: a.dispatchnodes[@as(usize, @intCast(di))] * (1 - dispfit) + ri * dispfit,
+                dispatchcaps[@as(usize, @intCast(di))]: a.dispatchcaps[@as(usize, @intCast(di))] * (1 - dispfit) + caprow * dispfit,
+                outcomenodes[@as(usize, @intCast(oc))]: a.outcomenodes[@as(usize, @intCast(oc))] * (1 - outcomefit) + ri * outcomefit,
+                outcomeidentities[@as(usize, @intCast(oc))]: a.outcomeidentities[@as(usize, @intCast(oc))] * (1 - outcomefit) + outcomeidentity * outcomefit,
+                outcomearms[@as(usize, @intCast(oc))]: a.outcomearms[@as(usize, @intCast(oc))] * (1 - outcomefit) + outcomearm * outcomefit,
+                outcomedenotations[@as(usize, @intCast(oc))]: a.outcomedenotations[@as(usize, @intCast(oc))] * (1 - outcomefit) + rdenot * outcomefit,
+                nodeselected[@as(usize, @intCast(ri))]: a.nodeselected[@as(usize, @intCast(ri))] * (1 - routefit) + routefit,
+                producerarmplus[@as(usize, @intCast(ri))]: a.producerarmplus[@as(usize, @intCast(ri))] * (1 - outcomefit) + (outcomearm + 1) * outcomefit,
+                bindnodes[@as(usize, @intCast(bi))]: a.bindnodes[@as(usize, @intCast(bi))] * (1 - bindfit) + ri * bindfit,
+                bindnamestarts[@as(usize, @intCast(bi))]: a.bindnamestarts[@as(usize, @intCast(bi))] * (1 - bindfit) + alstart * bindfit,
+                bindnameends[@as(usize, @intCast(bi))]: a.bindnameends[@as(usize, @intCast(bi))] * (1 - bindfit) + alend * bindfit,
+                binddenotations[@as(usize, @intCast(bi))]: a.binddenotations[@as(usize, @intCast(bi))] * (1 - bindfit) + rdenot * bindfit,
+                failurenodes[@as(usize, @intCast(fr))]: a.failurenodes[@as(usize, @intCast(fr))] * (1 - fail) + ri * fail,
+                failureclasses[@as(usize, @intCast(fr))]: a.failureclasses[@as(usize, @intCast(fr))] * (1 - fail) + failclass * fail,
+                faileditems[@as(usize, @intCast(itemcap))]: a.faileditems[@as(usize, @intCast(itemcap))] * (1 - fail) + fail
+            }
     | captured r -> { r.dispatchcount, r.dispatchnodes, r.dispatchcaps, r.outcomecount, r.outcomenodes, r.outcomeidentities, r.outcomearms, r.outcomedenotations, r.dargcount, r.dargdispatch, r.dargfieldrows, r.dargdenotations, r.dargaccessbasedenotations, r.dargaccessfieldstarts, r.dargaccessfieldends, r.dargaccessfieldcounts, r.dargaccesssegmentcount, r.dargaccesssegmentarguments, r.dargaccesssegmentordinals, r.dargaccesssegmentstarts, r.dargaccesssegmentends, r.dargaccesssegmentoverflow, r.bindcount, r.bindnodes, r.bindnamestarts, r.bindnameends, r.binddenotations, r.failurecount, r.failurenodes, r.failureclasses }

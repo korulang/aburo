@@ -68,10 +68,10 @@ aburo/lowering:lower(source: "v(a: x, b: y, c: z)", mode: 0): l
     | else |> std/io:print.ln("RED LOWER-MARG-SCHEMA-002 three-argument-commas-wrong")
 
 // LOWER-MARG-SCHEMA-003 — comma provenance survives chain context: in
-// `produce(): p |> consume(a: p, b: p) |> use(c: p)` the middle rows keep
+// `produce(): p |> consume(a: p, b: p): r |> use(c: p)` the middle rows keep
 // their exact commas (28..30 trailing row 0, -1 on row 1) and the tail
 // invocation's single row — final in its own list — carries -1.
-aburo/lowering:lower(source: "produce(): p |> consume(a: p, b: p) |> use(c: p)", mode: 0): l
+aburo/lowering:lower(source: "produce(): p |> consume(a: p, b: p): r |> use(c: p)", mode: 0): l
 |> if(l.argcount == 3 and l.argcommastarts[0] == 28 and l.argcommaends[0] == 30 and l.argcommastarts[1] == -1 and l.argcommastarts[2] == -1 and l.argcommaends[2] == -1)
     | then |> std/io:print.ln("PASS LOWER-MARG-SCHEMA-003 chain-tail-commas middle-rows-ordered tail-row-comma-minus1")
     | else |> std/io:print.ln("RED LOWER-MARG-SCHEMA-003 chain-tail-commas-wrong")
