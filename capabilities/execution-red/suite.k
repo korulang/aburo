@@ -120,3 +120,15 @@ koru/regressions:case(exec red lowering multi arm oracle) {
   "category": ["execution", "lowering", "execution-input"],
   "tags": ["execution-red", "lowering", "execution-input", "C-009", "multi-arm", "arm-resolution"]
 }
+
+koru/regressions:case(exec red lowering arm body chain parse control) {
+  "file": "lowering_arm_body_chain_parse_control.k",
+  "category": ["execution", "lowering", "seam-attribution-control"],
+  "tags": ["execution-red", "lowering", "execution-input", "arm-body-chain", "control"]
+}
+
+koru/regressions:case(exec red lowering arm body chain oracle) {
+  "file": "lowering_arm_body_chain_oracle.k",
+  "category": ["execution", "lowering", "execution-input"],
+  "tags": ["execution-red", "lowering", "execution-input", "arm-body-chain", "arm-resolution"]
+}
