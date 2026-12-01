@@ -90,6 +90,12 @@ koru/regressions:case(parse api overflow invocation ownership) {
   "tags": ["parse-api-red", "overflow", "ownership", "evidence-boundary"]
 }
 
+koru/regressions:case(parse api chain step binding) {
+  "file": "chain_step_binding.k",
+  "category": ["parser", "parse-api", "chains", "bindings"],
+  "tags": ["parse-api-red", "chains", "bindings", "intermediate-chain-step"]
+}
+
 koru/regressions:case(parse api multi argument surface control) {
   "file": "multi_argument_surface_control.k",
   "category": ["parser", "parse-api", "arguments", "control"],
