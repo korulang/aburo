@@ -108,3 +108,15 @@ koru/regressions:case(exec red lowering overflow oracle) {
   "category": ["execution", "lowering", "execution-input"],
   "tags": ["execution-red", "lowering", "execution-input", "overflow"]
 }
+
+koru/regressions:case(exec red lowering multi arm parse control) {
+  "file": "lowering_multi_arm_parse_control.k",
+  "category": ["execution", "lowering", "seam-attribution-control"],
+  "tags": ["execution-red", "lowering", "execution-input", "C-009", "multi-arm", "control"]
+}
+
+koru/regressions:case(exec red lowering multi arm oracle) {
+  "file": "lowering_multi_arm_oracle.k",
+  "category": ["execution", "lowering", "execution-input"],
+  "tags": ["execution-red", "lowering", "execution-input", "C-009", "multi-arm", "arm-resolution"]
+}
