@@ -18,3 +18,15 @@ koru/regressions:case(bridge seam membrane scope control) {
   "category": ["bridge", "membrane", "control"],
   "tags": ["bridge-seam-red", "registration", "dynamic-dispatch", "control"]
 }
+
+koru/regressions:case(bridge seam membrane envelope schema control) {
+  "file": "membrane_envelope_schema_control.k",
+  "category": ["bridge", "membrane", "control"],
+  "tags": ["bridge-seam-red", "membrane", "envelope-schema", "plain-int", "control"]
+}
+
+koru/regressions:case(bridge seam membrane envelope oracle) {
+  "file": "membrane_envelope_oracle.k",
+  "category": ["bridge", "membrane", "oracle"],
+  "tags": ["bridge-seam-red", "membrane", "envelope-dispatch", "vertical-003", "red"]
+}

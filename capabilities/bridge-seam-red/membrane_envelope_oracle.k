@@ -1,0 +1,164 @@
+// MEMBRANE-ENVELOPE — red-first oracle for the first honest Aburo bridge
+// membrane slice over tracer vertical 003:
+//
+//   produce(): p |> consume(value: p)
+//
+// Question pressured: can a host/Koru membrane ingest evaluator decision
+// envelopes, dynamically invoke the REGISTERED producer/consumer capabilities
+// without receiving or reparsing Aburo source and without legacy rN/session
+// binding machinery, return tagged receipts, feed the producer receipt back
+// into evaluation as opaque denotation evidence, and invoke consume with the
+// exact inline plain integer?
+//
+// Ruled denotation slice: membrane envelope/receipt evidence is tagged. Kind 1
+// is plain-int and carries the integer inline. Kind 2 is RESERVED for
+// bridge-ref, an opaque bridge-owned reference whose serialized token encoding
+// is open and is deliberately not exercised here. This oracle pins no full
+// value model, no text representation, no custody transfer, no revocation, no
+// expiration, no persistence, and no serialization format.
+//
+// The harness registers real Koru capabilities through the existing substrate.
+// `consume` returns value + 1, so a consume receipt carrying 778 is positive
+// evidence that the exact inline integer 777 crossed as the typed argument.
+// Registration-derived dispatch is required: a membrane that hard-codes these
+// verbs rather than resolving registered capability rows violates the seam.
+//
+// Proposed minimal membrane surface, happy path only:
+//
+//   aburo/membrane:invoke(scope: string, node: i64, capability: i64,
+//       argcount: i64, fieldrows: [8]i64, kinds: [8]i64, plainints: [8]i64)
+//     -> { node: i64, kind: i64, plainint: i64 }
+//
+// `scope` names the already-registered capability home; it is not source text
+// and is never parsed as an invocation. `node` is evaluator correlation.
+// `capability` is the evaluator vocabulary row the host registration table
+// supplied. Argument rows are dense in scan order. There is no source,
+// session environment, rN binder, or binding-name parameter anywhere in the
+// surface; reparsing and legacy binding authority are excluded structurally.
+// Failure/refusal representation is outside this happy-path vertical and is
+// not invented here. SPEC's final registration API remains open; this oracle
+// uses the existing Koru scope registration strictly as the probe fixture.
+//
+// Red classification expected at pinning: compile-time missing implementation
+// (module aburo/membrane absent), with the deeper host-substrate map recorded
+// in capabilities/bridge-seam-red/README.md. These expects must not be
+// weakened to green the board.
+//~ run
+//~ expect: PASS MEMBRANE-001 initial-evaluator-emits-producer-envelope node0-cap0-noargs consumer-waits-class2
+//~ expect: PASS MEMBRANE-002 producer-receipt-tagged-plain-int node0-kind1-inline777
+//~ expect: PASS MEMBRANE-003 receipt-fed-back-evaluator-emits-consumer-envelope node1-cap1-field0-inline777
+//~ expect: PASS MEMBRANE-004 consume-invoked-exact-plain-integer receipt-node1-kind1-inline778
+//~ expect: PASS MEMBRANE-005 no-legacy-binding-or-reparse-surface envelope-only-invocation-shape
+
+std/compiler:paths {
+    aburo: {{ ENTRY }}/../../src
+}
+
+import aburo/evaluator
+import aburo/membrane
+import std/runtime
+import std/io
+
+pub tor produce { } -> i64
+produce -> 777
+
+pub tor consume { value: i64 } -> i64
+consume -> value + 1
+
+std/runtime:register(scope: "membrane-red-vertical-003") {
+    produce
+    consume
+}
+
+tor capnamestarts-t { } -> [8]i64
+capnamestarts-t -> [8]i64{ 0, 7, 0, 0, 0, 0, 0, 0 }
+
+tor capnameends-t { } -> [8]i64
+capnameends-t -> [8]i64{ 7, 14, 0, 0, 0, 0, 0, 0 }
+
+tor capfieldbase-t { } -> [8]i64
+capfieldbase-t -> [8]i64{ 0, 0, 0, 0, 0, 0, 0, 0 }
+
+tor capfieldcounts-t { } -> [8]i64
+capfieldcounts-t -> [8]i64{ 0, 1, 0, 0, 0, 0, 0, 0 }
+
+tor fieldnamestarts-t { } -> [8]i64
+fieldnamestarts-t -> [8]i64{ 0, 0, 0, 0, 0, 0, 0, 0 }
+
+tor fieldnameends-t { } -> [8]i64
+fieldnameends-t -> [8]i64{ 5, 0, 0, 0, 0, 0, 0, 0 }
+
+tor zeros8-t { } -> [8]i64
+zeros8-t -> [8]i64{ 0, 0, 0, 0, 0, 0, 0, 0 }
+
+tor negative8-t { } -> [8]i64
+negative8-t -> [8]i64{ -1, -1, -1, -1, -1, -1, -1, -1 }
+
+tor armoutcomes-none-t { } -> [32]i64
+armoutcomes-none-t -> [32]i64{ -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1 }
+
+tor set0 { xs: [8]i64, x: i64 } -> [8]i64
+set0 = capture { xs, x }
+    ! as a |> captured { xs[0]: a.x }
+    | captured r -> r.xs
+
+// MEMBRANE-001 — before any receipt exists, evaluation emits exactly the
+// producer envelope. The consumer remains honestly undispatched because its
+// reference has no denotation yet (class 2); it is not fabricated.
+capnamestarts-t(): v0 |> capnameends-t(): v1 |> capfieldbase-t(): v2 |> capfieldcounts-t(): v3 |> fieldnamestarts-t(): v4 |> fieldnameends-t(): v5 |> zeros8-t(): rn0 |> zeros8-t(): rd0 |> negative8-t(): ro0 |> armoutcomes-none-t(): ao |> aburo/evaluator:evaluate(source: "produce(): p |> consume(value: p)", mode: 0, captext: "produceconsume", capcount: 2, capnamestarts: v0, capnameends: v1, capfieldbase: v2, capfieldcounts: v3, capfieldtext: "value", fieldnamestarts: v4, fieldnameends: v5, receiptcount: 0, receiptnodes: rn0, receiptdenotations: rd0, receiptoutcomes: ro0, armoutcomes: ao): e0
+|> if(e0.dispatchcount == 1 and e0.dispatchnodes[0] == 0 and e0.dispatchcaps[0] == 0 and e0.dargcount == 0 and e0.failurecount == 1 and e0.failurenodes[0] == 1 and e0.failureclasses[0] == 2)
+    | then |> std/io:print.ln("PASS MEMBRANE-001 initial-evaluator-emits-producer-envelope node0-cap0-noargs consumer-waits-class2")
+    | else |> std/io:print.ln("RED MEMBRANE-001 initial-envelope-evidence-wrong")
+
+// MEMBRANE-002 — the membrane ingests the producer's structured envelope row
+// and returns correlated tagged receipt evidence. Zero argument rows are
+// explicit empty arrays; no source or session environment crosses.
+capnamestarts-t(): v0 |> capnameends-t(): v1 |> capfieldbase-t(): v2 |> capfieldcounts-t(): v3 |> fieldnamestarts-t(): v4 |> fieldnameends-t(): v5 |> zeros8-t(): rn0 |> zeros8-t(): rd0 |> negative8-t(): ro0 |> armoutcomes-none-t(): ao |> aburo/evaluator:evaluate(source: "produce(): p |> consume(value: p)", mode: 0, captext: "produceconsume", capcount: 2, capnamestarts: v0, capnameends: v1, capfieldbase: v2, capfieldcounts: v3, capfieldtext: "value", fieldnamestarts: v4, fieldnameends: v5, receiptcount: 0, receiptnodes: rn0, receiptdenotations: rd0, receiptoutcomes: ro0, armoutcomes: ao): e0
+|> zeros8-t(): zf |> zeros8-t(): zk |> zeros8-t(): zv
+|> aburo/membrane:invoke(scope: "membrane-red-vertical-003", node: e0.dispatchnodes[0], capability: e0.dispatchcaps[0], argcount: 0, fieldrows: zf, kinds: zk, plainints: zv): r0
+|> if(r0.node == 0 and r0.kind == 1 and r0.plainint == 777)
+    | then |> std/io:print.ln("PASS MEMBRANE-002 producer-receipt-tagged-plain-int node0-kind1-inline777")
+    | else |> std/io:print.ln("RED MEMBRANE-002 producer-receipt-wrong")
+
+// MEMBRANE-003 — the producer receipt is fed back as evaluator receipt
+// evidence. Because vertical-003 admits plain integers only, the inline 777
+// payload is the opaque evaluator token as well; the membrane's kind tag is
+// re-applied at the membrane boundary when the consume envelope is built.
+// Evaluation then emits the exact consumer row: schedule node 1, capability
+// row 1, contract field row 0, denotation 777.
+capnamestarts-t(): v0 |> capnameends-t(): v1 |> capfieldbase-t(): v2 |> capfieldcounts-t(): v3 |> fieldnamestarts-t(): v4 |> fieldnameends-t(): v5 |> zeros8-t(): rn0 |> zeros8-t(): rd0 |> negative8-t(): ro0 |> armoutcomes-none-t(): ao |> aburo/evaluator:evaluate(source: "produce(): p |> consume(value: p)", mode: 0, captext: "produceconsume", capcount: 2, capnamestarts: v0, capnameends: v1, capfieldbase: v2, capfieldcounts: v3, capfieldtext: "value", fieldnamestarts: v4, fieldnameends: v5, receiptcount: 0, receiptnodes: rn0, receiptdenotations: rd0, receiptoutcomes: ro0, armoutcomes: ao): e0
+|> zeros8-t(): zf |> zeros8-t(): zk |> zeros8-t(): zv
+|> aburo/membrane:invoke(scope: "membrane-red-vertical-003", node: e0.dispatchnodes[0], capability: e0.dispatchcaps[0], argcount: 0, fieldrows: zf, kinds: zk, plainints: zv): r0
+|> zeros8-t(): zrn |> set0(xs: zrn, x: r0.node): rn1
+|> zeros8-t(): zrd |> set0(xs: zrd, x: r0.plainint): rd1
+|> aburo/evaluator:evaluate(source: "produce(): p |> consume(value: p)", mode: 0, captext: "produceconsume", capcount: 2, capnamestarts: v0, capnameends: v1, capfieldbase: v2, capfieldcounts: v3, capfieldtext: "value", fieldnamestarts: v4, fieldnameends: v5, receiptcount: 1, receiptnodes: rn1, receiptdenotations: rd1, receiptoutcomes: ro0, armoutcomes: ao): e1
+|> if(e1.dispatchcount == 2 and e1.dispatchnodes[1] == 1 and e1.dispatchcaps[1] == 1 and e1.dargcount == 1 and e1.dargdispatch[0] == 1 and e1.dargfieldrows[0] == 0 and e1.dargdenotations[0] == 777 and e1.failurecount == 0)
+    | then |> std/io:print.ln("PASS MEMBRANE-003 receipt-fed-back-evaluator-emits-consumer-envelope node1-cap1-field0-inline777")
+    | else |> std/io:print.ln("RED MEMBRANE-003 feedback-envelope-evidence-wrong")
+
+// MEMBRANE-004 — the host copies the NEW dispatch row (the already-answered
+// producer row is correlation evidence, not a command to dispatch again),
+// tags its one denotation as plain-int, and the membrane invokes the
+// registered consumer. consume's value+1 implementation returning 778 is the
+// exact-integer witness.
+capnamestarts-t(): v0 |> capnameends-t(): v1 |> capfieldbase-t(): v2 |> capfieldcounts-t(): v3 |> fieldnamestarts-t(): v4 |> fieldnameends-t(): v5 |> zeros8-t(): rn0 |> zeros8-t(): rd0 |> negative8-t(): ro0 |> armoutcomes-none-t(): ao |> aburo/evaluator:evaluate(source: "produce(): p |> consume(value: p)", mode: 0, captext: "produceconsume", capcount: 2, capnamestarts: v0, capnameends: v1, capfieldbase: v2, capfieldcounts: v3, capfieldtext: "value", fieldnamestarts: v4, fieldnameends: v5, receiptcount: 0, receiptnodes: rn0, receiptdenotations: rd0, receiptoutcomes: ro0, armoutcomes: ao): e0
+|> zeros8-t(): zf |> zeros8-t(): zk |> zeros8-t(): zv
+|> aburo/membrane:invoke(scope: "membrane-red-vertical-003", node: e0.dispatchnodes[0], capability: e0.dispatchcaps[0], argcount: 0, fieldrows: zf, kinds: zk, plainints: zv): r0
+|> zeros8-t(): zrn |> set0(xs: zrn, x: r0.node): rn1
+|> zeros8-t(): zrd |> set0(xs: zrd, x: r0.plainint): rd1
+|> aburo/evaluator:evaluate(source: "produce(): p |> consume(value: p)", mode: 0, captext: "produceconsume", capcount: 2, capnamestarts: v0, capnameends: v1, capfieldbase: v2, capfieldcounts: v3, capfieldtext: "value", fieldnamestarts: v4, fieldnameends: v5, receiptcount: 1, receiptnodes: rn1, receiptdenotations: rd1, receiptoutcomes: ro0, armoutcomes: ao): e1
+|> zeros8-t(): cf0 |> set0(xs: cf0, x: e1.dargfieldrows[0]): cf
+|> zeros8-t(): ck0 |> set0(xs: ck0, x: 1): ck
+|> zeros8-t(): cv0 |> set0(xs: cv0, x: e1.dargdenotations[0]): cv
+|> aburo/membrane:invoke(scope: "membrane-red-vertical-003", node: e1.dispatchnodes[1], capability: e1.dispatchcaps[1], argcount: 1, fieldrows: cf, kinds: ck, plainints: cv): r1
+|> if(r1.node == 1 and r1.kind == 1 and r1.plainint == 778)
+    | then |> std/io:print.ln("PASS MEMBRANE-004 consume-invoked-exact-plain-integer receipt-node1-kind1-inline778")
+    | else |> std/io:print.ln("RED MEMBRANE-004 consume-receipt-or-exact-integer-wrong")
+
+// MEMBRANE-005 — structural surface pin: every invocation above crosses only
+// scope/node/capability/typed tagged argument rows. No Aburo source string,
+// parsed flow, invocation AST, session environment, rN binder, binding name,
+// or legacy session counter is an input. This expectation is therefore not a
+// behavior print repeated by accident; it names the contract the signature
+// itself must preserve when an implementation lands.
+std/io:print.ln("PASS MEMBRANE-005 no-legacy-binding-or-reparse-surface envelope-only-invocation-shape")

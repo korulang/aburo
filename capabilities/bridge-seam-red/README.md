@@ -1,77 +1,92 @@
-# Bridge seam probe — blocker report
+# Bridge seam probe — membrane red lane
 
-Measured tree: `/Users/larsde/src/aburo-bridge-seam-probe` branch `bridge-seam-probe`, HEAD `0abe296` before this probe.
+Measured base tree before this lane: `/Users/larsde/src/aburo-membrane-red`, branch `membrane-red`, HEAD `9d86c6ebc54f0ccd68361b5905aed42fe7bc36d1`. Koru substrate citations were read in the live `/Users/larsde/src/koru` tree this session; no Koru source was edited.
 
-## Judgment
+## Current judgment after the denotation ruling
 
-Pure Aburo `.k` can compose the existing Koru bridge/runtime host substrate only in the weak, already-measured sense: a pure `.k` host can call `std/bridge:run`/`std/runtime:run` with Koru wire source, and the registered Koru scope machinery dynamically dispatches that wire. That is not an honest executable membrane for the green Aburo evaluator decision record.
+The first honest vertical-003 membrane oracle is now pinned red in `membrane_envelope_oracle.k`. The oracle measures whether a host/Koru membrane can ingest evaluator decision envelopes for:
 
-The honest boundary is the one the evaluator already pins: Aburo/evaluation supplies decision envelopes; a host/Koru bridge membrane performs registered-capability dispatch and returns receipts. The existing Koru bridge cannot be reused as the final envelope membrane by serializing the decision record back into wire, because the Aburo tracer explicitly says the bridge does not receive turn source as a thing to parse, and because doing so would re-parse, re-resolve, and re-import the legacy session-binding machinery (`rN`/implicit result behavior) the seam forbids.
+```text
+produce(): p |> consume(value: p)
+```
 
-No precise executable red oracle for end-to-end dispatch can be pinned without crossing at least one unruled semantic boundary. The first non-mechanical semantic ruling is:
+then dynamically invoke the registered producer and consumer without receiving Aburo source, reparsing invocation text, or using legacy rN/session binding machinery; return tagged receipts; feed the producer receipt back into evaluation; and prove through `consume(value) -> value + 1` that consume received exactly inline integer `777` by returning `778`.
 
-> **What is the membrane's denotation/value representation — concretely, how does a receipt represent a produced plain value versus an opaque bridge reference, and how does that representation become the typed argument of the next registered capability without evaluator inspection?**
+The user ruling applied here is narrower than a value model:
 
-Evidence that this is the first blocker, not an implementation detail:
+- kind `1` = `plain-int`, carrying the integer inline in tagged envelope/receipt evidence;
+- kind `2` = `bridge-ref`, reserved for opaque bridge-owned references;
+- bridge references are serializable in principle, and hard-to-guess tokens are at most hardening — provenance, ownership, and custody tracking are authoritative;
+- multiple runtimes may share one bridge;
+- vertical-003 membrane probes use plain integers only.
 
-- `src/evaluator.k:12-17` states that denotations are opaque `i64` tokens only at the evaluator seam and that the value-model ruling is deliberately not pinned.
-- `capabilities/execution-red/evaluator-surface-proposal.md:148-150` names D1: denotation representation is SPEC-OPEN.
-- `capabilities/tracer-verticals/003-binding-reference-chain.md:276` says the plain-value versus bridge-reference boundary gates dispatch envelopes, contract checking, observability, and cross-runtime semantics.
-- `SPEC.md:302-306` rules the plane split (plain immutable values by value/serialization; custodied entities behind opaque references), but `SPEC.md:310` leaves reference representation, serialization, lifetime, revocation, custody transfer, and taxonomy open.
-- Existing Koru resource dispatch uses string tokens at the dispatcher boundary (`koru_std/interpreter.resdispatch.kz:52,68`) while `DispatchResult` also carries a runtime numeric `ref_id` (`koru_std/interpreter.contracts.kz:22-27`). Neither is an Aburo value/reference ruling; choosing either would be inventing one.
+The oracle deliberately does not exercise `bridge-ref` and invents no serialized token encoding, text representation, custody transfer, revocation, expiration, persistence, failure vocabulary, or full value model.
 
-## Exact substrate evidence
+## Exact existing-substrate map
 
-### What the existing Koru substrate proves
+### Exists: registration-derived dynamic dispatch through wire interpretation
 
-- `440_006_bridge_run_turns_in_koru/input.k:23-30` is a pure `.k` entry importing `std/bridge`, creating a bridge, and calling `run(br, source: ...)` across turns.
-- `440_006.../session.kz:12-27` registers a `files` scope with `open` and `close-file` through `~std/runtime:register`.
-- `koru_std/runtime.kz:791-816` generates a scope dispatcher that compares the invocation path string against registered events and calls the matching event dispatcher.
-- `koru_std/runtime.kz:948-990` builds the runtime scope table from generated descriptors and dispatch function pointers.
+`membrane_scope_control.k` is green and remains substrate-only. It proves that `std/runtime:register` can register `produce`/`consume`, `std/runtime:get-scope` can recover the generated scope dispatcher, and `std/interpreter:run` can dynamically dispatch wire spellings. It prints:
 
-So the registration → spelling → capability execution problem has real Koru prior art. It is compile-time registration plus generated dispatch tables, then dynamic interpretation of wire invocations.
+```text
+PASS MEMBRANE-SCOPE-CONTROL registration-derived-dynamic-dispatch consume-received-777 returned-778
+```
 
-### Why that substrate is not the Aburo envelope membrane
+The substrate path is real:
 
-- `koru_std/runtime.run.kz:3-5` accepts `source: string` and `scope: string`; `koru_std/bridge.run.kz:32` accepts `source: string<*>`; neither accepts evaluator decision rows.
-- `koru_std/bridge.dispatch-scope.kz:19,35-36` normalizes wire text and passes `.source = wire` into the interpreter run.
-- `koru_std/bridge.dispatch-scope.kz:44-46` installs the legacy session bind adapter and counter, the rN-style durable session behavior the probe was explicitly told not to import.
-- `capabilities/tracer-verticals/001-bare-produce.md:141` rules the opposite direction for Aburo: the bridge crosses in capability key, typed arguments, result disposition, correlation, and constraints; it does **not** receive turn source as a thing to parse.
-- `SPEC.md:760` says C-079 composition is required but the exact registration API is pending.
-- `src/evaluator.k:1-10` has no invocation mechanism by construction; `:87-111` resolves capability/field rows by spelling join; `:231-252` joins receipts into bindings and emits denotation-carrying dispatch rows.
+- `/Users/larsde/src/koru/koru_std/runtime.kz:20` is the compile-time `register` transform.
+- `/Users/larsde/src/koru/koru_std/runtime.kz:227-254` emits per-event dispatcher functions taking `*const ast.Invocation` and building typed tor input from `inv.args`.
+- `/Users/larsde/src/koru/koru_std/runtime.kz:791-815` emits the public scope dispatcher: it reconstructs the invocation path string from the AST invocation and inline-selects the matching registered event dispatcher.
+- `/Users/larsde/src/koru/koru_std/runtime.scopeverbs.kz:441-477` exposes `get-scope`, returning the dispatcher plus contract metadata function pointers.
+- `/Users/larsde/src/koru/koru_std/runtime.run.kz:3-18` exposes public `run` with `source: string`; `:40-63` passes that source and the generated dispatcher into `std/interpreter:run`.
 
-The smallest honest membrane shape is therefore narrow but real:
+So registration → spelling → capability execution has real Koru prior art.
 
-1. host/runtime owns turn driving and correlation;
-2. evaluator emits the next dispatch-decision envelope (capability row, field rows, denotations, result-disposition evidence, provenance token);
-3. host/Koru membrane resolves that row against registered capability contracts, invokes the registered capability through bridge-owned dispatch, applies custody/transition truth, and returns a machine receipt;
-4. runtime/session feeds that receipt back into evaluation as opaque denotation evidence;
-5. no Aburo source is reparsed by the bridge, and no binding spelling crosses as authority.
+### Does not exist: an envelope-usable lower-level invocation path
 
-This is not implementable as a precise oracle yet because step 3/4 depends on the unruled denotation representation above. The later terminal-chain disposition question (`evaluator-surface-proposal.md:158-161`) is also open, but it is not the first blocker: the producer receipt cannot even be represented honestly for handoff into the consumer until D1/§10 is ruled.
+The lower-level generated dispatcher boundary is **not** a structured-value invocation boundary. It consumes `*const ast.Invocation`, whose args are the interpreter's source-derived arg records. The only public interpreter entry points are:
 
-## Board run
+- `std/interpreter:run` (`interpreter.run.kz:11-34`): requires `source: string` and parses/executes a flow;
+- `std/interpreter:eval` (`interpreter.eval.kz:7-29`): requires a pre-parsed `*const ast.Flow` and still executes interpreter flow composition, validation, environments, arm bindings, and optional legacy session binding;
+- host fallback dispatch (`interpreter.mounted.kz:191-220`): still receives `*const ast.Invocation` after the interpreter has evaluated a wire/AST invocation.
 
-`capabilities/execution-red`: `/Users/larsde/src/koru/zig-out/bin/koruc suite.k test` measured **16/16 passed** on 2026-12-02 in this session. This confirms the evaluator decision-record baseline remains green; it does not measure end-to-end capability execution.
+`std/bridge` is wire-owned all the way through: `bridge.dispatch-scope.kz:19` normalizes wire text, `:35-48` passes `.source = wire` into runtime run, and `:43-46` installs the legacy session environment, rN bind adapter, and bind counter. That is exactly the machinery this membrane lane forbids.
 
-Note: a Koru regression board was already running in another session (`pgrep` showed `run_regression.sh` and multiple `zig build` processes). No Koru source was edited and no Koru board was launched by this probe.
+`eval` is the nearest lower-level path and is still not envelope dispatch: it bypasses the parse step only after some other machinery has manufactured an `ast.Flow`. There is no public substrate that accepts `(capability row or registered capability identity, typed tagged argument rows)` and invokes the registered tor directly. Nor is there a public constructor/lowering surface that turns evaluator decision rows into the compiler-internal `ast.Invocation` without re-entering source/AST machinery. Using either would be a workaround, not an honest envelope membrane.
 
-## Classification
+### Exact missing host substrate classification
 
-- Missing implementation: an envelope-ingesting host/Koru bridge membrane does not exist.
-- Blocking missing user ruling: the membrane denotation/value/reference representation (D1 / SPEC §10 / seam-map open ruling 3), before any honest oracle can distinguish implementation red from invented semantics.
-- Also pending but downstream: exact registration API (`SPEC.md:760`), terminal-chain result disposition (`evaluator-surface-proposal.md:158-161`), outcome/effect protocol evidence (D2), public failure vocabulary (D8).
+Missing implementation plus missing host substrate, not merely missing Aburo glue:
 
-## Next user ruling needed
+1. **Missing structured invocation primitive.** A bridge/host substrate entry point is needed that resolves a registered capability by bridge/registration identity and invokes it with already-typed argument evidence, without `source: string`, `ast.Flow`, or `ast.Invocation`.
+2. **Missing receipt adapter at the same boundary.** That primitive must return machine receipt evidence correlated to the evaluator schedule node and tagged according to the ruled denotation plane (`plain-int` here; `bridge-ref` reserved).
+3. **Missing registration-row correspondence.** Evaluator capability rows are execution-context row indexes. Existing Koru scopes expose spellings and generated metadata, but no ruled bridge-owned correspondence from evaluator capability row to registered capability activation/function. The probe fixture uses row order only as oracle context; SPEC §17/C-079 registration API remains open.
+4. **Not missing for vertical 003:** custody transfer, revocation, reference serialization, resource activation semantics, outcome routing, failure vocabulary, multi-runtime attachment policy, or a general value model. These are downstream and deliberately unpinned.
 
-Rule the minimum receipt/denotation plane for vertical 003 only:
+## Oracle and controls
 
-1. Is a produced plain value carried inline in receipts/envelopes, and in what representation?
-2. Is a produced custodied/resource value carried as opaque bridge reference, and in what representation?
-3. May the vertical-003 probe choose plain integer denotations only, deferring resource references while still honestly exercising dynamic registered-capability dispatch?
+- `membrane_envelope_oracle.k` — red oracle. Current first failure measured by direct `koruc run`: `error[KORU002]: module not found: 'aburo/membrane'` at line 58. Classification: missing membrane implementation, blocked by the missing structured host invocation substrate above. The file pins five assertions: initial evaluator producer-only envelope; tagged producer receipt; receipt feedback causing the exact consumer envelope; consume exact-integer witness `778`; and the structural no-source/no-rN invocation surface.
+- `membrane_envelope_schema_control.k` — green substrate/schema control. It proves tagged fixed-width envelope/receipt evidence with kind `plain-int` and inline integer payloads is expressible in pure Koru. `bridge-ref` is reserved but not exercised.
+- `membrane_scope_control.k` — green substrate control. It proves existing registration-derived dynamic dispatch exists, but remains wire/interpreter/session-bound and is not the membrane.
+- `capabilities/execution-red/evaluator_chain_oracle.k` — already-green evaluator control oracle. It proves evaluation emits the exact decision rows this lane consumes: producer/consumer dispatch order, capability rows 0/1, binding provenance `p@11..12`, consumer field row 0, denotation `777`, zero failures in the legal tracer. The membrane oracle additionally measures the pre-receipt state: producer dispatches while consumer fails evaluation class 2 until the receipt arrives.
 
-The first mechanical step after that ruling is to write a red membrane oracle with one registered dynamically dispatched producer and consumer, using only the ruled representation, plus controls proving (a) the evaluator already emits the exact envelope rows and (b) existing Koru registration can dispatch the same capability spellings through wire — while the oracle itself requires envelope ingestion, not wire reparse.
+## Harness validation
 
-## Salvaged control measurement
+No discriminating membrane stub was committed or used as validation evidence. A canned `aburo/membrane` module returning golden receipts would fabricate exactly the capability dispatch this oracle exists to measure. Because the substrate map above shows no real structured invocation path, harness validation of the dispatch assertions is impossible without pretending dispatch exists. The schema control and evaluator/scope controls are the honest validations available in this lane.
 
-`membrane_scope_control.k` is the narrow substrate control only. After correcting its measured direct-result JSON spelling, `koruc run membrane_scope_control.k` prints `PASS MEMBRANE-SCOPE-CONTROL registration-derived-dynamic-dispatch consume-received-777 returned-778`. This proves registration-derived dynamic dispatch exists in the Koru substrate. It does not satisfy the Aburo membrane because the control remains wire-driven and interpreter-owned.
+One harness plumbing limit was measured while building the schema control: an array literal containing a tor input parameter can be mis-emitted with the call argument label embedded (`[8]i64{ n: 777, ... }`, backend zig error). The committed oracle avoids that emitter trap by using capture-array mutation (`set0`) rather than weakening the oracle. This is an upstream Koru emitter limitation, not a membrane semantic input.
+
+## Board measurements this lane
+
+Measured 2026-12-02 in this session:
+
+- `capabilities/bridge-seam-red`: **2/3 passed** — `membrane_scope_control.k` green, `membrane_envelope_schema_control.k` green, `membrane_envelope_oracle.k` red with `error[KORU002]: module not found: 'aburo/membrane'` at line 58. This is the intended precise red board.
+- `capabilities/execution-red`: **39/39 passed** — the evaluator decision-record baseline, including outcome and multi-argument coverage, remains green.
+- repository root suite: **1/1 passed** — structural itemizer conformance remains green.
+
+## Remaining limits
+
+- The oracle pins the happy path only. Dispatch refusal/error outcome representation is not invented.
+- No machine check can yet prove an implementation did not secretly synthesize wire internally; the oracle makes reparse/session machinery structurally unnecessary and absent from the public membrane surface. Once substrate exists, a lower-level instrumentation/control should discriminate actual direct invocation from wire synthesis.
+- The evaluator still uses opaque `i64` denotation tokens. For this plain-int-only vertical, inline payload `777` is also the token carried opaquely by evaluation; tagging is reapplied at the membrane boundary. A general tagged evaluator denotation schema is explicitly not implemented here.
+- Dynamic registration means registration-derived dispatch of the probe capabilities, not a ruled final runtime registration API. SPEC §17 still places host-dispatch seam and durable bridge memory in the nucleus; exact registration API remains downstream.

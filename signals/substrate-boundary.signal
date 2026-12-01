@@ -1,0 +1,6 @@
+name: substrate-boundary
+kind: inferred
+shape: categorical
+face: in
+membrane: true
+note: a capability that exists on one substrate path was measured not to transfer across a seam because the boundary's input currency differs; the gap is a missing seam primitive, not missing demand or mere glue
