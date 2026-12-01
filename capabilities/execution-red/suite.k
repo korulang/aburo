@@ -103,6 +103,24 @@ koru/regressions:case(exec red evaluator chain oracle) {
   "tags": ["execution-red", "C-003", "evaluator", "vertical-003"]
 }
 
+koru/regressions:case(exec red evaluator field access shape control) {
+  "file": "evaluator_field_access_shape_control.k",
+  "category": ["execution", "evaluator", "substrate-control"],
+  "tags": ["execution-red", "field-access", "evaluator", "structural-composition", "control"]
+}
+
+koru/regressions:case(exec red evaluator field access control) {
+  "file": "evaluator_field_access_control.k",
+  "category": ["execution", "evaluator", "seam-attribution-control"],
+  "tags": ["execution-red", "field-access", "evaluator", "execution-input", "control"]
+}
+
+koru/regressions:case(exec red evaluator field access oracle) {
+  "file": "evaluator_field_access_oracle.k",
+  "category": ["execution", "evaluator", "dispatch-decisions"],
+  "tags": ["execution-red", "field-access", "evaluator", "structural-composition", "surface-gap"]
+}
+
 koru/regressions:case(exec red lowering overflow oracle) {
   "file": "lowering_overflow_oracle.k",
   "category": ["execution", "lowering", "execution-input"],

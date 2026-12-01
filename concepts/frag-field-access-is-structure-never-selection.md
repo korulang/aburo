@@ -52,6 +52,29 @@ unimplemented — the -1 silent pass-through is no longer schema-blocked, it
 is simply unwritten evaluator behavior; per-segment depth-2+ tail projection
 stays parse-surface pressure; selection stays SPEC-OPEN.
 
+Evolved 2026-12-02 (evaluator ceiling pinned red): the evaluator-side oracle
+now pins exactly the structural ceiling and nothing above it. The proposed
+decision-record extension carries four parallel rows: access-base denotation
+token, first-field start/end provenance, and depth count. Access rows keep
+the flattened direct-value denotation absent (-1) because no selected value
+exists at this seam; that absence is honest only because the composition rows
+are explicit. Plain references keep flattened denotation flow and carry count
+0 with absent access rows, so the recognition boundary is machine-visible.
+An unresolved access base is evaluation failure class 2, the same base-
+reference resolution failure as a plain reference. Measured before pinning,
+the landed evaluator dispatched `consume(value: p.floor)` with
+`dargdenotations[0] = -1` and zero failures while carrying no access rows —
+the silent pass-through itself. The first oracle red is compile-time absence
+of the extended output schema (`dargaccessbasedenotations`,
+`dargaccessfieldstarts`, `dargaccessfieldends`, `dargaccessfieldcounts`),
+classified as an evaluator API-design/structural-composition surface gap, not
+a lowering or parse gap: the seam control measures the complete lowering
+input green, and the substrate control proves the extended record shape
+expressible in pure Koru. The oracle body was validated against a canned
+source-shape-discriminating stub: all eight assertions PASS on golden records.
+No field selection, value-model semantics, contract typing, bridge behavior,
+or evaluator implementation was added.
+
 The belief would be wrong if a contract-carrying vertical measures that
 field selection is bridge-dispatch behavior rather than value-model
 semantics, or if punctuation recoverability arguments fail for depth-1 dot

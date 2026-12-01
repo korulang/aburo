@@ -1,16 +1,17 @@
 ---
 surface: src/evaluator.k
-status: implemented exactly as proposed, 2026-12-02; oracle green without surface or expectation change
-vertical: 003 — produce(): p |> consume(value: p)
-oracle: evaluator_chain_oracle.k
+status: vertical-003 plain-reference surface implemented exactly as proposed, 2026-12-02; field-access structural-composition extension proposed and unimplemented, 2026-12-02
+vertical: 003 — produce(): p |> consume(value: p); field-access slice produce(): p |> consume(value: p.floor)
+oracle: evaluator_chain_oracle.k; evaluator_field_access_oracle.k
 ---
 
 # Proposed `src/evaluator.k` surface — evaluation decision evidence for tracer vertical 003
 
 This is the smallest honest evaluator surface the oracle `evaluator_chain_oracle.k`
-is written against. It is a proposal encoded so a red oracle can exist before
-implementation; it is not a user ruling. Nothing here is implemented in this
-contest.
+is written against, now landed for the plain-reference vertical, plus the
+field-access structural-composition extension pinned red by
+`evaluator_field_access_oracle.k`. It is not a user ruling. The field-access
+extension is not implemented in this lane.
 
 ## The critical seam question, answered structurally
 
@@ -97,7 +98,13 @@ dispatchcaps: [64]i64         resolved capability row; resolution never hard-cod
 dargcount: i64
 dargdispatch: [64]i64         owning dispatch row
 dargfieldrows: [64]i64        contract field row the argument binds
-dargdenotations: [64]i64      resolved denotation token carried — never the alias name
+dargdenotations: [64]i64      flattened direct-value-flow denotation token carried — never the alias name;
+                              -1 on access rows because no selected field value exists at this seam
+dargaccessbasedenotations: [64]i64   access rows only: opaque BASE denotation token resolved through
+                                     the base reference; -1 on non-access rows
+dargaccessfieldstarts/ends: [64]i64  access rows only: exact first-field provenance span;
+                                     -1 on non-access rows
+dargaccessfieldcounts: [64]i64       access depth; 0 is the explicit not-an-access boundary
 bindcount: i64
 bindnodes: [64]i64            introducing schedule node
 bindnamestarts/ends: [64]i64  alias provenance spans, copied from lowering evidence
@@ -114,6 +121,17 @@ no bridge references, no world facts. Binding rows copy alias *provenance*
 from lowering evidence; what crosses in envelopes is denotation tokens, never
 the surface name (`concepts/frag-binding-name-is-not-bridge-reference.md`).
 
+Field-access extension, proposed and unimplemented: kind-3 argument rows do
+not acquire a flattened denotation. Evaluation's honest ceiling is to resolve
+the access BASE reference to its opaque token and carry structural composition
+explicitly — base token, first-field provenance, depth — while leaving
+`dargdenotations` absent (-1). That -1 is not a silent drop only because the
+parallel access rows make the composition machine-visible. Depth counts greater
+than 1 cross exactly with first-field evidence preserved; tail segments remain
+unprojected parse-surface pressure, so the count is the consumer's honesty
+gate. This extension pins no field selection, no value-model semantics, no
+contract typing, and no bridge behavior.
+
 ## Golden record for `produce(): p |> consume(value: p)`
 
 Context: capabilities `produce` (row 0, no fields) and `consume` (row 1, one
@@ -126,6 +144,26 @@ dargcount=1  dargdispatch=[1]  dargfieldrows=[0]  dargdenotations=[777]
 bindcount=1  bindnodes=[0]  bindname=11..12  binddenotations=[777]
 failurecount=0
 ```
+
+## Golden structural record for `produce(): p |> consume(value: p.floor)`
+
+Same context. Byte provenance: base reference `p`@31..32, first field
+`floor`@33..38, depth 1. The flattened direct-value column stays absent; the
+access composition is explicit instead:
+
+```text
+dispatchcount=2  dispatchnodes=[0,1]  dispatchcaps=[0,1]
+dargcount=1  dargdispatch=[1]  dargfieldrows=[0]
+dargdenotations=[-1]
+dargaccessbasedenotations=[777]
+dargaccessfieldstarts=[33]  dargaccessfieldends=[38]  dargaccessfieldcounts=[1]
+bindcount=1  bindnodes=[0]  bindname=11..12  binddenotations=[777]
+failurecount=0
+```
+
+For the plain-reference boundary `produce(): p |> consume(value: p)`, the same
+argument row carries `dargdenotations=[777]` and access rows are explicitly
+absent: base -1, field spans -1, count 0.
 
 ## Refusal/failure behavior pinned by the oracle
 
@@ -142,6 +180,10 @@ failurecount=0
   before execution; evaluation must still fail honestly rather than dispatch,
   because validation presence is mode- and pipeline-dependent. Prior-turn/
   session visibility is runtime/session evidence outside this slice (D3).
+- Unresolved access base (`produce(): p |> consume(value: q.floor)`) is the
+  same evaluation-owned failure class 2: the base reference is the resolvable
+  unit, and without its denotation there is no honest structural composition
+  to carry. This is not field selection and not a contract/value verdict.
 
 ## Decision points named, not pinned
 
