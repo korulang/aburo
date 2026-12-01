@@ -1,0 +1,257 @@
+// Aburo evaluator — pure Koru dispatch-decision evidence over lowering
+// execution input. The evaluator NEVER invokes a capability: dispatch,
+// contracts, custody, and effects are bridge-owned
+// (capabilities/tracer-verticals/000-canonical-seam-map.md seam 6), so there
+// is no invocation mechanism anywhere in this module. Capability identity is
+// a vocabulary row index resolved by spelling join of the exact verb span —
+// already lowering evidence — against contract rows that cross in as
+// execution-context data. There is no site here where a verb could be
+// hard-coded; the absence of any invocation primitive is the no-fallbacks
+// pin (concepts/frag-evaluator-resolves-never-invokes).
+//
+// Denotations are opaque i64 tokens at this seam: the exact token a receipt
+// delivered is carried into the consuming envelope unchanged and
+// uninspected. The value-model ruling (SPEC §10) is deliberately not pinned;
+// whatever it becomes, the evaluator's relation to denotations is opaque
+// passage. Receipts and vocabulary rows are execution-context data, not test
+// doubles — the seam map says runtime/session and bridge supply them.
+//
+// Input discipline: every structural fact is reprojected from
+// aburo/lowering rows. The only source-byte reads are join keys — verb span
+// against capability spellings, argument label span against field spellings
+// — over exact provenance spans that are already parse/lowering evidence.
+// No byte is read outside those spans; no structure is discovered here.
+//
+// Item-local stopping: a failed item stops scheduling; sibling items are
+// unaffected. Failure classes: 1 unknown/unavailable verb, 2 unresolved
+// binding reference (no introducing invocation in lowering evidence or no
+// denotation in this execution context), 3 contract-field mismatch (reserved
+// upstream; implemented here as the honest refusal, not pinned by the
+// vertical-003 oracle).
+//
+// Documented projection limitation, inherited from lowering: the parse
+// projection carries at most one typed argument row per invocation, so the
+// argument join here is a moving cursor in scan order. Multi-argument
+// pressure is parse-surface work, not silent correctness. Non-reference
+// argument values carry denotation -1: their value-model representation is
+// SPEC-OPEN (§10) and unpinned. Prior-turn/session binding visibility is
+// runtime/session evidence outside this slice; references without a
+// chain-local introducing denotation fail honestly with class 2 rather than
+// dispatching.
+//
+// mode is threaded into lowering unchanged; evaluation behavior here does
+// not yet diverge by mode because the oracle pins only mode-0 evidence.
+
+import aburo/lowering
+
+tor cap8v { n: i64 } -> i64
+cap8v = switch()
+| [n < 0] -> 0
+| [n > 7] -> 7
+| default -> n
+
+tor cap16 { n: i64 } -> i64
+cap16 = switch()
+| [n < 0] -> 0
+| [n > 15] -> 15
+| default -> n
+
+tor cap64 { n: i64 } -> i64
+cap64 = switch()
+| [n < 0] -> 0
+| [n > 63] -> 63
+| default -> n
+
+tor at64 { t: [64]i64, i: i64 } -> i64
+at64 -> t[@as(usize, @intCast(i))]
+
+tor at16 { t: [16]i64, i: i64 } -> i64
+at16 -> t[@as(usize, @intCast(i))]
+
+tor at8 { t: [8]i64, i: i64 } -> i64
+at8 -> t[@as(usize, @intCast(i))]
+
+// Spelling equality of two exact evidence spans in DIFFERENT texts: the verb
+// or label span lives in source, the capability or field spelling lives in
+// the context text. Both spans are already parse/lowering or contract-shape
+// evidence; the comparison is the resolution join key, never interior
+// scanning.
+tor cross-equal { a: string, b: string, astart: i64, aend: i64, bstart: i64, bend: i64 } -> i64
+cross-equal = switch()
+| [astart < 0 or bstart < 0] -> 0
+| [aend - astart != bend - bstart] -> 0
+| [astart >= aend] -> 1
+| [a[@intCast(astart)] != b[@intCast(bstart)]] -> 0
+| default |> cross-equal(a, b, astart: astart + 1, aend, bstart: bstart + 1, bend): r -> r
+
+// Capability resolution: walk the vocabulary rows and join the exact verb
+// spelling. Returns the capability row index or -1. No verb spelling appears
+// in this module — resolution is the join and nothing else.
+tor cap-resolve { source: string, captext: string, vstart: i64, vend: i64, c: i64, capcount: i64, capnamestarts: [8]i64, capnameends: [8]i64 } -> i64
+cap-resolve = switch()
+| [c >= capcount or c >= 8] -> -1
+| default |> at8(t: capnamestarts, i: c): ns
+    |> at8(t: capnameends, i: c): ne
+    |> cross-equal(a: source, b: captext, astart: vstart, aend: vend, bstart: ns, bend: ne): eq
+    |> if(eq == 1)
+        | then -> c
+        | else |> cap-resolve(source, captext, vstart, vend, c: c + 1, capcount, capnamestarts, capnameends): r -> r
+
+// Contract-field resolution: join the argument label spelling against the
+// resolved capability's field rows. Returns the global contract field row or
+// -1. Shape evidence only — no types, no outcome branches, no custody.
+tor field-resolve { source: string, capfieldtext: string, lstart: i64, lend: i64, base: i64, count: i64, f: i64, fieldnamestarts: [8]i64, fieldnameends: [8]i64 } -> i64
+field-resolve = switch()
+| [f >= count or base + f >= 8] -> -1
+| default |> at8(t: fieldnamestarts, i: base + f): fs
+    |> at8(t: fieldnameends, i: base + f): fe
+    |> cross-equal(a: source, b: capfieldtext, astart: lstart, aend: lend, bstart: fs, bend: fe): eq
+    |> if(eq == 1)
+        | then -> base + f
+        | else |> field-resolve(source, capfieldtext, lstart, lend, base, count, f: f + 1, fieldnamestarts, fieldnameends): r -> r
+
+// Receipt join: the first receipt row answering this schedule node carries
+// the opaque denotation the dispatch delivered. -1 means no receipt answered
+// in this execution context.
+tor receipt-for { node: i64, r: i64, receiptcount: i64, receiptnodes: [8]i64, receiptdenotations: [8]i64 } -> i64
+receipt-for = switch()
+| [r >= receiptcount or r >= 8] -> -1
+| default |> at8(t: receiptnodes, i: r): rn
+    |> at8(t: receiptdenotations, i: r): rd
+    |> if(rn == node)
+        | then -> rd
+        | else |> receipt-for(node, r: r + 1, receiptcount, receiptnodes, receiptdenotations): x -> x
+
+// Binding lookup by introducing schedule node over the accumulator rows
+// written so far. Because references resolve to preceding introductions only
+// (lowering edge discipline), the row exists before any consumer reads it.
+tor bind-for { node: i64, b: i64, bindcount: i64, bindnodes: [64]i64, binddenotations: [64]i64 } -> i64
+bind-for = switch()
+| [b >= bindcount or b >= 64] -> -1
+| default |> at64(t: bindnodes, i: b): bn
+    |> at64(t: binddenotations, i: b): bd
+    |> if(bn == node)
+        | then -> bd
+        | else |> bind-for(node, b: b + 1, bindcount, bindnodes, binddenotations): r -> r
+
+// Argument rows are scan-ordered by owning schedule node and each node
+// carries at most one typed argument row in the current projection, so a
+// moving cursor joins them without search — the same discipline as lowering.
+tor inv-hit { inv: i64, ri: i64 } -> i64
+inv-hit = switch()
+| [inv == ri] -> 1
+| default -> 0
+
+tor arg-hit { nodes: [64]i64, argcount: i64, cursor: i64, acur: i64, ri: i64 } -> i64
+arg-hit = switch()
+| [cursor >= argcount] -> 0
+| default |> at64(t: nodes, i: acur): inv
+    |> inv-hit(inv, ri): v -> v
+
+// Reference arguments carry the denotation of the binding they resolve to;
+// non-reference values carry -1 because their representation is SPEC-OPEN.
+tor ref-denot { valkind: i64, binddenot: i64 } -> i64
+ref-denot = switch()
+| [valkind == 1] -> binddenot
+| default -> -1
+
+tor unres-val { valkind: i64, binddenot: i64 } -> i64
+unres-val = switch()
+| [valkind == 1 and binddenot == -1] -> 1
+| default -> 0
+
+// Failure precedence: an unknown verb cannot even shape-check its fields, so
+// class 1 precedes reference and field failures. A node whose item already
+// stopped emits nothing (fail-eff/disp-fit gate on itemfailed).
+tor fail-class { caprow: i64, hasarg: i64, unres: i64, fieldrow: i64 } -> i64
+fail-class = switch()
+| [caprow == -1] -> 1
+| [hasarg == 1 and unres == 1] -> 2
+| [hasarg == 1 and fieldrow == -1] -> 3
+| default -> 0
+
+tor fail-eff { failclass: i64, itemfailed: i64 } -> i64
+fail-eff = switch()
+| [failclass != 0 and itemfailed == 0] -> 1
+| default -> 0
+
+tor disp-fit { failclass: i64, itemfailed: i64 } -> i64
+disp-fit = switch()
+| [failclass == 0 and itemfailed == 0] -> 1
+| default -> 0
+
+tor bind-fit { dispfit: i64, bkind: i64, rdenot: i64 } -> i64
+bind-fit = switch()
+| [dispfit == 1 and bkind == 1 and rdenot != -1] -> 1
+| default -> 0
+
+tor darg-fit { dispfit: i64, hasarg: i64 } -> i64
+darg-fit = switch()
+| [dispfit == 1 and hasarg == 1] -> 1
+| default -> 0
+
+tor zero-eval { } -> { dispatchnodes: [64]i64, dispatchcaps: [64]i64, dargdispatch: [64]i64, dargfieldrows: [64]i64, dargdenotations: [64]i64, bindnodes: [64]i64, bindnamestarts: [64]i64, bindnameends: [64]i64, binddenotations: [64]i64, failurenodes: [64]i64, failureclasses: [64]i64, faileditems: [16]i64 }
+zero-eval -> { dispatchnodes: [64]i64{ 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0 }, dispatchcaps: [64]i64{ 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0 }, dargdispatch: [64]i64{ 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0 }, dargfieldrows: [64]i64{ 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0 }, dargdenotations: [64]i64{ 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0 }, bindnodes: [64]i64{ 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0 }, bindnamestarts: [64]i64{ 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0 }, bindnameends: [64]i64{ 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0 }, binddenotations: [64]i64{ 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0 }, failurenodes: [64]i64{ 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0 }, failureclasses: [64]i64{ 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0 }, faileditems: [16]i64{ 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0 } }
+
+// Evaluate one source turn into the flat dispatch-decision record. The
+// schedule is lowering's node order exactly — evaluation owns schedule
+// order, resolution, value flow, and item-local stopping, never effects.
+pub tor evaluate { source: string, mode: i64, captext: string, capcount: i64, capnamestarts: [8]i64, capnameends: [8]i64, capfieldbase: [8]i64, capfieldcounts: [8]i64, capfieldtext: string, fieldnamestarts: [8]i64, fieldnameends: [8]i64, receiptcount: i64, receiptnodes: [8]i64, receiptdenotations: [8]i64 } -> { dispatchcount: i64, dispatchnodes: [64]i64, dispatchcaps: [64]i64, dargcount: i64, dargdispatch: [64]i64, dargfieldrows: [64]i64, dargdenotations: [64]i64, bindcount: i64, bindnodes: [64]i64, bindnamestarts: [64]i64, bindnameends: [64]i64, binddenotations: [64]i64, failurecount: i64, failurenodes: [64]i64, failureclasses: [64]i64 }
+
+evaluate = aburo/lowering:lower(source, mode): l
+    |> zero-eval(): z
+    |> capture { dispatchcount: 0[i64], dargcount: 0[i64], bindcount: 0[i64], failurecount: 0[i64], argcursor: 0[i64], z.dispatchnodes, z.dispatchcaps, z.dargdispatch, z.dargfieldrows, z.dargdenotations, z.bindnodes, z.bindnamestarts, z.bindnameends, z.binddenotations, z.failurenodes, z.failureclasses, z.faileditems }
+    ! as a |> for(0..@as(usize, @intCast(l.nodecount)))
+        ! each iu |> cap64(n: @as(i64, @intCast(iu))): ri
+            |> at64(t: l.nodeitems, i: ri): itemraw
+            |> cap16(n: itemraw): itemcap
+            |> at16(t: a.faileditems, i: itemcap): itemfailed
+            |> at64(t: l.nodeverbstarts, i: ri): vstart
+            |> at64(t: l.nodeverbends, i: ri): vend
+            |> cap-resolve(source, captext, vstart, vend, c: 0, capcount, capnamestarts, capnameends): caprow
+            |> cap8v(n: caprow): caprowclamp
+            |> cap64(n: a.argcursor): acur
+            |> arg-hit(nodes: l.argnodes, l.argcount, cursor: a.argcursor, acur, ri): hasarg
+            |> at64(t: l.argvaluekinds, i: acur): valkind
+            |> at64(t: l.argresolveinvocations, i: acur): resinv
+            |> bind-for(node: resinv, b: 0, a.bindcount, a.bindnodes, a.binddenotations): binddenot
+            |> ref-denot(valkind, binddenot): denot
+            |> unres-val(valkind, binddenot): unres
+            |> at64(t: l.arglabelstarts, i: acur): labstart
+            |> at64(t: l.arglabelends, i: acur): labend
+            |> at8(t: capfieldbase, i: caprowclamp): fbase
+            |> at8(t: capfieldcounts, i: caprowclamp): fcount
+            |> field-resolve(source, capfieldtext, lstart: labstart, lend: labend, base: fbase, count: fcount, f: 0, fieldnamestarts, fieldnameends): fieldrow
+            |> fail-class(caprow, hasarg, unres, fieldrow): failclass
+            |> fail-eff(failclass, itemfailed): fail
+            |> disp-fit(failclass, itemfailed): dispfit
+            |> at64(t: l.nodebindingkinds, i: ri): bkind
+            |> at64(t: l.nodealiasstarts, i: ri): alstart
+            |> at64(t: l.nodealiasends, i: ri): alend
+            |> receipt-for(node: ri, r: 0, receiptcount, receiptnodes, receiptdenotations): rdenot
+            |> bind-fit(dispfit, bkind, rdenot): bindfit
+            |> darg-fit(dispfit, hasarg): dargfit
+            |> cap64(n: a.dispatchcount): di
+            |> cap64(n: a.dargcount): da
+            |> cap64(n: a.bindcount): bi
+            |> cap64(n: a.failurecount): fr
+            |> captured {
+            dispatchcount: a.dispatchcount + dispfit,
+            dargcount: a.dargcount + dargfit,
+            bindcount: a.bindcount + bindfit,
+            failurecount: a.failurecount + fail,
+            argcursor: a.argcursor + hasarg,
+            dispatchnodes[@as(usize, @intCast(di))]: a.dispatchnodes[@as(usize, @intCast(di))] * (1 - dispfit) + ri * dispfit,
+            dispatchcaps[@as(usize, @intCast(di))]: a.dispatchcaps[@as(usize, @intCast(di))] * (1 - dispfit) + caprow * dispfit,
+            dargdispatch[@as(usize, @intCast(da))]: a.dargdispatch[@as(usize, @intCast(da))] * (1 - dargfit) + (a.dispatchcount) * dargfit,
+            dargfieldrows[@as(usize, @intCast(da))]: a.dargfieldrows[@as(usize, @intCast(da))] * (1 - dargfit) + fieldrow * dargfit,
+            dargdenotations[@as(usize, @intCast(da))]: a.dargdenotations[@as(usize, @intCast(da))] * (1 - dargfit) + denot * dargfit,
+            bindnodes[@as(usize, @intCast(bi))]: a.bindnodes[@as(usize, @intCast(bi))] * (1 - bindfit) + ri * bindfit,
+            bindnamestarts[@as(usize, @intCast(bi))]: a.bindnamestarts[@as(usize, @intCast(bi))] * (1 - bindfit) + alstart * bindfit,
+            bindnameends[@as(usize, @intCast(bi))]: a.bindnameends[@as(usize, @intCast(bi))] * (1 - bindfit) + alend * bindfit,
+            binddenotations[@as(usize, @intCast(bi))]: a.binddenotations[@as(usize, @intCast(bi))] * (1 - bindfit) + rdenot * bindfit,
+            failurenodes[@as(usize, @intCast(fr))]: a.failurenodes[@as(usize, @intCast(fr))] * (1 - fail) + ri * fail,
+            failureclasses[@as(usize, @intCast(fr))]: a.failureclasses[@as(usize, @intCast(fr))] * (1 - fail) + failclass * fail,
+            faileditems[@as(usize, @intCast(itemcap))]: a.faileditems[@as(usize, @intCast(itemcap))] * (1 - fail) + fail
+        }
+    | captured r -> { r.dispatchcount, r.dispatchnodes, r.dispatchcaps, r.dargcount, r.dargdispatch, r.dargfieldrows, r.dargdenotations, r.bindcount, r.bindnodes, r.bindnamestarts, r.bindnameends, r.binddenotations, r.failurecount, r.failurenodes, r.failureclasses }

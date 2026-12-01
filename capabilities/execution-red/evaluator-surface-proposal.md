@@ -1,6 +1,6 @@
 ---
-surface: src/evaluator.k (proposed, unimplemented)
-status: oracle-author proposal, 2026-12-02
+surface: src/evaluator.k
+status: implemented exactly as proposed, 2026-12-02; oracle green without surface or expectation change
 vertical: 003 — produce(): p |> consume(value: p)
 oracle: evaluator_chain_oracle.k
 ---

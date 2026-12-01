@@ -38,3 +38,20 @@ contract-carrying vertical shows evaluation genuinely needs to perform an
 effect to make its next decision — but that must be measured against a real
 vertical, and the seam map already predicts it will not, because direct/
 outcome truth is bridge evidence carried in receipts.
+
+Implementation confirmation, 2026-12-02: `src/evaluator.k` landed exactly on
+the proposed surface — no invocation mechanism, no verb spelling anywhere in
+the module, resolution as a spelling join over exact provenance spans against
+context rows, denotation tokens carried receipt-to-envelope uninspected — and
+the vertical-003 oracle went green with zero expectation weakening. Two
+measured refinements the belief now carries: the decision-evidence seam
+composes in the same capture-fold style as lowering (accumulator arrays plus
+scan-order cursor joins), so evaluation added no new Koru surface pressure
+beyond the already-measured argument-position composite-literal emitter gap;
+and the failure vocabulary's reserved class 3 (contract-field mismatch) is
+implementable as honest refusal at the same seam without contract content,
+because field shape is spelling evidence. The open pressures above are
+unchanged: outcome/effect protocol evidence and the value-model ruling still
+press the schema from downstream verticals, and nothing measured here weakens
+the prediction that direct/outcome truth will keep arriving as receipt data
+rather than evaluator-performed effects.
