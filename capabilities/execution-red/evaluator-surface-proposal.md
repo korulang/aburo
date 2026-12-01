@@ -1,6 +1,6 @@
 ---
 surface: src/evaluator.k
-status: vertical-003 plain-reference surface implemented exactly as proposed, 2026-12-02; field-access structural-composition extension proposed and unimplemented, 2026-12-02
+status: vertical-003 plain-reference surface implemented exactly as proposed, 2026-12-02; field-access structural-composition extension implemented exactly as proposed, 2026-12-02
 vertical: 003 — produce(): p |> consume(value: p); field-access slice produce(): p |> consume(value: p.floor)
 oracle: evaluator_chain_oracle.k; evaluator_field_access_oracle.k
 ---
@@ -10,8 +10,8 @@ oracle: evaluator_chain_oracle.k; evaluator_field_access_oracle.k
 This is the smallest honest evaluator surface the oracle `evaluator_chain_oracle.k`
 is written against, now landed for the plain-reference vertical, plus the
 field-access structural-composition extension pinned red by
-`evaluator_field_access_oracle.k`. It is not a user ruling. The field-access
-extension is not implemented in this lane.
+`evaluator_field_access_oracle.k` and now implemented in `src/evaluator.k`.
+It is not a user ruling.
 
 ## The critical seam question, answered structurally
 
@@ -121,7 +121,7 @@ no bridge references, no world facts. Binding rows copy alias *provenance*
 from lowering evidence; what crosses in envelopes is denotation tokens, never
 the surface name (`concepts/frag-binding-name-is-not-bridge-reference.md`).
 
-Field-access extension, proposed and unimplemented: kind-3 argument rows do
+Field-access extension, proposed and implemented: kind-3 argument rows do
 not acquire a flattened denotation. Evaluation's honest ceiling is to resolve
 the access BASE reference to its opaque token and carry structural composition
 explicitly — base token, first-field provenance, depth — while leaving
@@ -129,8 +129,8 @@ explicitly — base token, first-field provenance, depth — while leaving
 parallel access rows make the composition machine-visible. Depth counts greater
 than 1 cross exactly with first-field evidence preserved; tail segments remain
 unprojected parse-surface pressure, so the count is the consumer's honesty
-gate. This extension pins no field selection, no value-model semantics, no
-contract typing, and no bridge behavior.
+gate. This extension implements no field selection, no value-model semantics,
+no contract typing, and no bridge behavior.
 
 ## Golden record for `produce(): p |> consume(value: p)`
 

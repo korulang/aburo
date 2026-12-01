@@ -75,6 +75,23 @@ source-shape-discriminating stub: all eight assertions PASS on golden records.
 No field selection, value-model semantics, contract typing, bridge behavior,
 or evaluator implementation was added.
 
+Evolved 2026-12-02 (evaluator structural ceiling landed): the compile-time
+surface gap closed exactly as classified. `src/evaluator.k` now emits the
+four parallel decision rows — access-base denotation, first-field start/end,
+and depth count — beside the unchanged flattened direct-value column. Kind-3
+access arguments resolve their BASE reference through the same introduction-
+row/binding-denotation join as plain references, carry lowering's first-field
+spans and depth count unchanged, and keep flattened `dargdenotations` absent
+(-1); plain references keep direct denotation flow with access base/spans
+absent and count 0. An unresolved access base now enters the same class-2
+evaluation failure path as an unresolved plain reference and stops its item
+through the existing item-local mechanism. The unweakened oracle measures all
+eight assertions green. Nothing about this close licenses selection: the
+implementation carries opaque composition evidence only, with no denotation
+inspection, field-value selection, contract typing, value-model semantics,
+or bridge behavior. Depth-2+ tail segments remain unprojected parse-surface
+pressure; the count remains the honesty gate.
+
 The belief would be wrong if a contract-carrying vertical measures that
 field selection is bridge-dispatch behavior rather than value-model
 semantics, or if punctuation recoverability arguments fail for depth-1 dot
