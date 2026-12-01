@@ -2,7 +2,7 @@
 // of tracer vertical 003, `produce(): p |> consume(value: p)`.
 //
 // Question pressured: does lowering normalize parse evidence into executable
-// schedule evidence — ordered invocation nodes, result dispositions, typed
+// schedule evidence — ordered invocation nodes, binding kinds, typed
 // argument edges, structural reference resolution, exact provenance — without
 // evaluating, without dispatching, and without reparsing?
 //
