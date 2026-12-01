@@ -71,3 +71,19 @@ unhandled-branch vocabulary remain separate contract-validation/runtime
 pressures. This sharpens rather than weakens the belief: outcome truth arriving
 in receipts is sufficient for routing decisions without giving evaluation an
 effect mechanism.
+
+Outcome-routing implementation confirmation, 2026-12-02: the minimal abstract
+rows landed without adding invocation, outcome spelling/pattern machinery,
+contract coverage, resource validation, custody, receipt/value semantics, or
+denotation inspection. `receiptoutcomes` and `armoutcomes` cross as opaque
+execution-context data; evaluation joins the fired identity to the structural
+arm row, emits outcome decision rows, routes exactly the matching lowered arm
+body, suppresses nonmatching sibling bodies and their latent failures, and
+passes the receipt payload token only through the selected arm's lowering
+resolution edge. The oracle's reversed-arm probe greening is the discriminating
+evidence that identity joins are structural rather than positional. The belief
+is thereby strengthened, not displaced: even outcome-conditioned execution
+needed no evaluator effect mechanism. Remaining open pressure is narrower —
+effect/yield delivery, real receipt representation, value-model meaning,
+contract typing/coverage, resource custody, and public unhandled-branch
+vocabulary — all still outside evaluation's decision evidence seam.

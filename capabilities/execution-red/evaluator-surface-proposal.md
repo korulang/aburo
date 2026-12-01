@@ -1,6 +1,6 @@
 ---
 surface: src/evaluator.k
-status: vertical-003 plain-reference surface implemented exactly as proposed, 2026-12-02; field-access structural-composition extension implemented exactly as proposed, 2026-12-02; outcome-arm routing extension pinned red, 2026-12-02
+status: vertical-003 plain-reference surface implemented exactly as proposed, 2026-12-02; field-access structural-composition extension implemented exactly as proposed, 2026-12-02; outcome-arm routing extension implemented exactly as proposed, 2026-12-02
 vertical: 003 — produce(): p |> consume(value: p); field-access slice produce(): p |> consume(value: p.floor)
 oracle: evaluator_chain_oracle.k; evaluator_field_access_oracle.k; evaluator_outcome_oracle.k
 ---
