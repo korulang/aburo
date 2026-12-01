@@ -1,17 +1,18 @@
 ---
-surface: src/lowering.k (proposed, unimplemented)
-status: oracle-author proposal, 2026-12-01; base chain surface now implemented, overflow fields still proposed
-vertical: 003 — produce(): p |> consume(value: p)
+surface: src/lowering.k
+status: implemented for vertical 003 and the narrow leading-arm oracle, 2026-12-01; overflow fields still proposed
+vertical: 003 — produce(): p |> consume(value: p); leading-arm — fetch-user() / | found user |> inspect(value: user)
 oracle: lowering_chain_oracle.k
 ---
 
 # Proposed `src/lowering.k` surface — execution input for tracer vertical 003
 
 This is the smallest honest lowering surface the oracle `lowering_chain_oracle.k`
-was written against. It was encoded so a red oracle could exist before
-implementation; it is not a user ruling. The base chain surface has since been
-implemented in `src/lowering.k`; `nodeoverflow` and `argoverflow` remain the
-proposed schema growth measured red by `lowering_overflow_oracle.k`.
+was written against, now extended by the narrow leading-arm ownership rows
+pinned in `lowering_arm_surface_oracle.k`. It remains structural execution
+input only: no evaluator, bridge, outcome routing, or contract validation.
+`nodeoverflow` and `argoverflow` remain the proposed schema growth measured
+red by `lowering_overflow_oracle.k`.
 
 ## Signature
 
@@ -26,14 +27,16 @@ are source-global byte offsets into it, exactly as in `aburo/parse_api`.
 ## Input discipline — no reparsing, ever
 
 Lowering consumes parse-seam evidence: the flat projection rows of
-`aburo/parse_api`, including the typed argument-interior rows now owned by
-the parse seam. It must never byte-scan source interiors itself and never
-invoke the grammar — either one is lowering becoming a second parser, and both
-are refused as permanent architecture regardless of whether output rows happen
-to match (`concepts/frag-program-representation-must-survive-seams.md`,
+`aburo/parse_api`, including the typed argument-interior and arm-ownership rows
+owned by the parse seam. It must never byte-scan source interiors to discover
+structure and never invoke the grammar — either one is lowering becoming a
+second parser, and both are refused as permanent architecture regardless of
+whether output rows happen to match (`concepts/frag-program-representation-must-survive-seams.md`,
 tracer 003 seam verdict). The oracle pins output shape only; it does not
 implement lowering and does not widen the parse projection beyond the ruled
-reference/field-access protocol.
+reference/field-access protocol. The one permitted source-byte read is the
+resolution join key: spelling equality over exact parse-projected introduction
+and reference spans, which discovers no structure (`concepts/frag-resolution-joins-on-span-spelling.md`).
 
 What lowering must never know: whether any verb exists, capability contracts,
 void/non-void result facts, values, bridge references, minted name spellings,
@@ -46,6 +49,7 @@ schema IS the no-evaluator/no-bridge pin.
 ```text
 nodecount: i64
 nodeitems: [64]i64              owning item row
+nodearms: [64]i64               stable arm row owning this node; -1 outside an arm body
 nodesteps: [64]i64              chain step order within the item
 nodeverbstarts/ends: [64]i64    verb provenance spans
 nodecallstarts/ends: [64]i64    call provenance spans
@@ -61,6 +65,7 @@ argsepstarts/ends: [64]i64      separator+trivia spans (SPEC §15.0 citations)
 argvaluekinds: [64]i64          1 = binding reference, 2 = literal, 3 = field access
 argvaluestarts/ends: [64]i64    value-node spans (reference span for kind 1)
 argresolveinvocations: [64]i64  schedule row of the introducing invocation; -1 unresolved
+argresolvearms: [64]i64         stable arm row whose payload is the introduction; -1 for direct/no arm target
 argresolvestarts/ends: [64]i64  introduction span cited by the resolution edge
 refusalcount: i64               lowering-originated composition refusals
 nodeoverflow: i64               invocation evidence rows clipped by fixed capacity
@@ -92,10 +97,21 @@ Carried executable in `lowering_exact_shape_control.k`. Scalars and row 0/1:
 
 ```text
 nodecount=2  refusalcount=0  argcount=1  nodeoverflow=0  argoverflow=0
-row 0: item=0 step=0 verb=0..7 call=0..9 alias=11..12 bindingkind=1 pipes=1 edgefrom=-1
-row 1: item=0 step=1 verb=16..23 call=16..33 alias=-1..-1 bindingkind=0 pipes=0 edgefrom=0
-arg 0: node=1 label=24..29 sep=29..31 kind=1 value=31..32 resolveinvocation=0 resolve=11..12
+row 0: item=0 arm=-1 step=0 verb=0..7 call=0..9 alias=11..12 bindingkind=1 pipes=1 edgefrom=-1
+row 1: item=0 arm=-1 step=1 verb=16..23 call=16..33 alias=-1..-1 bindingkind=0 pipes=0 edgefrom=0
+arg 0: node=1 label=24..29 sep=29..31 kind=1 value=31..32 resolveinvocation=0 resolvearm=-1 resolve=11..12
 ```
+
+## Narrow leading-arm normalization
+
+For `fetch-user()` followed by `| found user |> inspect(value: user)`, lowering
+carries `nodearms[0]=-1`, `nodearms[1]=0`; normalizes the structural
+continuation edge row0→row1 and producer pipe flag from parse scan-order plus
+`invocationarms`; and resolves `user@44..48` by span-spelling equality to arm
+payload introduction `user@21..25`, emitting `argresolveinvocations[0]=0` and
+`argresolvearms[0]=0`. This is connectivity/ownership evidence only. It does
+not implement outcome routing, evaluator/bridge semantics, shadowing, or
+multi-arm scope rules.
 
 ## Refusal behavior pinned by the oracle
 

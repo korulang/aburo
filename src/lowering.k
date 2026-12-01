@@ -26,9 +26,10 @@
 // parse projection resets chain step ordering per line, so a schedule node
 // whose scan successor carries the next step in the same scan order is a pipe
 // crossing, and a non-root step's producer is the immediately preceding
-// schedule row. Multi-line items, arm-body chains, and cross-item references
-// are outside the vertical-003 tracer and are documented pressure, not
-// silent correctness.
+// schedule row. The narrow leading-arm continuation is normalized through parse-owned
+// invocation arm rows and scan order. Broader multi-line items, multi-arm
+// scope questions, and cross-item references remain documented pressure,
+// not silent correctness.
 //
 // mode is threaded into parse_api unchanged; lowering behavior here does not
 // yet diverge by mode because the oracle pins only mode-0 evidence.
@@ -47,11 +48,20 @@ cap64 = switch()
 | [n > 63] -> 63
 | default -> n
 
+tor cap32 { n: i64 } -> i64
+cap32 = switch()
+| [n < 0] -> 0
+| [n > 31] -> 31
+| default -> n
+
 tor at64 { t: [64]i64, i: i64 } -> i64
 at64 -> t[@as(usize, @intCast(i))]
 
 tor at16 { t: [16]i64, i: i64 } -> i64
 at16 -> t[@as(usize, @intCast(i))]
+
+tor at32 { t: [32]i64, i: i64 } -> i64
+at32 -> t[@as(usize, @intCast(i))]
 
 // A node row is written when its owning item is not composition-refused and
 // the fixed 64-row table has room; overflow drops nothing silently here
@@ -64,24 +74,61 @@ node-fit = switch()
 
 // Pipe crossing: the scan-adjacent successor row carries the next chain step.
 // Steps reset per line in the parse projection, so step adjacency can only
-// arise inside one line's chain — never across line or item boundaries.
+// arise inside one line's chain. A leading arm body is different parse
+// evidence: its first invocation is again step 0, but `invocationarms` says
+// the row belongs to an arm and scan order places its armless producer
+// immediately before it inside the same item. Lowering normalizes only that
+// ownership/ordering join into continuation evidence; it does not decide
+// outcome routing.
 tor pipe-hit { nx: i64, step: i64 } -> i64
 pipe-hit = switch()
 | [nx == step + 1] -> 1
 | default -> 0
 
-tor next-pipes { steps: [64]i64, count: i64, ri: i64, step: i64 } -> i64
+tor arm-cross-hit { curarm: i64, nextarm: i64, nextstep: i64, curitem: i64, nextitem: i64 } -> i64
+arm-cross-hit = switch()
+| [curarm == -1 and nextarm != -1 and nextstep == 0 and curitem == nextitem] -> 1
+| default -> 0
+
+tor pipe-any { direct: i64, arm: i64 } -> i64
+pipe-any = switch()
+| [direct == 1 or arm == 1] -> 1
+| default -> 0
+
+tor next-pipes { steps: [64]i64, arms: [64]i64, items: [64]i64, count: i64, ri: i64, step: i64, arm: i64, item: i64 } -> i64
 next-pipes = switch()
 | [ri + 1 >= count] -> 0
 | default |> at64(t: steps, i: ri + 1): nx
-    |> pipe-hit(nx, step): v -> v
+    |> at64(t: arms, i: ri + 1): nextarm
+    |> at64(t: items, i: ri + 1): nextitem
+    |> pipe-hit(nx, step): directhit
+    |> arm-cross-hit(curarm: arm, nextarm, nextstep: nx, curitem: item, nextitem): armhit
+    |> pipe-any(direct: directhit, arm: armhit): v -> v
 
-// Chain edge: a root step has no producer; any later step is fed by the
-// immediately preceding schedule row, because chain rows are contiguous in
-// scan order and a refused item drops its rows as a whole.
-tor edge-for { step: i64, nodecount: i64 } -> i64
+// Chain edge: a root step outside an arm has no producer; any later chain
+// step is fed by the immediately preceding schedule row. The first
+// invocation of an arm body is also parse step 0, so its continuation edge
+// joins to the nearest preceding armless schedule row in the same item —
+// the producer row established by parse scan order. This is structural
+// connectivity only, never outcome routing or multi-arm scope semantics.
+tor producer-walk { j: i64, item: i64, nodeitems: [64]i64, nodearms: [64]i64 } -> i64
+producer-walk = switch()
+| [j < 0] -> -1
+| default |> at64(t: nodeitems, i: j): nitem
+    |> at64(t: nodearms, i: j): narm
+    |> if(nitem == item and narm == -1)
+        | then -> j
+        | else |> producer-walk(j: j - 1, item, nodeitems, nodearms): r -> r
+
+tor producer-for { nodearm: i64, item: i64, schedulenodes: i64, scheduleitems: [64]i64, schedulearms: [64]i64 } -> i64
+producer-for = switch()
+| [nodearm < 0] -> -1
+| default |> producer-walk(j: schedulenodes - 1, item, nodeitems: scheduleitems, nodearms: schedulearms): r -> r
+
+tor edge-for { step: i64, nodecount: i64, item: i64, nodearm: i64, scheduleitems: [64]i64, schedulearms: [64]i64 } -> i64
 edge-for = switch()
-| [step == 0] -> -1
+| [step == 0 and nodearm == -1] -> -1
+| [step == 0] |> producer-for(nodearm, item, schedulenodes: nodecount, scheduleitems, schedulearms): r -> r
 | default -> nodecount - 1
 
 // One refusal per refused item: invocation rows are scan-ordered with
@@ -130,24 +177,44 @@ spans-equal = switch()
 // because dataflow crosses pipes forward only. Unresolved references carry
 // row -1: external/prior-turn visibility is runtime/session evidence, not a
 // lowering fact.
-tor resolve-walk { source: string, j: i64, limit: i64, item: i64, refstart: i64, refend: i64, best: i64, beststart: i64, bestend: i64, nodeitems: [64]i64, aliasstarts: [64]i64, aliasends: [64]i64 } -> { row: i64, start: i64, end: i64 }
+//
+// Arm payload introductions are introduction sites too. For the narrow
+// leading-arm vertical the candidate is exact and ownership-aware: when no
+// preceding explicit invocation alias resolves, a reference inside an arm
+// body may join that same arm's payload spelling. The invocation half of the
+// edge is the armless producer row joined from parse scan order; the arm half
+// is the stable parse arm row. This says nothing about shadowing or multiple
+// arms.
+tor resolve-finish { source: string, best: i64, beststart: i64, bestend: i64, arm: i64, producer: i64, refstart: i64, refend: i64, armpayloadstarts: [32]i64, armpayloadends: [32]i64 } -> { row: i64, start: i64, end: i64, arm: i64 }
+resolve-finish = switch()
+| [best != -1] -> { row: best, start: beststart, end: bestend, arm: -1 }
+| [arm < 0 or producer < 0] -> { row: -1, start: -1, end: -1, arm: -1 }
+| default |> cap32(n: arm): armcap
+    |> at32(t: armpayloadstarts, i: armcap): pstart
+    |> at32(t: armpayloadends, i: armcap): pend
+    |> spans-equal(source, astart: refstart, aend: refend, bstart: pstart, bend: pend): eq
+    |> if(eq == 1 and pstart != -1)
+        | then -> { row: producer, start: pstart, end: pend, arm }
+        | else -> { row: -1, start: -1, end: -1, arm: -1 }
+
+tor resolve-walk { source: string, j: i64, limit: i64, item: i64, refstart: i64, refend: i64, best: i64, beststart: i64, bestend: i64, scheduleitems: [64]i64, aliasstarts: [64]i64, aliasends: [64]i64, arm: i64, producer: i64, armpayloadstarts: [32]i64, armpayloadends: [32]i64 } -> { row: i64, start: i64, end: i64, arm: i64 }
 resolve-walk = switch()
-| [j >= limit] -> { row: best, start: beststart, end: bestend }
+| [j >= limit] |> resolve-finish(source, best, beststart, bestend, arm, producer, refstart, refend, armpayloadstarts, armpayloadends): r -> r
 | default |> at64(t: aliasstarts, i: j): alstart
     |> at64(t: aliasends, i: j): alend
-    |> at64(t: nodeitems, i: j): nitem
+    |> at64(t: scheduleitems, i: j): nitem
     |> spans-equal(source, astart: refstart, aend: refend, bstart: alstart, bend: alend): eq
     |> if(eq == 1 and nitem == item and alstart != -1)
-        | then |> resolve-walk(source, j: j + 1, limit, item, refstart, refend, best: j, beststart: alstart, bestend: alend, nodeitems, aliasstarts, aliasends): r -> r
-        | else |> resolve-walk(source, j: j + 1, limit, item, refstart, refend, best, beststart, bestend, nodeitems, aliasstarts, aliasends): r -> r
+        | then |> resolve-walk(source, j: j + 1, limit, item, refstart, refend, best: j, beststart: alstart, bestend: alend, scheduleitems, aliasstarts, aliasends, arm, producer, armpayloadstarts, armpayloadends): r -> r
+        | else |> resolve-walk(source, j: j + 1, limit, item, refstart, refend, best, beststart, bestend, scheduleitems, aliasstarts, aliasends, arm, producer, armpayloadstarts, armpayloadends): r -> r
 
 tor binding-kind { bindstart: i64 } -> i64
 binding-kind = switch()
 | [bindstart != -1] -> 1
 | default -> 0
 
-tor zero-lowering { } -> { nodeitems: [64]i64, nodesteps: [64]i64, nodeverbstarts: [64]i64, nodeverbends: [64]i64, nodecallstarts: [64]i64, nodecallends: [64]i64, nodealiasstarts: [64]i64, nodealiasends: [64]i64, nodebindingkinds: [64]i64, nodepipes: [64]i64, nodeedgefrom: [64]i64, argnodes: [64]i64, arglabelstarts: [64]i64, arglabelends: [64]i64, argsepstarts: [64]i64, argsepends: [64]i64, argvaluekinds: [64]i64, argvaluestarts: [64]i64, argvalueends: [64]i64, argresolveinvocations: [64]i64, argresolvestarts: [64]i64, argresolveends: [64]i64 }
-zero-lowering -> { nodeitems: [64]i64{ 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0 }, nodesteps: [64]i64{ 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0 }, nodeverbstarts: [64]i64{ 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0 }, nodeverbends: [64]i64{ 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0 }, nodecallstarts: [64]i64{ 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0 }, nodecallends: [64]i64{ 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0 }, nodealiasstarts: [64]i64{ 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0 }, nodealiasends: [64]i64{ 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0 }, nodebindingkinds: [64]i64{ 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0 }, nodepipes: [64]i64{ 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0 }, nodeedgefrom: [64]i64{ 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0 }, argnodes: [64]i64{ 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0 }, arglabelstarts: [64]i64{ 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0 }, arglabelends: [64]i64{ 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0 }, argsepstarts: [64]i64{ 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0 }, argsepends: [64]i64{ 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0 }, argvaluekinds: [64]i64{ 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0 }, argvaluestarts: [64]i64{ 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0 }, argvalueends: [64]i64{ 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0 }, argresolveinvocations: [64]i64{ 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0 }, argresolvestarts: [64]i64{ 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0 }, argresolveends: [64]i64{ 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0 } }
+tor zero-lowering { } -> { nodeitems: [64]i64, nodearms: [64]i64, nodesteps: [64]i64, nodeverbstarts: [64]i64, nodeverbends: [64]i64, nodecallstarts: [64]i64, nodecallends: [64]i64, nodealiasstarts: [64]i64, nodealiasends: [64]i64, nodebindingkinds: [64]i64, nodepipes: [64]i64, nodeedgefrom: [64]i64, argnodes: [64]i64, arglabelstarts: [64]i64, arglabelends: [64]i64, argsepstarts: [64]i64, argsepends: [64]i64, argvaluekinds: [64]i64, argvaluestarts: [64]i64, argvalueends: [64]i64, argresolveinvocations: [64]i64, argresolvearms: [64]i64, argresolvestarts: [64]i64, argresolveends: [64]i64 }
+zero-lowering -> { nodeitems: [64]i64{ 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0 }, nodearms: [64]i64{ 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0 }, nodesteps: [64]i64{ 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0 }, nodeverbstarts: [64]i64{ 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0 }, nodeverbends: [64]i64{ 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0 }, nodecallstarts: [64]i64{ 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0 }, nodecallends: [64]i64{ 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0 }, nodealiasstarts: [64]i64{ 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0 }, nodealiasends: [64]i64{ 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0 }, nodebindingkinds: [64]i64{ 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0 }, nodepipes: [64]i64{ 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0 }, nodeedgefrom: [64]i64{ 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0 }, argnodes: [64]i64{ 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0 }, arglabelstarts: [64]i64{ 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0 }, arglabelends: [64]i64{ 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0 }, argsepstarts: [64]i64{ 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0 }, argsepends: [64]i64{ 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0 }, argvaluekinds: [64]i64{ 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0 }, argvaluestarts: [64]i64{ 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0 }, argvalueends: [64]i64{ 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0 }, argresolveinvocations: [64]i64{ 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0 }, argresolvearms: [64]i64{ 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0 }, argresolvestarts: [64]i64{ 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0 }, argresolveends: [64]i64{ 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0 } }
 
 // Lower one source turn into the flat execution-input record. Items the parse
 // projection marks as unbound-chain crossings are lowering-originated
@@ -156,11 +223,11 @@ zero-lowering -> { nodeitems: [64]i64{ 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0,
 // for the item, and exactly one refusal per item. Whether the producer of
 // such a chain may still schedule as a bare item is spec-open; the oracle
 // pins the conservative empty-schedule reading implemented here.
-pub tor lower { source: string, mode: i64 } -> { nodecount: i64, nodeitems: [64]i64, nodesteps: [64]i64, nodeverbstarts: [64]i64, nodeverbends: [64]i64, nodecallstarts: [64]i64, nodecallends: [64]i64, nodealiasstarts: [64]i64, nodealiasends: [64]i64, nodebindingkinds: [64]i64, nodepipes: [64]i64, nodeedgefrom: [64]i64, argcount: i64, argnodes: [64]i64, arglabelstarts: [64]i64, arglabelends: [64]i64, argsepstarts: [64]i64, argsepends: [64]i64, argvaluekinds: [64]i64, argvaluestarts: [64]i64, argvalueends: [64]i64, argresolveinvocations: [64]i64, argresolvestarts: [64]i64, argresolveends: [64]i64, refusalcount: i64 }
+pub tor lower { source: string, mode: i64 } -> { nodecount: i64, nodeitems: [64]i64, nodearms: [64]i64, nodesteps: [64]i64, nodeverbstarts: [64]i64, nodeverbends: [64]i64, nodecallstarts: [64]i64, nodecallends: [64]i64, nodealiasstarts: [64]i64, nodealiasends: [64]i64, nodebindingkinds: [64]i64, nodepipes: [64]i64, nodeedgefrom: [64]i64, argcount: i64, argnodes: [64]i64, arglabelstarts: [64]i64, arglabelends: [64]i64, argsepstarts: [64]i64, argsepends: [64]i64, argvaluekinds: [64]i64, argvaluestarts: [64]i64, argvalueends: [64]i64, argresolveinvocations: [64]i64, argresolvearms: [64]i64, argresolvestarts: [64]i64, argresolveends: [64]i64, refusalcount: i64 }
 
 lower = aburo/parse_api:parse(source, mode): p
     |> zero-lowering(): z
-    |> capture { refusalcount: 0[i64], nodecount: 0[i64], argcount: 0[i64], argcursor: 0[i64], lastrefitem: -1[i64], z.nodeitems, z.nodesteps, z.nodeverbstarts, z.nodeverbends, z.nodecallstarts, z.nodecallends, z.nodealiasstarts, z.nodealiasends, z.nodebindingkinds, z.nodepipes, z.nodeedgefrom, z.argnodes, z.arglabelstarts, z.arglabelends, z.argsepstarts, z.argsepends, z.argvaluekinds, z.argvaluestarts, z.argvalueends, z.argresolveinvocations, z.argresolvestarts, z.argresolveends }
+    |> capture { refusalcount: 0[i64], nodecount: 0[i64], argcount: 0[i64], argcursor: 0[i64], lastrefitem: -1[i64], z.nodeitems, z.nodearms, z.nodesteps, z.nodeverbstarts, z.nodeverbends, z.nodecallstarts, z.nodecallends, z.nodealiasstarts, z.nodealiasends, z.nodebindingkinds, z.nodepipes, z.nodeedgefrom, z.argnodes, z.arglabelstarts, z.arglabelends, z.argsepstarts, z.argsepends, z.argvaluekinds, z.argvaluestarts, z.argvalueends, z.argresolveinvocations, z.argresolvearms, z.argresolvestarts, z.argresolveends }
     ! as a |> for(0..@as(usize, @intCast(p.invocationcount)))
         ! each iu |> cap64(n: @as(i64, @intCast(iu))): ri
             |> at64(t: p.invocationitems, i: ri): itemraw
@@ -169,8 +236,9 @@ lower = aburo/parse_api:parse(source, mode): p
             |> node-fit(count: a.nodecount, accept: 1 - refused): nodefit
             |> cap64(n: a.nodecount): nodecap
             |> at64(t: p.invocationsteps, i: ri): step
-            |> next-pipes(steps: p.invocationsteps, count: p.invocationcount, ri, step): pipes
-            |> edge-for(step, a.nodecount): edgefrom
+            |> at64(t: p.invocationarms, i: ri): nodearm
+            |> next-pipes(steps: p.invocationsteps, arms: p.invocationarms, items: p.invocationitems, count: p.invocationcount, ri, step, arm: nodearm, item: itemraw): pipes
+            |> edge-for(step, a.nodecount, item: itemraw, nodearm, scheduleitems: a.nodeitems, schedulearms: a.nodearms): edgefrom
             |> refusal-inc(refused, item: itemraw, lastref: a.lastrefitem): refinc
             |> cap64(n: a.argcursor): acur
             |> arg-hit(invocations: p.argumentinvocations, argcount: p.argumentcount, cursor: a.argcursor, acur, ri): hasarg
@@ -192,7 +260,8 @@ lower = aburo/parse_api:parse(source, mode): p
             |> at64(t: p.argumentvaluekinds, i: acur): valkind
             |> at64(t: p.argumentvaluestarts, i: acur): valstart
             |> at64(t: p.argumentvalueends, i: acur): valend
-            |> resolve-walk(source, j: 0, limit: a.nodecount, item: itemraw, refstart, refend, best: -1, beststart: -1, bestend: -1, a.nodeitems, aliasstarts: a.nodealiasstarts, aliasends: a.nodealiasends): res
+            |> producer-for(nodearm, item: itemraw, schedulenodes: a.nodecount, scheduleitems: a.nodeitems, schedulearms: a.nodearms): producer
+            |> resolve-walk(source, j: 0, limit: a.nodecount, item: itemraw, refstart, refend, best: -1, beststart: -1, bestend: -1, scheduleitems: a.nodeitems, aliasstarts: a.nodealiasstarts, aliasends: a.nodealiasends, arm: nodearm, producer, armpayloadstarts: p.payloadstarts, armpayloadends: p.payloadends): res
             |> captured {
             nodecount: a.nodecount + nodefit,
             refusalcount: a.refusalcount + refinc,
@@ -200,6 +269,7 @@ lower = aburo/parse_api:parse(source, mode): p
             argcount: a.argcount + argfit,
             argcursor: a.argcursor + hasarg,
             nodeitems[@as(usize, @intCast(nodecap))]: a.nodeitems[@as(usize, @intCast(nodecap))] * (1 - nodefit) + (itemraw) * nodefit,
+            nodearms[@as(usize, @intCast(nodecap))]: a.nodearms[@as(usize, @intCast(nodecap))] * (1 - nodefit) + (nodearm) * nodefit,
             nodesteps[@as(usize, @intCast(nodecap))]: a.nodesteps[@as(usize, @intCast(nodecap))] * (1 - nodefit) + (step) * nodefit,
             nodeverbstarts[@as(usize, @intCast(nodecap))]: a.nodeverbstarts[@as(usize, @intCast(nodecap))] * (1 - nodefit) + (vstart) * nodefit,
             nodeverbends[@as(usize, @intCast(nodecap))]: a.nodeverbends[@as(usize, @intCast(nodecap))] * (1 - nodefit) + (vend) * nodefit,
@@ -219,7 +289,8 @@ lower = aburo/parse_api:parse(source, mode): p
             argvaluestarts[@as(usize, @intCast(argumentrow))]: a.argvaluestarts[@as(usize, @intCast(argumentrow))] * (1 - argfit) + (valstart) * argfit,
             argvalueends[@as(usize, @intCast(argumentrow))]: a.argvalueends[@as(usize, @intCast(argumentrow))] * (1 - argfit) + (valend) * argfit,
             argresolveinvocations[@as(usize, @intCast(argumentrow))]: a.argresolveinvocations[@as(usize, @intCast(argumentrow))] * (1 - argfit) + (res.row) * argfit,
+            argresolvearms[@as(usize, @intCast(argumentrow))]: a.argresolvearms[@as(usize, @intCast(argumentrow))] * (1 - argfit) + (res.arm) * argfit,
             argresolvestarts[@as(usize, @intCast(argumentrow))]: a.argresolvestarts[@as(usize, @intCast(argumentrow))] * (1 - argfit) + (res.start) * argfit,
             argresolveends[@as(usize, @intCast(argumentrow))]: a.argresolveends[@as(usize, @intCast(argumentrow))] * (1 - argfit) + (res.end) * argfit
         }
-    | captured r -> { r.nodecount, r.nodeitems, r.nodesteps, r.nodeverbstarts, r.nodeverbends, r.nodecallstarts, r.nodecallends, r.nodealiasstarts, r.nodealiasends, r.nodebindingkinds, r.nodepipes, r.nodeedgefrom, r.argcount, r.argnodes, r.arglabelstarts, r.arglabelends, r.argsepstarts, r.argsepends, r.argvaluekinds, r.argvaluestarts, r.argvalueends, r.argresolveinvocations, r.argresolvestarts, r.argresolveends, r.refusalcount }
+    | captured r -> { r.nodecount, r.nodeitems, r.nodearms, r.nodesteps, r.nodeverbstarts, r.nodeverbends, r.nodecallstarts, r.nodecallends, r.nodealiasstarts, r.nodealiasends, r.nodebindingkinds, r.nodepipes, r.nodeedgefrom, r.argcount, r.argnodes, r.arglabelstarts, r.arglabelends, r.argsepstarts, r.argsepends, r.argvaluekinds, r.argvaluestarts, r.argvalueends, r.argresolveinvocations, r.argresolvearms, r.argresolvestarts, r.argresolveends, r.refusalcount }
