@@ -26,15 +26,31 @@ silently evaluate a prefix. A count column that exists is what makes partial
 evidence honest; without it partial and complete evidence are
 indistinguishable.
 
-The measured anti-pin is the silent pass-through. Before the schema lands,
-the evaluator dispatches a field-access argument with denotation -1 and zero
-failures — evidence indistinguishable from an unpinned non-reference value,
-dropping structure lowering already carries (the resolved base) and the
-entire access. Honest consumption without a value-model ruling has a precise
-ceiling: resolve the base denotation and carry the access as opaque
-structural composition (base token plus exact field spans plus depth). That
-ceiling is structural and pinnable; anything above it is selection and waits
-on the SPEC §10 value-model ruling.
+The measured anti-pin is the silent pass-through. The evaluator dispatches a
+field-access argument with denotation -1 and zero failures — evidence
+indistinguishable from an unpinned non-reference value, dropping structure
+lowering already carries (the resolved base) and the entire access. Honest
+consumption without a value-model ruling has a precise ceiling: resolve the
+base denotation and carry the access as opaque structural composition (base
+token plus exact field spans plus depth). That ceiling is structural and
+pinnable; anything above it is selection and waits on the SPEC §10
+value-model ruling.
+
+Evolved 2026-12-02 (schema landed): the pinned columns closed exactly as
+classified. `argfieldstarts`/`argfieldends`/`argfieldcounts` now cross
+lowering by carrying the parse-projected rows unchanged under the same
+row-placement and overflow write-gating as the sibling argument columns —
+no parse-surface change, no reprojection logic, and no oracle weakening was
+needed, confirming that the gap was a pure schema absence rather than
+behavior wrongness anywhere in the seam. The depth-count honesty gate is
+now live execution input: depth-1 rows carry count 1 with exact first-field
+provenance, depth-2 rows carry count 2 with the first segment only, and
+plain references carry count 0 with absent (-1) field spans. What remains
+open is unchanged in shape: the evaluator's structural-ceiling consumption
+(base resolution plus opaque access composition) is now implementable but
+unimplemented — the -1 silent pass-through is no longer schema-blocked, it
+is simply unwritten evaluator behavior; per-segment depth-2+ tail projection
+stays parse-surface pressure; selection stays SPEC-OPEN.
 
 The belief would be wrong if a contract-carrying vertical measures that
 field selection is bridge-dispatch behavior rather than value-model
