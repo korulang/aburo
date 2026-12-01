@@ -4,9 +4,9 @@
 //   cd capabilities/execution-red
 //   /Users/larsde/src/koru/zig-out/bin/koruc suite.k test
 //
-// Red here is the measured absence of typed argument protocol evidence
-// (SPEC §10.1) in parse/lowering evidence for `produce(): p |> consume(value: p)`.
-// Do not weaken the oracle to make the board green; classify the gap instead.
+// Red here is measured oracle absence/wrongness in execution-input evidence.
+// Vertical 003 is green after lowering landed; the leading-arm slice is red.
+// Do not weaken an oracle to make the board green; classify the gap instead.
 
 std/compiler:paths {
     koru: {{ ENTRY }}/../../../koru-libs
@@ -53,4 +53,28 @@ koru/regressions:case(exec red lowering chain oracle) {
   "file": "lowering_chain_oracle.k",
   "category": ["execution", "lowering", "execution-input"],
   "tags": ["execution-red", "C-003", "lowering", "execution-input", "vertical-003"]
+}
+
+koru/regressions:case(exec red lowering arm parse control) {
+  "file": "lowering_arm_parse_control.k",
+  "category": ["execution", "lowering", "seam-attribution-control"],
+  "tags": ["execution-red", "lowering", "execution-input", "leading-arm", "control"]
+}
+
+koru/regressions:case(exec red lowering arm base control) {
+  "file": "lowering_arm_base_control.k",
+  "category": ["execution", "lowering", "substrate-control"],
+  "tags": ["execution-red", "lowering", "execution-input", "leading-arm", "control"]
+}
+
+koru/regressions:case(exec red lowering arm chain oracle) {
+  "file": "lowering_arm_chain_oracle.k",
+  "category": ["execution", "lowering", "execution-input"],
+  "tags": ["execution-red", "lowering", "execution-input", "leading-arm", "arm-resolution"]
+}
+
+koru/regressions:case(exec red lowering arm surface oracle) {
+  "file": "lowering_arm_surface_oracle.k",
+  "category": ["execution", "lowering", "execution-input"],
+  "tags": ["execution-red", "lowering", "execution-input", "leading-arm", "surface-gap"]
 }
