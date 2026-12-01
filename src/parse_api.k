@@ -69,14 +69,13 @@ arm-kind = switch()
 // grammatical structure (argnest), so the refusal class is separable from
 // structural noise.
 //
-// Tree walk (2026-12-01): grammatical lines are decided by recursive
-// structural descent over std/parser trees — root call, recursive chain tail,
-// and arm body included. Pure `.k` tor parameters cannot carry the anonymous
-// per-parse node type, so the recursion transports each node's exact `.text`
-// and re-parses it under the same grammar rule (`call` or `tail`). That is a
-// structural tree walk, not argument-byte reparsing: child selection is always
-// by parse-node tag/topology. It is not a direct general visitor over node
-// references; that wider surface remains a parser/type-system pressure.
+// The legacy tree-walk helpers below are retained for the earlier single-row
+// projection seam, but nested suppression itself uses delimiter depth. That
+// byte test is exact in this strict slice: typed values contain no
+// parentheses, untyped fallback excludes parentheses, and every parenthesis
+// below invocation depth is therefore invocation structure rather than opaque
+// trivia. The ruled illegality remains projection suppression, never
+// malformed-structure reclassification.
 tor tree-call-nested { text: string } -> i64
 tree-call-nested = std/parser:parse(text, grammar: aburo-line)
 | call c |> if(c.kids.len == 2 and c.kids[1].tag == "callargs" and c.kids[1].kids.len == 3 and c.kids[1].kids[2].tag == "argnest")
@@ -119,10 +118,10 @@ tree-nested-line = std/parser:parse(line, grammar: aburo-line)
             | else -> 0
 | parse-error _ -> -1
 
-// Incumbent byte-depth evidence is retained only for non-grammatical partial
-// trailing-pipe lines, whose completed prefix calls the itemizer explicitly
-// admits as partial composition evidence. It is never consulted after the
-// strict tree accepts a line.
+// Byte-depth evidence is the nested-invocation test for this strict slice.
+// It is not a general expression-language scanner: typed values contain no
+// parentheses and the untyped fallback excludes them, so depth exactly
+// recognizes the grammatical nested-invocation surface admitted by argnest.
 tor nest-walk { line: string, end: i64, i: i64, depth: i64 } -> i64
 nest-walk = switch()
 | [i >= end] -> 0
@@ -132,10 +131,7 @@ nest-walk = switch()
 | default |> nest-walk(line, end, i: i + 1, depth): r -> r
 
 tor nested-invocation { line: string } -> i64
-nested-invocation = tree-nested-line(line): treehit
-|> if(treehit >= 0)
-    | then -> treehit
-    | else |> nest-walk(line, end: @as(i64, @intCast(line.len)), i: 0, depth: 0): r -> r
+nested-invocation = nest-walk(line, end: @as(i64, @intCast(line.len)), i: 0, depth: 0): r -> r
 
 // Complete strict lines project. Trailing-pipe lines also project completed
 // prefix calls because itemization explicitly classifies that tail as a
@@ -244,12 +240,12 @@ segment-write-fit = switch()
 tor project-access-segments { line: string, linestart: i64, owner: i64, accesscount: i64, accessend: i64, firststart: i64, segmentcount: i64, segmentoverflow: i64, arguments: [64]i64, ordinals: [64]i64, starts: [64]i64, ends: [64]i64 } -> { count: i64, overflow: i64, arguments: [64]i64, ordinals: [64]i64, starts: [64]i64, ends: [64]i64 }
 project-access-segments = capture { count: segmentcount, overflow: segmentoverflow, arguments, ordinals, starts, ends }
     ! as a |> for(0..@as(usize, @intCast(accesscount)))
-        ! each ui |> cap64(n: a.count): row
+        ! each ui |> cap64(n: (a.count)): row
             |> segment-write-fit(row: a.count): fit
             |> field-span-walk(line, end: accessend, start: firststart, ordinal: @as(i64, @intCast(ui))): span
             |> captured {
-                count: a.count + 1,
-                overflow: a.overflow + (1 - fit),
+                count: (a.count) + 1,
+                overflow: (a.overflow) + (1 - fit),
                 arguments[@as(usize, @intCast(row))]: a.arguments[@as(usize, @intCast(row))] * (1 - fit) + owner * fit,
                 ordinals[@as(usize, @intCast(row))]: a.ordinals[@as(usize, @intCast(row))] * (1 - fit) + @as(i64, @intCast(ui)) * fit,
                 starts[@as(usize, @intCast(row))]: a.starts[@as(usize, @intCast(row))] * (1 - fit) + (linestart + span.start) * fit,
@@ -374,6 +370,152 @@ bind-after-walk = switch()
 tor scan-binding-after { line: string, start: i64 } -> { start: i64, end: i64 }
 scan-binding-after = bind-after-walk(line, end: @as(i64, @intCast(line.len)), i: start, phase: 0, start: -1): r -> { r.start, r.end }
 
+// Typed multi-argument interior scanners. These scanners do not decide line
+// acceptance: std/parser has already accepted the containing line before the
+// projection runs. They re-slice the accepted, parenthesis-free typed interior
+// into exact label/separator/value/comma rows. An interior that only matches
+// the legacy untyped callargs fallback — including a mixed typed/untyped comma
+// text — yields no typed rows rather than partially inventing rows.
+tor scan-typed-separator { line: string, start: i64 } -> { present: i64, start: i64, end: i64 }
+scan-typed-separator = skip-ws(line, start): colonat
+|> if(colonat < @as(i64, @intCast(line.len)) and line[@intCast(colonat)] == 58)
+    | then |> skip-ws(line, start: colonat + 1): e -> { present: 1, start, end: e }
+    | else -> { present: 0, start: -1, end: -1 }
+
+tor ref-start-char { ch: i64 } -> i64
+ref-start-char = switch()
+| [ch >= 97 and ch <= 122] -> 1
+| [ch == 95] -> 1
+| default -> 0
+
+// Count additional `.field` segments after the first field. Scanning stops at
+// the first non-dot byte; whether that byte legally ends the value is decided
+// by the enclosing list walker, keeping value recognition local and exact.
+tor scan-access-rest-walk { line: string, i: i64, count: i64 } -> { valid: i64, count: i64, end: i64 }
+scan-access-rest-walk = switch()
+| [i >= @as(i64, @intCast(line.len))] -> { valid: 1, count, end: i }
+| [line[@intCast(i)] != 46] -> { valid: 1, count, end: i }
+| [i + 1 >= @as(i64, @intCast(line.len))] -> { valid: 0, count, end: i }
+| [((line[@intCast(i + 1)] < 97 or line[@intCast(i + 1)] > 122) and line[@intCast(i + 1)] != 95)] -> { valid: 0, count, end: i }
+| default |> payload-end(line, start: i + 1): fieldend
+    |> scan-access-rest-walk(line, i: fieldend, count: count + 1): r -> r
+
+tor absent-scanned-value { } -> { present: i64, valuekind: i64, valueend: i64, referenceend: i64, dotstart: i64, dotend: i64, fieldstart: i64, fieldend: i64, fieldcount: i64 }
+absent-scanned-value -> { present: 0, valuekind: 0, valueend: -1, referenceend: -1, dotstart: -1, dotend: -1, fieldstart: -1, fieldend: -1, fieldcount: 0 }
+
+tor scan-typed-value { line: string, start: i64 } -> { present: i64, valuekind: i64, valueend: i64, referenceend: i64, dotstart: i64, dotend: i64, fieldstart: i64, fieldend: i64, fieldcount: i64 }
+scan-typed-value = switch()
+| [start >= @as(i64, @intCast(line.len)) or ((line[@intCast(start)] < 97 or line[@intCast(start)] > 122) and line[@intCast(start)] != 95)] |> absent-scanned-value(): r -> r
+| default |> payload-end(line, start): referenceend
+    |> if(referenceend < @as(i64, @intCast(line.len)) and line[@intCast(referenceend)] == 46)
+        | then |> if(referenceend + 1 < @as(i64, @intCast(line.len)) and ((line[@intCast(referenceend + 1)] >= 97 and line[@intCast(referenceend + 1)] <= 122) or line[@intCast(referenceend + 1)] == 95))
+            | then |> payload-end(line, start: referenceend + 1): firstfieldend
+                |> scan-access-rest-walk(line, i: firstfieldend, count: 0): rest
+                |> if(rest.valid == 1)
+                    | then -> { present: 1, valuekind: 3, valueend: (rest.end), referenceend, dotstart: referenceend, dotend: referenceend + 1, fieldstart: referenceend + 1, fieldend: firstfieldend, fieldcount: 1 + rest.count }
+                    | else |> absent-scanned-value(): r -> r
+            | else |> absent-scanned-value(): r -> r
+        | else -> { present: 1, valuekind: 1, valueend: referenceend, referenceend, dotstart: -1, dotend: -1, fieldstart: -1, fieldend: -1, fieldcount: 0 }
+
+tor absent-scanned-argument { } -> { present: i64, labelstart: i64, labelend: i64, separatorstart: i64, separatorend: i64, valuekind: i64, valuestart: i64, valueend: i64, referencestart: i64, referenceend: i64, dotstart: i64, dotend: i64, fieldstart: i64, fieldend: i64, fieldcount: i64, commastart: i64, commaend: i64 }
+absent-scanned-argument -> { present: 0, labelstart: -1, labelend: -1, separatorstart: -1, separatorend: -1, valuekind: 0, valuestart: -1, valueend: -1, referencestart: -1, referenceend: -1, dotstart: -1, dotend: -1, fieldstart: -1, fieldend: -1, fieldcount: 0, commastart: -1, commaend: -1 }
+
+tor scan-typed-argument { line: string, end: i64, start: i64 } -> { present: i64, labelstart: i64, labelend: i64, separatorstart: i64, separatorend: i64, valuekind: i64, valuestart: i64, valueend: i64, referencestart: i64, referenceend: i64, dotstart: i64, dotend: i64, fieldstart: i64, fieldend: i64, fieldcount: i64, commastart: i64, commaend: i64 }
+scan-typed-argument = arm-name-end(line, start): labelend
+|> if(start < end and labelend > start)
+    | then |> scan-typed-separator(line, start: labelend): sep
+        |> if(sep.present == 1)
+            | then |> scan-typed-value(line, start: sep.end): value
+                |> if(value.present == 1)
+                    | then -> { present: 1, labelstart: start, labelend, separatorstart: sep.start, separatorend: sep.end, valuekind: (value.valuekind), valuestart: sep.end, valueend: (value.valueend), referencestart: sep.end, referenceend: (value.referenceend), dotstart: (value.dotstart), dotend: (value.dotend), fieldstart: (value.fieldstart), fieldend: (value.fieldend), fieldcount: (value.fieldcount), commastart: -1, commaend: -1 }
+                    | else |> absent-scanned-argument(): r -> r
+            | else |> absent-scanned-argument(): r -> r
+    | else |> absent-scanned-argument(): r -> r
+
+// Scan the whitespace-admitting comma separator whose owned span begins exactly
+// at the preceding value end. This mirrors the grammar regex `[ \t]*,[ \t]*`.
+tor scan-argument-comma { line: string, start: i64 } -> { present: i64, start: i64, end: i64 }
+scan-argument-comma = skip-ws(line, start): commaat
+|> if(commaat < @as(i64, @intCast(line.len)) and line[@intCast(commaat)] == 44)
+    | then |> skip-ws(line, start: commaat + 1): e -> { present: 1, start, end: e }
+    | else -> { present: 0, start: -1, end: -1 }
+
+// Validate and count one complete typed comma-separated list inside
+// [start,end). Mixed or malformed lists are not partial row evidence: they are
+// the legacy untyped interior for projection purposes unless the strict typed
+// grammar can account for every argument.
+tor scan-typed-list-count { line: string, end: i64, start: i64 } -> { valid: i64, count: i64 }
+scan-typed-list-count = scan-typed-argument(line, end, start): arg
+|> switch()
+| [arg.present == 0] -> { valid: 0, count: 0 }
+| [arg.valueend == end] -> { valid: 1, count: 1 }
+| default |> scan-argument-comma(line, start: (arg.valueend)): comma
+    |> if(comma.present == 1 and comma.end < end)
+        | then |> scan-typed-list-count(line, end, start: comma.end): rest
+            |> if(rest.valid == 1)
+                | then -> { valid: 1, count: 1 + rest.count }
+                | else -> { valid: 0, count: 0 }
+        | else -> { valid: 0, count: 0 }
+
+// Return the ordinal-th argument in an already validated list and attach the
+// comma that follows it. The final argument keeps comma -1. This function does
+// not revalidate the list; scan-typed-list-count owns that gate.
+tor scan-typed-argument-at { line: string, end: i64, start: i64, ordinal: i64 } -> { present: i64, labelstart: i64, labelend: i64, separatorstart: i64, separatorend: i64, valuekind: i64, valuestart: i64, valueend: i64, referencestart: i64, referenceend: i64, dotstart: i64, dotend: i64, fieldstart: i64, fieldend: i64, fieldcount: i64, commastart: i64, commaend: i64 }
+scan-typed-argument-at = scan-typed-argument(line, end, start): arg
+|> if(ordinal <= 0)
+    | then |> scan-argument-comma(line, start: (arg.valueend)): comma
+        |> if(comma.present == 1 and comma.end <= end)
+            | then -> { present: (arg.present), labelstart: (arg.labelstart), labelend: (arg.labelend), separatorstart: (arg.separatorstart), separatorend: (arg.separatorend), valuekind: (arg.valuekind), valuestart: (arg.valuestart), valueend: (arg.valueend), referencestart: (arg.referencestart), referenceend: (arg.referenceend), dotstart: (arg.dotstart), dotend: (arg.dotend), fieldstart: (arg.fieldstart), fieldend: (arg.fieldend), fieldcount: (arg.fieldcount), commastart: comma.start, commaend: comma.end }
+            | else -> { present: (arg.present), labelstart: (arg.labelstart), labelend: (arg.labelend), separatorstart: (arg.separatorstart), separatorend: (arg.separatorend), valuekind: (arg.valuekind), valuestart: (arg.valuestart), valueend: (arg.valueend), referencestart: (arg.referencestart), referenceend: (arg.referenceend), dotstart: (arg.dotstart), dotend: (arg.dotend), fieldstart: (arg.fieldstart), fieldend: (arg.fieldend), fieldcount: (arg.fieldcount), commastart: (arg.commastart), commaend: (arg.commaend) }
+    | else |> scan-argument-comma(line, start: (arg.valueend)): comma
+        |> scan-typed-argument-at(line, end, start: comma.end, ordinal: ordinal - 1): rest -> { present: (rest.present), labelstart: (rest.labelstart), labelend: (rest.labelend), separatorstart: (rest.separatorstart), separatorend: (rest.separatorend), valuekind: (rest.valuekind), valuestart: (rest.valuestart), valueend: (rest.valueend), referencestart: (rest.referencestart), referenceend: (rest.referenceend), dotstart: (rest.dotstart), dotend: (rest.dotend), fieldstart: (rest.fieldstart), fieldend: (rest.fieldend), fieldcount: (rest.fieldcount), commastart: (rest.commastart), commaend: (rest.commaend) }
+
+// Project every typed argument owned by one closing invocation. The strict
+// grammar owns acceptance; scan-typed-list-count gates out legacy untyped or
+// mixed interiors. Rows are scan-ordered, ordinals are zero-based within the
+// invocation, and comma evidence attaches to the argument it follows.
+tor project-typed-arguments { line: string, linestart: i64, invocationrow: i64, openpos: i64, closepos: i64, enabled: i64, count: i64, overflow: i64, segmentcount: i64, segmentoverflow: i64, invocations: [64]i64, ordinals: [64]i64, labelstarts: [64]i64, labelends: [64]i64, separatorstarts: [64]i64, separatorends: [64]i64, valuekinds: [64]i64, valuestarts: [64]i64, valueends: [64]i64, referencestarts: [64]i64, referenceends: [64]i64, commastarts: [64]i64, commaends: [64]i64, dotstarts: [64]i64, dotends: [64]i64, fieldstarts: [64]i64, fieldends: [64]i64, fieldcounts: [64]i64, segmentarguments: [64]i64, segmentordinals: [64]i64, segmentstarts: [64]i64, segmentends: [64]i64 } -> { count: i64, overflow: i64, segmentcount: i64, segmentoverflow: i64, invocations: [64]i64, ordinals: [64]i64, labelstarts: [64]i64, labelends: [64]i64, separatorstarts: [64]i64, separatorends: [64]i64, valuekinds: [64]i64, valuestarts: [64]i64, valueends: [64]i64, referencestarts: [64]i64, referenceends: [64]i64, commastarts: [64]i64, commaends: [64]i64, dotstarts: [64]i64, dotends: [64]i64, fieldstarts: [64]i64, fieldends: [64]i64, fieldcounts: [64]i64, segmentarguments: [64]i64, segmentordinals: [64]i64, segmentstarts: [64]i64, segmentends: [64]i64 }
+project-typed-arguments = switch()
+| [enabled == 0] -> { count, overflow, segmentcount, segmentoverflow, invocations, ordinals, labelstarts, labelends, separatorstarts, separatorends, valuekinds, valuestarts, valueends, referencestarts, referenceends, commastarts, commaends, dotstarts, dotends, fieldstarts, fieldends, fieldcounts, segmentarguments, segmentordinals, segmentstarts, segmentends }
+| default |> scan-typed-list-count(line, end: closepos, start: openpos + 1): list
+    |> capture { count, overflow, segmentcount, segmentoverflow, invocations, ordinals, labelstarts, labelends, separatorstarts, separatorends, valuekinds, valuestarts, valueends, referencestarts, referenceends, commastarts, commaends, dotstarts, dotends, fieldstarts, fieldends, fieldcounts, segmentarguments, segmentordinals, segmentstarts, segmentends }
+    ! as a |> for(0..@as(usize, @intCast(list.count * list.valid)))
+        ! each ui |> scan-typed-argument-at(line, end: closepos, start: openpos + 1, ordinal: @as(i64, @intCast(ui))): arg
+            |> argument-write-fit(closeev: 1, present: (arg.present), count: (a.count)): fit
+            |> argument-write-overflow(closeev: 1, present: (arg.present), count: (a.count)): over
+            |> cap64(n: (a.count)): row
+            |> segment-count-for(arg.valuekind, arg.fieldcount): accesssegmentcount
+            |> project-access-segments(line, linestart, owner: (a.count), accesscount: accesssegmentcount, accessend: arg.valueend, firststart: arg.referenceend + 1, segmentcount: (a.segmentcount), segmentoverflow: (a.segmentoverflow), arguments: a.segmentarguments, ordinals: a.segmentordinals, starts: a.segmentstarts, ends: a.segmentends): segs
+            |> captured {
+                count: (a.count) + arg.present,
+                overflow: (a.overflow) + over,
+                segmentcount: segs.count,
+                segmentoverflow: segs.overflow,
+                segmentarguments: segs.arguments,
+                segmentordinals: segs.ordinals,
+                segmentstarts: segs.starts,
+                segmentends: segs.ends,
+                invocations[@as(usize, @intCast(row))]: a.invocations[@as(usize, @intCast(row))] * (1 - fit) + invocationrow * fit,
+                ordinals[@as(usize, @intCast(row))]: a.ordinals[@as(usize, @intCast(row))] * (1 - fit) + @as(i64, @intCast(ui)) * fit,
+                labelstarts[@as(usize, @intCast(row))]: a.labelstarts[@as(usize, @intCast(row))] * (1 - fit) + (linestart + arg.labelstart) * fit,
+                labelends[@as(usize, @intCast(row))]: a.labelends[@as(usize, @intCast(row))] * (1 - fit) + (linestart + arg.labelend) * fit,
+                separatorstarts[@as(usize, @intCast(row))]: a.separatorstarts[@as(usize, @intCast(row))] * (1 - fit) + (linestart + arg.separatorstart) * fit,
+                separatorends[@as(usize, @intCast(row))]: a.separatorends[@as(usize, @intCast(row))] * (1 - fit) + (linestart + arg.separatorend) * fit,
+                valuekinds[@as(usize, @intCast(row))]: a.valuekinds[@as(usize, @intCast(row))] * (1 - fit) + arg.valuekind * fit,
+                valuestarts[@as(usize, @intCast(row))]: a.valuestarts[@as(usize, @intCast(row))] * (1 - fit) + (linestart + arg.valuestart) * fit,
+                valueends[@as(usize, @intCast(row))]: a.valueends[@as(usize, @intCast(row))] * (1 - fit) + (linestart + arg.valueend) * fit,
+                referencestarts[@as(usize, @intCast(row))]: a.referencestarts[@as(usize, @intCast(row))] * (1 - fit) + (linestart + arg.referencestart) * fit,
+                referenceends[@as(usize, @intCast(row))]: a.referenceends[@as(usize, @intCast(row))] * (1 - fit) + (linestart + arg.referenceend) * fit,
+                commastarts[@as(usize, @intCast(row))]: a.commastarts[@as(usize, @intCast(row))] * (1 - fit) + (if(arg.commastart == -1) -1 else linestart + arg.commastart) * fit,
+                commaends[@as(usize, @intCast(row))]: a.commaends[@as(usize, @intCast(row))] * (1 - fit) + (if(arg.commaend == -1) -1 else linestart + arg.commaend) * fit,
+                dotstarts[@as(usize, @intCast(row))]: a.dotstarts[@as(usize, @intCast(row))] * (1 - fit) + (if(arg.dotstart == -1) -1 else linestart + arg.dotstart) * fit,
+                dotends[@as(usize, @intCast(row))]: a.dotends[@as(usize, @intCast(row))] * (1 - fit) + (if(arg.dotend == -1) -1 else linestart + arg.dotend) * fit,
+                fieldstarts[@as(usize, @intCast(row))]: a.fieldstarts[@as(usize, @intCast(row))] * (1 - fit) + (if(arg.fieldstart == -1) -1 else linestart + arg.fieldstart) * fit,
+                fieldends[@as(usize, @intCast(row))]: a.fieldends[@as(usize, @intCast(row))] * (1 - fit) + (if(arg.fieldend == -1) -1 else linestart + arg.fieldend) * fit,
+                fieldcounts[@as(usize, @intCast(row))]: a.fieldcounts[@as(usize, @intCast(row))] * (1 - fit) + arg.fieldcount * fit
+            }
+    | captured r -> { r.count, r.overflow, r.segmentcount, r.segmentoverflow, r.invocations, r.ordinals, r.labelstarts, r.labelends, r.separatorstarts, r.separatorends, r.valuekinds, r.valuestarts, r.valueends, r.referencestarts, r.referenceends, r.commastarts, r.commaends, r.dotstarts, r.dotends, r.fieldstarts, r.fieldends, r.fieldcounts, r.segmentarguments, r.segmentordinals, r.segmentstarts, r.segmentends }
+
 // Character-class and row-event helpers for the ordered byte projection.
 tor token-char { ch: i64 } -> i64
 token-char = switch()
@@ -436,9 +578,9 @@ chain-state = switch()
 | [step > 0 and producerbound == 0] -> 1
 | default -> 0
 
-tor zero-tables { } -> { itemunboundchain: [16]i64, invocationitems: [64]i64, invocationsteps: [64]i64, invocationarms: [64]i64, callstarts: [64]i64, callends: [64]i64, verbstarts: [64]i64, verbends: [64]i64, argstarts: [64]i64, argends: [64]i64, bindstarts: [64]i64, bindends: [64]i64, chainstates: [64]i64, armkinds: [32]i64, kindstarts: [32]i64, kindends: [32]i64, namestarts: [32]i64, nameends: [32]i64, payloadstarts: [32]i64, payloadends: [32]i64, bodystarts: [32]i64, bodyends: [32]i64, argumentinvocations: [64]i64, argumentordinals: [64]i64, argumentlabelstarts: [64]i64, argumentlabelends: [64]i64, argumentseparatorstarts: [64]i64, argumentseparatorends: [64]i64, argumentvaluekinds: [64]i64, argumentvaluestarts: [64]i64, argumentvalueends: [64]i64, argumentreferencestarts: [64]i64, argumentreferenceends: [64]i64, argumentdotstarts: [64]i64, argumentdotends: [64]i64, argumentfieldstarts: [64]i64, argumentfieldends: [64]i64, argumentfieldcounts: [64]i64, argumentfieldsegmentarguments: [64]i64, argumentfieldsegmentordinals: [64]i64, argumentfieldsegmentstarts: [64]i64, argumentfieldsegmentends: [64]i64 }
+tor zero-tables { } -> { itemunboundchain: [16]i64, invocationitems: [64]i64, invocationsteps: [64]i64, invocationarms: [64]i64, callstarts: [64]i64, callends: [64]i64, verbstarts: [64]i64, verbends: [64]i64, argstarts: [64]i64, argends: [64]i64, bindstarts: [64]i64, bindends: [64]i64, chainstates: [64]i64, armkinds: [32]i64, kindstarts: [32]i64, kindends: [32]i64, namestarts: [32]i64, nameends: [32]i64, payloadstarts: [32]i64, payloadends: [32]i64, bodystarts: [32]i64, bodyends: [32]i64, argumentinvocations: [64]i64, argumentordinals: [64]i64, argumentlabelstarts: [64]i64, argumentlabelends: [64]i64, argumentseparatorstarts: [64]i64, argumentseparatorends: [64]i64, argumentvaluekinds: [64]i64, argumentvaluestarts: [64]i64, argumentvalueends: [64]i64, argumentreferencestarts: [64]i64, argumentreferenceends: [64]i64, argumentcommastarts: [64]i64, argumentcommaends: [64]i64, argumentdotstarts: [64]i64, argumentdotends: [64]i64, argumentfieldstarts: [64]i64, argumentfieldends: [64]i64, argumentfieldcounts: [64]i64, argumentfieldsegmentarguments: [64]i64, argumentfieldsegmentordinals: [64]i64, argumentfieldsegmentstarts: [64]i64, argumentfieldsegmentends: [64]i64 }
 
-zero-tables -> { itemunboundchain: [16]i64{ 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0 }, invocationitems: [64]i64{ 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0 }, invocationsteps: [64]i64{ 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0 }, invocationarms: [64]i64{ 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0 }, callstarts: [64]i64{ 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0 }, callends: [64]i64{ 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0 }, verbstarts: [64]i64{ 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0 }, verbends: [64]i64{ 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0 }, argstarts: [64]i64{ 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0 }, argends: [64]i64{ 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0 }, bindstarts: [64]i64{ 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0 }, bindends: [64]i64{ 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0 }, chainstates: [64]i64{ 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0 }, armkinds: [32]i64{ 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0 }, kindstarts: [32]i64{ 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0 }, kindends: [32]i64{ 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0 }, namestarts: [32]i64{ 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0 }, nameends: [32]i64{ 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0 }, payloadstarts: [32]i64{ 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0 }, payloadends: [32]i64{ 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0 }, bodystarts: [32]i64{ 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0 }, bodyends: [32]i64{ 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0 }, argumentinvocations: [64]i64{ 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0 }, argumentordinals: [64]i64{ 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0 }, argumentlabelstarts: [64]i64{ 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0 }, argumentlabelends: [64]i64{ 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0 }, argumentseparatorstarts: [64]i64{ 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0 }, argumentseparatorends: [64]i64{ 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0 }, argumentvaluekinds: [64]i64{ 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0 }, argumentvaluestarts: [64]i64{ 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0 }, argumentvalueends: [64]i64{ 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0 }, argumentreferencestarts: [64]i64{ 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0 }, argumentreferenceends: [64]i64{ 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0 }, argumentdotstarts: [64]i64{ 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0 }, argumentdotends: [64]i64{ 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0 }, argumentfieldstarts: [64]i64{ 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0 }, argumentfieldends: [64]i64{ 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0 }, argumentfieldcounts: [64]i64{ 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0 }, argumentfieldsegmentarguments: [64]i64{ 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0 }, argumentfieldsegmentordinals: [64]i64{ 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0 }, argumentfieldsegmentstarts: [64]i64{ 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0 }, argumentfieldsegmentends: [64]i64{ 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0 } }
+zero-tables -> { itemunboundchain: [16]i64{ 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0 }, invocationitems: [64]i64{ 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0 }, invocationsteps: [64]i64{ 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0 }, invocationarms: [64]i64{ 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0 }, callstarts: [64]i64{ 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0 }, callends: [64]i64{ 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0 }, verbstarts: [64]i64{ 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0 }, verbends: [64]i64{ 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0 }, argstarts: [64]i64{ 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0 }, argends: [64]i64{ 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0 }, bindstarts: [64]i64{ 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0 }, bindends: [64]i64{ 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0 }, chainstates: [64]i64{ 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0 }, armkinds: [32]i64{ 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0 }, kindstarts: [32]i64{ 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0 }, kindends: [32]i64{ 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0 }, namestarts: [32]i64{ 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0 }, nameends: [32]i64{ 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0 }, payloadstarts: [32]i64{ 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0 }, payloadends: [32]i64{ 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0 }, bodystarts: [32]i64{ 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0 }, bodyends: [32]i64{ 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0 }, argumentinvocations: [64]i64{ 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0 }, argumentordinals: [64]i64{ 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0 }, argumentlabelstarts: [64]i64{ 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0 }, argumentlabelends: [64]i64{ 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0 }, argumentseparatorstarts: [64]i64{ 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0 }, argumentseparatorends: [64]i64{ 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0 }, argumentvaluekinds: [64]i64{ 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0 }, argumentvaluestarts: [64]i64{ 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0 }, argumentvalueends: [64]i64{ 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0 }, argumentreferencestarts: [64]i64{ 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0 }, argumentreferenceends: [64]i64{ 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0 }, argumentcommastarts: [64]i64{ 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0 }, argumentcommaends: [64]i64{ 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0 }, argumentdotstarts: [64]i64{ 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0 }, argumentdotends: [64]i64{ 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0 }, argumentfieldstarts: [64]i64{ 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0 }, argumentfieldends: [64]i64{ 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0 }, argumentfieldcounts: [64]i64{ 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0 }, argumentfieldsegmentarguments: [64]i64{ 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0 }, argumentfieldsegmentordinals: [64]i64{ 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0 }, argumentfieldsegmentstarts: [64]i64{ 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0 }, argumentfieldsegmentends: [64]i64{ 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0 } }
 
 // Parse one source turn into the evaluator-facing flat projection. The fixed
 // bounds are the conformance-slice bounds measured by the oracle: 16 items,
@@ -446,11 +588,11 @@ zero-tables -> { itemunboundchain: [16]i64{ 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 
 // item overflow removes root boundary evidence, invocationitems carries -1
 // for unknown ownership while call/verb/argument rows remain present; arm
 // invocations may still carry exact ordinals because armitems owns that join.
-pub tor parse { source: string, mode: i64 } -> { itemcount: i64, itemstarts: [16]i64, itemends: [16]i64, itempartials: [16]i64, itemmalformed: [16]i64, itemunboundchain: [16]i64, verdict: i64, openlayout: i64, itemoverflow: i64, invocationcount: i64, invocationitems: [64]i64, invocationsteps: [64]i64, invocationarms: [64]i64, callstarts: [64]i64, callends: [64]i64, verbstarts: [64]i64, verbends: [64]i64, argstarts: [64]i64, argends: [64]i64, bindstarts: [64]i64, bindends: [64]i64, chainstates: [64]i64, invocationoverflow: i64, argumentcount: i64, argumentinvocations: [64]i64, argumentordinals: [64]i64, argumentlabelstarts: [64]i64, argumentlabelends: [64]i64, argumentseparatorstarts: [64]i64, argumentseparatorends: [64]i64, argumentvaluekinds: [64]i64, argumentvaluestarts: [64]i64, argumentvalueends: [64]i64, argumentreferencestarts: [64]i64, argumentreferenceends: [64]i64, argumentdotstarts: [64]i64, argumentdotends: [64]i64, argumentfieldstarts: [64]i64, argumentfieldends: [64]i64, argumentfieldcounts: [64]i64, argumentfieldsegmentcount: i64, argumentfieldsegmentarguments: [64]i64, argumentfieldsegmentordinals: [64]i64, argumentfieldsegmentstarts: [64]i64, argumentfieldsegmentends: [64]i64, argumentfieldsegmentoverflow: i64, argumentoverflow: i64, armcount: i64, armitems: [32]i64, armkinds: [32]i64, armstarts: [32]i64, armends: [32]i64, kindstarts: [32]i64, kindends: [32]i64, namestarts: [32]i64, nameends: [32]i64, payloadstarts: [32]i64, payloadends: [32]i64, bodystarts: [32]i64, bodyends: [32]i64, armoverflow: i64 }
+pub tor parse { source: string, mode: i64 } -> { itemcount: i64, itemstarts: [16]i64, itemends: [16]i64, itempartials: [16]i64, itemmalformed: [16]i64, itemunboundchain: [16]i64, verdict: i64, openlayout: i64, itemoverflow: i64, invocationcount: i64, invocationitems: [64]i64, invocationsteps: [64]i64, invocationarms: [64]i64, callstarts: [64]i64, callends: [64]i64, verbstarts: [64]i64, verbends: [64]i64, argstarts: [64]i64, argends: [64]i64, bindstarts: [64]i64, bindends: [64]i64, chainstates: [64]i64, invocationoverflow: i64, argumentcount: i64, argumentinvocations: [64]i64, argumentordinals: [64]i64, argumentlabelstarts: [64]i64, argumentlabelends: [64]i64, argumentseparatorstarts: [64]i64, argumentseparatorends: [64]i64, argumentvaluekinds: [64]i64, argumentvaluestarts: [64]i64, argumentvalueends: [64]i64, argumentreferencestarts: [64]i64, argumentreferenceends: [64]i64, argumentcommastarts: [64]i64, argumentcommaends: [64]i64, argumentdotstarts: [64]i64, argumentdotends: [64]i64, argumentfieldstarts: [64]i64, argumentfieldends: [64]i64, argumentfieldcounts: [64]i64, argumentfieldsegmentcount: i64, argumentfieldsegmentarguments: [64]i64, argumentfieldsegmentordinals: [64]i64, argumentfieldsegmentstarts: [64]i64, argumentfieldsegmentends: [64]i64, argumentfieldsegmentoverflow: i64, argumentoverflow: i64, armcount: i64, armitems: [32]i64, armkinds: [32]i64, armstarts: [32]i64, armends: [32]i64, kindstarts: [32]i64, kindends: [32]i64, namestarts: [32]i64, nameends: [32]i64, payloadstarts: [32]i64, payloadends: [32]i64, bodystarts: [32]i64, bodyends: [32]i64, armoverflow: i64 }
 
 parse = aburo/itemizer:itemize(source, mode): items
     |> zero-tables(): z
-    |> capture { pos: 0[i64], linestart: 0[i64], i: 0[i64], curitem: -1[i64], nextitem: 0[i64], owneritem: -1[i64], nextarm: 0[i64], armhit: 0[i64], armindex: -1[i64], isarm: 0[i64], scanok: 0[i64], step: 0[i64], tokstart: -1[i64], tokactive: 0[i64], incall: 0[i64], callstart: 0[i64], verbstart: 0[i64], verbend: 0[i64], openpos: 0[i64], prevbound: 0[i64], invocationcount: 0[i64], invocationoverflow: 0[i64], argumentcount: 0[i64], argumentoverflow: 0[i64], argumentfieldsegmentcount: 0[i64], argumentfieldsegmentoverflow: 0[i64], z.itemunboundchain, z.invocationitems, z.invocationsteps, z.invocationarms, z.callstarts, z.callends, z.verbstarts, z.verbends, z.argstarts, z.argends, z.bindstarts, z.bindends, z.chainstates, z.argumentinvocations, z.argumentordinals, z.argumentlabelstarts, z.argumentlabelends, z.argumentseparatorstarts, z.argumentseparatorends, z.argumentvaluekinds, z.argumentvaluestarts, z.argumentvalueends, z.argumentreferencestarts, z.argumentreferenceends, z.argumentdotstarts, z.argumentdotends, z.argumentfieldstarts, z.argumentfieldends, z.argumentfieldcounts, z.argumentfieldsegmentarguments, z.argumentfieldsegmentordinals, z.argumentfieldsegmentstarts, z.argumentfieldsegmentends, z.armkinds, z.kindstarts, z.kindends, z.namestarts, z.nameends, z.payloadstarts, z.payloadends, z.bodystarts, z.bodyends }
+    |> capture { pos: 0[i64], linestart: 0[i64], i: 0[i64], curitem: -1[i64], nextitem: 0[i64], owneritem: -1[i64], nextarm: 0[i64], armhit: 0[i64], armindex: -1[i64], isarm: 0[i64], scanok: 0[i64], step: 0[i64], tokstart: -1[i64], tokactive: 0[i64], incall: 0[i64], callstart: 0[i64], verbstart: 0[i64], verbend: 0[i64], openpos: 0[i64], prevbound: 0[i64], invocationcount: 0[i64], invocationoverflow: 0[i64], argumentcount: 0[i64], argumentoverflow: 0[i64], argumentfieldsegmentcount: 0[i64], argumentfieldsegmentoverflow: 0[i64], z.itemunboundchain, z.invocationitems, z.invocationsteps, z.invocationarms, z.callstarts, z.callends, z.verbstarts, z.verbends, z.argstarts, z.argends, z.bindstarts, z.bindends, z.chainstates, z.argumentinvocations, z.argumentordinals, z.argumentlabelstarts, z.argumentlabelends, z.argumentseparatorstarts, z.argumentseparatorends, z.argumentvaluekinds, z.argumentvaluestarts, z.argumentvalueends, z.argumentreferencestarts, z.argumentreferenceends, z.argumentcommastarts, z.argumentcommaends, z.argumentdotstarts, z.argumentdotends, z.argumentfieldstarts, z.argumentfieldends, z.argumentfieldcounts, z.argumentfieldsegmentarguments, z.argumentfieldsegmentordinals, z.argumentfieldsegmentstarts, z.argumentfieldsegmentends, z.armkinds, z.kindstarts, z.kindends, z.namestarts, z.nameends, z.payloadstarts, z.payloadends, z.bodystarts, z.bodyends }
     ! as a |> std/string:split(s: source, sep: "\n")
         ! piece line |> aburo/itemizer:classify-line(line): cls
             |> aburo/itemizer:shape-code(s: line): shape
@@ -508,12 +650,7 @@ parse = aburo/itemizer:itemize(source, mode): items
                     |> item-flag-fit(owneritem: ownerrow, closefit): itemflagfit
                     |> scan-binding-after(line, start: a.i + 1): rowbind
                     |> chain-state(a.step, producerbound: a.prevbound): chainstate
-                    |> line-argument-at(line, target: @as(usize, @intCast(a.callstart)), enabled: closeev): argtree
-                    |> argument-write-fit(closeev, argtree.present, count: a.argumentcount): argumentfit
-                    |> argument-write-overflow(closeev, argtree.present, count: a.argumentcount): argumentover
-                    |> cap64(n: a.argumentcount): argumentrow
-                    |> segment-count-for(argtree.valuekind, argtree.fieldcount): accesssegmentcount
-                    |> project-access-segments(line, a.linestart, owner: a.argumentcount, accesscount: accesssegmentcount, accessend: argtree.valueend, firststart: argtree.referenceend + 1, segmentcount: a.argumentfieldsegmentcount, segmentoverflow: a.argumentfieldsegmentoverflow, arguments: a.argumentfieldsegmentarguments, ordinals: a.argumentfieldsegmentordinals, starts: a.argumentfieldsegmentstarts, ends: a.argumentfieldsegmentends): segs
+                    |> project-typed-arguments(line, a.linestart, invocationrow: a.invocationcount, openpos: (a.openpos), closepos: a.i, enabled: closeev, count: a.argumentcount, overflow: a.argumentoverflow, segmentcount: a.argumentfieldsegmentcount, segmentoverflow: a.argumentfieldsegmentoverflow, invocations: a.argumentinvocations, ordinals: a.argumentordinals, labelstarts: a.argumentlabelstarts, labelends: a.argumentlabelends, separatorstarts: a.argumentseparatorstarts, separatorends: a.argumentseparatorends, valuekinds: a.argumentvaluekinds, valuestarts: a.argumentvaluestarts, valueends: a.argumentvalueends, referencestarts: a.argumentreferencestarts, referenceends: a.argumentreferenceends, commastarts: a.argumentcommastarts, commaends: a.argumentcommaends, dotstarts: a.argumentdotstarts, dotends: a.argumentdotends, fieldstarts: a.argumentfieldstarts, fieldends: a.argumentfieldends, fieldcounts: a.argumentfieldcounts, segmentarguments: a.argumentfieldsegmentarguments, segmentordinals: a.argumentfieldsegmentordinals, segmentstarts: a.argumentfieldsegmentstarts, segmentends: a.argumentfieldsegmentends): argsproj
                     |> captured {
                         i: a.i + 1,
                         tokstart: if(istok == 1 and a.tokactive == 0) a.i else a.tokstart,
@@ -527,14 +664,32 @@ parse = aburo/itemizer:itemize(source, mode): items
                         step: a.step + closeev,
                         invocationcount: a.invocationcount + closeev,
                         invocationoverflow: a.invocationoverflow + closeover,
-                        argumentcount: a.argumentcount + closeev * argtree.present,
-                        argumentoverflow: a.argumentoverflow + argumentover,
-                        argumentfieldsegmentcount: segs.count,
-                        argumentfieldsegmentoverflow: segs.overflow,
-                        argumentfieldsegmentarguments: segs.arguments,
-                        argumentfieldsegmentordinals: segs.ordinals,
-                        argumentfieldsegmentstarts: segs.starts,
-                        argumentfieldsegmentends: segs.ends,
+                        argumentcount: argsproj.count,
+                        argumentoverflow: argsproj.overflow,
+                        argumentfieldsegmentcount: argsproj.segmentcount,
+                        argumentfieldsegmentoverflow: argsproj.segmentoverflow,
+                        argumentfieldsegmentarguments: argsproj.segmentarguments,
+                        argumentfieldsegmentordinals: argsproj.segmentordinals,
+                        argumentfieldsegmentstarts: argsproj.segmentstarts,
+                        argumentfieldsegmentends: argsproj.segmentends,
+                        argumentinvocations: argsproj.invocations,
+                        argumentordinals: argsproj.ordinals,
+                        argumentlabelstarts: argsproj.labelstarts,
+                        argumentlabelends: argsproj.labelends,
+                        argumentseparatorstarts: argsproj.separatorstarts,
+                        argumentseparatorends: argsproj.separatorends,
+                        argumentvaluekinds: argsproj.valuekinds,
+                        argumentvaluestarts: argsproj.valuestarts,
+                        argumentvalueends: argsproj.valueends,
+                        argumentreferencestarts: argsproj.referencestarts,
+                        argumentreferenceends: argsproj.referenceends,
+                        argumentcommastarts: argsproj.commastarts,
+                        argumentcommaends: argsproj.commaends,
+                        argumentdotstarts: argsproj.dotstarts,
+                        argumentdotends: argsproj.dotends,
+                        argumentfieldstarts: argsproj.fieldstarts,
+                        argumentfieldends: argsproj.fieldends,
+                        argumentfieldcounts: argsproj.fieldcounts,
                         itemunboundchain[@as(usize, @intCast(ownercap))]: @max(a.itemunboundchain[@as(usize, @intCast(ownercap))], chainstate * itemflagfit),
                     invocationitems[@as(usize, @intCast(row))]: a.invocationitems[@as(usize, @intCast(row))] * (1 - closefit) + (ownerrow) * closefit,
                     invocationsteps[@as(usize, @intCast(row))]: a.invocationsteps[@as(usize, @intCast(row))] * (1 - closefit) + (a.step) * closefit,
@@ -548,21 +703,5 @@ parse = aburo/itemizer:itemize(source, mode): items
                     bindstarts[@as(usize, @intCast(row))]: a.bindstarts[@as(usize, @intCast(row))] * (1 - closefit) + (if(rowbind.start == -1) -1 else a.linestart + rowbind.start) * closefit,
                     bindends[@as(usize, @intCast(row))]: a.bindends[@as(usize, @intCast(row))] * (1 - closefit) + (if(rowbind.end == -1) -1 else a.linestart + rowbind.end) * closefit,
                     chainstates[@as(usize, @intCast(row))]: a.chainstates[@as(usize, @intCast(row))] * (1 - closefit) + (chainstate) * closefit,
-                    argumentinvocations[@as(usize, @intCast(argumentrow))]: a.argumentinvocations[@as(usize, @intCast(argumentrow))] * (1 - argumentfit) + (a.invocationcount) * argumentfit,
-                    argumentordinals[@as(usize, @intCast(argumentrow))]: a.argumentordinals[@as(usize, @intCast(argumentrow))] * (1 - argumentfit) + (0) * argumentfit,
-                    argumentlabelstarts[@as(usize, @intCast(argumentrow))]: a.argumentlabelstarts[@as(usize, @intCast(argumentrow))] * (1 - argumentfit) + (if(argtree.labelstart == -1) -1 else a.linestart + argtree.labelstart) * argumentfit,
-                    argumentlabelends[@as(usize, @intCast(argumentrow))]: a.argumentlabelends[@as(usize, @intCast(argumentrow))] * (1 - argumentfit) + (if(argtree.labelend == -1) -1 else a.linestart + argtree.labelend) * argumentfit,
-                    argumentseparatorstarts[@as(usize, @intCast(argumentrow))]: a.argumentseparatorstarts[@as(usize, @intCast(argumentrow))] * (1 - argumentfit) + (if(argtree.separatorstart == -1) -1 else a.linestart + argtree.separatorstart) * argumentfit,
-                    argumentseparatorends[@as(usize, @intCast(argumentrow))]: a.argumentseparatorends[@as(usize, @intCast(argumentrow))] * (1 - argumentfit) + (if(argtree.separatorend == -1) -1 else a.linestart + argtree.separatorend) * argumentfit,
-                    argumentvaluekinds[@as(usize, @intCast(argumentrow))]: a.argumentvaluekinds[@as(usize, @intCast(argumentrow))] * (1 - argumentfit) + (argtree.valuekind) * argumentfit,
-                    argumentvaluestarts[@as(usize, @intCast(argumentrow))]: a.argumentvaluestarts[@as(usize, @intCast(argumentrow))] * (1 - argumentfit) + (if(argtree.valuestart == -1) -1 else a.linestart + argtree.valuestart) * argumentfit,
-                    argumentvalueends[@as(usize, @intCast(argumentrow))]: a.argumentvalueends[@as(usize, @intCast(argumentrow))] * (1 - argumentfit) + (if(argtree.valueend == -1) -1 else a.linestart + argtree.valueend) * argumentfit,
-                    argumentreferencestarts[@as(usize, @intCast(argumentrow))]: a.argumentreferencestarts[@as(usize, @intCast(argumentrow))] * (1 - argumentfit) + (if(argtree.referencestart == -1) -1 else a.linestart + argtree.referencestart) * argumentfit,
-                    argumentreferenceends[@as(usize, @intCast(argumentrow))]: a.argumentreferenceends[@as(usize, @intCast(argumentrow))] * (1 - argumentfit) + (if(argtree.referenceend == -1) -1 else a.linestart + argtree.referenceend) * argumentfit,
-                    argumentdotstarts[@as(usize, @intCast(argumentrow))]: a.argumentdotstarts[@as(usize, @intCast(argumentrow))] * (1 - argumentfit) + (if(argtree.dotstart == -1) -1 else a.linestart + argtree.dotstart) * argumentfit,
-                    argumentdotends[@as(usize, @intCast(argumentrow))]: a.argumentdotends[@as(usize, @intCast(argumentrow))] * (1 - argumentfit) + (if(argtree.dotend == -1) -1 else a.linestart + argtree.dotend) * argumentfit,
-                    argumentfieldstarts[@as(usize, @intCast(argumentrow))]: a.argumentfieldstarts[@as(usize, @intCast(argumentrow))] * (1 - argumentfit) + (if(argtree.fieldstart == -1) -1 else a.linestart + argtree.fieldstart) * argumentfit,
-                    argumentfieldends[@as(usize, @intCast(argumentrow))]: a.argumentfieldends[@as(usize, @intCast(argumentrow))] * (1 - argumentfit) + (if(argtree.fieldend == -1) -1 else a.linestart + argtree.fieldend) * argumentfit,
-                    argumentfieldcounts[@as(usize, @intCast(argumentrow))]: a.argumentfieldcounts[@as(usize, @intCast(argumentrow))] * (1 - argumentfit) + (argtree.fieldcount) * argumentfit
                     }
-    | captured r -> { itemcount: items.count, itemstarts: items.starts, itemends: items.ends, itempartials: items.partials, itemmalformed: items.refusals, r.itemunboundchain, items.verdict, openlayout: items.open_layout, itemoverflow: items.overflow, r.invocationcount, r.invocationitems, r.invocationsteps, r.invocationarms, r.callstarts, r.callends, r.verbstarts, r.verbends, r.argstarts, r.argends, r.bindstarts, r.bindends, r.chainstates, r.invocationoverflow, r.argumentcount, r.argumentinvocations, r.argumentordinals, r.argumentlabelstarts, r.argumentlabelends, r.argumentseparatorstarts, r.argumentseparatorends, r.argumentvaluekinds, r.argumentvaluestarts, r.argumentvalueends, r.argumentreferencestarts, r.argumentreferenceends, r.argumentdotstarts, r.argumentdotends, r.argumentfieldstarts, r.argumentfieldends, r.argumentfieldcounts, r.argumentfieldsegmentcount, r.argumentfieldsegmentarguments, r.argumentfieldsegmentordinals, r.argumentfieldsegmentstarts, r.argumentfieldsegmentends, r.argumentfieldsegmentoverflow, r.argumentoverflow, items.armcount, items.armitems, r.armkinds, items.armstarts, items.armends, r.kindstarts, r.kindends, r.namestarts, r.nameends, r.payloadstarts, r.payloadends, r.bodystarts, r.bodyends, items.armoverflow }
+    | captured r -> { itemcount: items.count, itemstarts: items.starts, itemends: items.ends, itempartials: items.partials, itemmalformed: items.refusals, r.itemunboundchain, items.verdict, openlayout: items.open_layout, itemoverflow: items.overflow, r.invocationcount, r.invocationitems, r.invocationsteps, r.invocationarms, r.callstarts, r.callends, r.verbstarts, r.verbends, r.argstarts, r.argends, r.bindstarts, r.bindends, r.chainstates, r.invocationoverflow, r.argumentcount, r.argumentinvocations, r.argumentordinals, r.argumentlabelstarts, r.argumentlabelends, r.argumentseparatorstarts, r.argumentseparatorends, r.argumentvaluekinds, r.argumentvaluestarts, r.argumentvalueends, r.argumentreferencestarts, r.argumentreferenceends, r.argumentcommastarts, r.argumentcommaends, r.argumentdotstarts, r.argumentdotends, r.argumentfieldstarts, r.argumentfieldends, r.argumentfieldcounts, r.argumentfieldsegmentcount, r.argumentfieldsegmentarguments, r.argumentfieldsegmentordinals, r.argumentfieldsegmentstarts, r.argumentfieldsegmentends, r.argumentfieldsegmentoverflow, r.argumentoverflow, items.armcount, items.armitems, r.armkinds, items.armstarts, items.armends, r.kindstarts, r.kindends, r.namestarts, r.nameends, r.payloadstarts, r.payloadends, r.bodystarts, r.bodyends, items.armoverflow }

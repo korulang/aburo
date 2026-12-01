@@ -8,9 +8,10 @@
 //     opacity, partial-tail classification, and per-item recovery state.
 //
 // The strict grammar is intentionally a slice, not the final Aburo grammar:
-// verbs are kebab-case identifiers. Argument interiors carry the first typed
-// protocol slice (2026-11-30, tracer vertical 003): a named field types as
-// ordered arglabel/argsep/argref nodes with exact spans, and nested
+// verbs are kebab-case identifiers. Argument interiors carry the typed named-
+// argument protocol slice: a named field types as ordered arglabel/argsep/
+// argref-or-argaccess nodes with exact spans, comma-separated repetitions
+// recurse through callargs with explicit argcomma evidence, and nested
 // invocation structure is RECOGNIZED grammatically (argnest) so its ruled
 // illegality is separable from malformed structure — the projection seam
 // owns the refusal. Untyped argument text still falls through to the flat
@@ -60,10 +61,15 @@ std/parser:grammar(aburo-line)
     | `[a-z][a-z-]*` x |> std/parser:lit("(") |> std/parser:sub(callargs): a |> std/parser:lit(")")
     | `[a-z][a-z-]*` x |> std/parser:lit("()")
 ! callargs a |> std/parser:match(a)
+    | arglabel l |> std/parser:sub(argsep): s |> std/parser:sub(argnest): n |> std/parser:sub(argcomma): c |> std/parser:sub(callargs): rest
+    | arglabel l |> std/parser:sub(argsep): s |> std/parser:sub(argaccess): f |> std/parser:sub(argcomma): c |> std/parser:sub(callargs): rest
+    | arglabel l |> std/parser:sub(argsep): s |> std/parser:sub(argref): r |> std/parser:sub(argcomma): c |> std/parser:sub(callargs): rest
     | arglabel l |> std/parser:sub(argsep): s |> std/parser:sub(argnest): n
     | arglabel l |> std/parser:sub(argsep): s |> std/parser:sub(argaccess): f
     | arglabel l |> std/parser:sub(argsep): s |> std/parser:sub(argref): r
     | `[^()\n]+` x -> x
+! argcomma c |> std/parser:match(c)
+    | `[ \t]*,[ \t]*` x -> x
 ! arglabel l |> std/parser:match(l)
     | `[a-z][a-z-]*` x -> x
 ! argsep s |> std/parser:match(s)

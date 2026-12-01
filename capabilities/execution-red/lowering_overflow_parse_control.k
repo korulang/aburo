@@ -7,11 +7,13 @@
 //
 // The typed-overflow rows use the same resolution-clean probe shape as the
 // oracle: one bare producer introduces `x`, then one-argument consumers
-// reference it downstream. Multi-argument consumer evidence is not available
-// in the current strict grammar; parse-api-red/multi_argument_surface_control.k
-// pins that boundary. Consequently the argument-overflow probe has 66
+// reference it downstream. This probe is historical resolution-clean evidence
+// from before the multi-argument surface landed: at that time one consumer
+// could carry only one typed argument, so the argument-overflow probe has 66
 // invocation rows and invocationoverflow=2, not a false claim of isolated
-// argument overflow.
+// argument overflow. parse-api-red/multi_argument_surface_control.k records
+// that transition; the newer single-invocation isolation is parse evidence,
+// while this control's lowering seam expectations remain unchanged.
 //~ run
 //~ expect: PASS LOWERING-OVERFLOW-PARSE-CONTROL-001 invocation-overflow parse-invocationcount=65 invocationoverflow=1 argumentoverflow=0
 //~ expect: PASS LOWERING-OVERFLOW-PARSE-CONTROL-002 argument-overflow parse-invocationcount=66 invocationoverflow=2 argumentcount=65 argumentoverflow=1 resolution-clean

@@ -15,16 +15,18 @@
 // `v(n: x): x`; that shape makes the first `x` reference occur on the same
 // invocation that introduces `x`, contaminating overflow measurement with
 // introduction/resolution semantics. Strict-parse evidence measured in
-// parse-api-red/multi_argument_surface_control.k refuses the valid-label
-// multi-argument shape `consume(aa: x, ab: x)` at the comma, so one consumer
-// cannot carry 65 typed arguments in the current grammatical slice. The
+// parse-api-red/multi_argument_surface_control.k then measured the strict
+// slice refusing the valid-label multi-argument shape `consume(aa: x, ab: x)`
+// at the comma, so one consumer could not carry 65 typed arguments in that
+// grammatical slice. The
 // corrected probe is one producer `v(): x` followed by 65 one-argument
 // consumers. Every `x` reference is textually downstream of the producer's
 // introduction. The mechanical cost is 66 invocations total: invocation
 // overflow is 2 while typed argument overflow is 1. This isolates overflow
 // from resolution contamination; it does not isolate argoverflow from
-// nodeoverflow. That cleaner isolation requires multi-argument typed
-// protocol evidence that is not grammatical today.
+// nodeoverflow. That cleaner isolation is now pinned at the parse seam by
+// parse-api-red/multi_argument_rows.k; lowering/evaluator carriage of
+// multi-row ownership remains a separate behavioral lane.
 //
 // The schema red is separable by construction: lowering_exact_shape_control.k
 // proves pure Koru can express the enlarged record, and
