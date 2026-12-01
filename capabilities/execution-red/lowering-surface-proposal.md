@@ -1,0 +1,93 @@
+---
+surface: src/lowering.k (proposed, unimplemented)
+status: oracle-author proposal, 2026-12-01
+vertical: 003 — produce(): p |> consume(value: p)
+oracle: lowering_chain_oracle.k
+---
+
+# Proposed `src/lowering.k` surface — execution input for tracer vertical 003
+
+This is the smallest honest lowering surface the oracle `lowering_chain_oracle.k`
+is written against. It is a proposal encoded so a red oracle can exist before
+implementation; it is not a user ruling. Nothing here is implemented in this
+contest.
+
+## Signature
+
+```text
+pub tor lower { source: string, mode: i64 } -> <flat schedule record>
+```
+
+`source` crosses as immutable provenance reference only — spans in the record
+are source-global byte offsets into it, exactly as in `aburo/parse_api`.
+`mode` is the itemizer mode (0 partial/session, 1 complete-program).
+
+## Input discipline — no reparsing, ever
+
+Lowering consumes parse-seam evidence: the flat projection rows of
+`aburo/parse_api` plus typed argument-interior evidence owned by the strict
+parse seam. It must never byte-scan source interiors itself and never invoke
+the grammar — either one is lowering becoming a second parser, and both are
+refused as permanent architecture regardless of whether output rows happen
+to match (`concepts/frag-program-representation-must-survive-seams.md`,
+tracer 003 seam verdict). How typed interior evidence crosses into lowering —
+flat projection rows versus tree evidence — is the open API-design question
+tracer 003 explicitly leaves unresolved; the oracle pins output shape only
+and does not pre-decide it.
+
+What lowering must never know: whether any verb exists, capability contracts,
+void/non-void result facts, values, bridge references, minted name spellings,
+custody, session state. The record below contains no value, no bridge
+reference, no minted name, and no dispatch field — their absence from the
+schema IS the no-evaluator/no-bridge pin.
+
+## Record shape (flat, parse_api style; -1 is the explicit absent sentinel)
+
+```text
+nodecount: i64
+nodeitems: [64]i64              owning item row
+nodesteps: [64]i64              chain step order within the item
+nodeverbstarts/ends: [64]i64    verb provenance spans
+nodecallstarts/ends: [64]i64    call provenance spans
+nodealiasstarts/ends: [64]i64   explicit alias introduction span; -1 absent
+nodedispositions: [64]i64       0 = automatic-mint disposition
+                                1 = explicit-alias suppression of auto-mint
+nodepipes: [64]i64              1 result crosses pipe to successor; 0 terminal
+nodeedgefrom: [64]i64           producer schedule row feeding this node; -1 root
+argcount: i64
+argnodes: [64]i64               owning schedule row
+arglabelstarts/ends: [64]i64    named-field label spans
+argsepstarts/ends: [64]i64      separator+trivia spans (SPEC §15.0 citations)
+argvaluekinds: [64]i64          1 = binding reference, 2 = literal, 3 = field access
+argvaluestarts/ends: [64]i64    value-node spans (reference span for kind 1)
+argresolveinvocations: [64]i64  schedule row of the introducing invocation; -1 unresolved
+argresolvestarts/ends: [64]i64  introduction span cited by the resolution edge
+refusalcount: i64               lowering-originated composition refusals
+```
+
+Disposition is structural policy, not contract knowledge: `0` means a non-void
+direct result at this position is automatically minted per SPEC §3.1 and
+`concepts/frag-terminal-chain-results-auto-mint.md`. Whether the result is
+void is contract evidence owned downstream; lowering must not know it.
+
+Resolution is the structural edge only: which introduction site the reference
+joins. Value resolution, visibility, and custody are runtime/evaluation seams.
+
+## Golden record for `produce(): p |> consume(value: p)`
+
+Carried executable in `lowering_exact_shape_control.k`. Scalars and row 0/1:
+
+```text
+nodecount=2  refusalcount=0  argcount=1
+row 0: item=0 step=0 verb=0..7 call=0..9 alias=11..12 disposition=1 pipes=1 edgefrom=-1
+row 1: item=0 step=1 verb=16..23 call=16..33 alias=-1..-1 disposition=0 pipes=0 edgefrom=0
+arg 0: node=1 label=24..29 sep=29..31 kind=1 value=31..32 resolveinvocation=0 resolve=11..12
+```
+
+## Refusal behavior pinned by the oracle
+
+`produce() |> consume(value: p)` — the ruled illegal unbound chain — must
+yield `refusalcount=1`, `nodecount=0`, `argcount=0`: hidden dataflow may not
+execute, and the illegal composition yields no executable schedule for the
+item. Whether the producer may still schedule as a bare item is spec-open and
+deliberately not pinned by the oracle.

@@ -36,3 +36,21 @@ koru/regressions:case(exec red tree projection spike) {
   "category": ["execution", "arguments", "tree-projection"],
   "tags": ["execution-red", "C-003", "typed-argument-protocol", "tree-projection", "vertical-003"]
 }
+
+koru/regressions:case(exec red lowering exact shape control) {
+  "file": "lowering_exact_shape_control.k",
+  "category": ["execution", "lowering", "substrate-control"],
+  "tags": ["execution-red", "C-003", "lowering", "execution-input", "vertical-003", "control"]
+}
+
+koru/regressions:case(exec red lowering chain control) {
+  "file": "lowering_chain_control.k",
+  "category": ["execution", "lowering", "seam-attribution-control"],
+  "tags": ["execution-red", "C-003", "lowering", "execution-input", "vertical-003", "control"]
+}
+
+koru/regressions:case(exec red lowering chain oracle) {
+  "file": "lowering_chain_oracle.k",
+  "category": ["execution", "lowering", "execution-input"],
+  "tags": ["execution-red", "C-003", "lowering", "execution-input", "vertical-003"]
+}
