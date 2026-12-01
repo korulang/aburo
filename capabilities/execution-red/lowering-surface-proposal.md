@@ -50,8 +50,8 @@ nodesteps: [64]i64              chain step order within the item
 nodeverbstarts/ends: [64]i64    verb provenance spans
 nodecallstarts/ends: [64]i64    call provenance spans
 nodealiasstarts/ends: [64]i64   explicit alias introduction span; -1 absent
-nodedispositions: [64]i64       0 = automatic-mint disposition
-                                1 = explicit-alias suppression of auto-mint
+nodebindingkinds: [64]i64       0 = no explicit runtime binding
+                                1 = explicit alias introduction
 nodepipes: [64]i64              1 result crosses pipe to successor; 0 terminal
 nodeedgefrom: [64]i64           producer schedule row feeding this node; -1 root
 argcount: i64
@@ -65,10 +65,12 @@ argresolvestarts/ends: [64]i64  introduction span cited by the resolution edge
 refusalcount: i64               lowering-originated composition refusals
 ```
 
-Disposition is structural policy, not contract knowledge: `0` means a non-void
-direct result at this position is automatically minted per SPEC §3.1 and
-`concepts/frag-terminal-chain-results-auto-mint.md`. Whether the result is
-void is contract evidence owned downstream; lowering must not know it.
+Binding kind is structural fact, not contract knowledge: `1` means the source
+explicitly introduces a runtime binding; `0` means it does not. Complete-program
+mode has no automatic language-visible semantic minting. Bridge result memory
+and opaque references still exist downstream for every referenceable result.
+Whether an unbound non-void terminal result is admitted or refused is contract/
+validation evidence owned downstream; lowering must not know it.
 
 Resolution is the structural edge only: which introduction site the reference
 joins. Value resolution, visibility, and custody are runtime/evaluation seams.
@@ -79,8 +81,8 @@ Carried executable in `lowering_exact_shape_control.k`. Scalars and row 0/1:
 
 ```text
 nodecount=2  refusalcount=0  argcount=1
-row 0: item=0 step=0 verb=0..7 call=0..9 alias=11..12 disposition=1 pipes=1 edgefrom=-1
-row 1: item=0 step=1 verb=16..23 call=16..33 alias=-1..-1 disposition=0 pipes=0 edgefrom=0
+row 0: item=0 step=0 verb=0..7 call=0..9 alias=11..12 bindingkind=1 pipes=1 edgefrom=-1
+row 1: item=0 step=1 verb=16..23 call=16..33 alias=-1..-1 bindingkind=0 pipes=0 edgefrom=0
 arg 0: node=1 label=24..29 sep=29..31 kind=1 value=31..32 resolveinvocation=0 resolve=11..12
 ```
 

@@ -24,12 +24,13 @@
 // lowering_exact_shape_control.k. Key rulings encoded:
 //   * introduction 11..12 is NOT a reference; reference 31..32 is NOT an
 //     introduction — resolution must join them, never confuse them;
-//   * explicit `: p` suppresses producer auto-mint (disposition 1) but the
-//     bridge-owned result record is downstream evidence, not lowering's;
-//   * the unbound terminal consumer carries automatic mint disposition (0)
-//     for non-void direct results (SPEC §3.1, frag-terminal-chain-results-
-//     auto-mint); whether the result is void is contract knowledge lowering
-//     never owns — the disposition is structural policy, refined at dispatch;
+//   * explicit `: p` is the sole runtime binding for the producer; the
+//     bridge-owned result record/reference is downstream evidence, not lowering's;
+//   * the unbound terminal consumer introduces no runtime binding in
+//     complete-program mode; bridge result memory and opaque references are
+//     downstream evidence (SPEC §3.1). Whether an unbound non-void terminal
+//     result is admitted or refused is contract/validation pressure lowering
+//     never owns — the binding kind is structural fact, refined at dispatch;
 //   * resolution is the STRUCTURAL edge to the introducing invocation row
 //     and its introduction span — never a value, a bridge reference, or a
 //     minted name, none of which exist at this seam;
@@ -41,8 +42,8 @@
 //     architecturally in lowering-surface-proposal.md and enforced by review.
 //~ run
 //~ expect: PASS LOWER-001 schedule-nodes=2 ordered produce@0..7-step0 consume@16..23-step1 edge=row0-to-row1
-//~ expect: PASS LOWER-002 producer-alias=p@11..12 disposition=explicit-alias-suppresses-auto-mint
-//~ expect: PASS LOWER-003 consumer-terminal-disposition=auto-mint pipe=terminal alias=absent
+//~ expect: PASS LOWER-002 producer-alias=p@11..12 binding-kind=explicit-alias
+//~ expect: PASS LOWER-003 consumer-terminal-binding=absent-no-runtime-mint pipe=terminal alias=absent
 //~ expect: PASS LOWER-004 argument-field=value@24..29 reference=p@31..32 resolved-to-introduction@11..12-invocation0
 //~ expect: PASS LOWER-005 provenance-exact call-spans=0..9,16..33 separator@29..31 refusalcount=0
 //~ expect: PASS LOWER-006 unbound-chain-refusal refusalcount=1 nodecount=0 argcount=0
@@ -62,21 +63,20 @@ aburo/lowering:lower(source: "produce(): p |> consume(value: p)", mode: 0): l
     | then |> std/io:print.ln("PASS LOWER-001 schedule-nodes=2 ordered produce@0..7-step0 consume@16..23-step1 edge=row0-to-row1")
     | else |> std/io:print.ln("RED LOWER-001 wrong-ordered-schedule-evidence")
 
-// LOWER-002 — the explicit alias introduction p@11..12 is carried exactly and
-// suppresses producer auto-mint: disposition 1, never a minted name at this
-// seam.
+// LOWER-002 — the explicit alias introduction p@11..12 is carried exactly:
+// binding kind 1 (explicit alias), never a minted name at this seam.
 aburo/lowering:lower(source: "produce(): p |> consume(value: p)", mode: 0): l
-|> if(l.nodealiasstarts[0] == 11 and l.nodealiasends[0] == 12 and l.nodedispositions[0] == 1)
-    | then |> std/io:print.ln("PASS LOWER-002 producer-alias=p@11..12 disposition=explicit-alias-suppresses-auto-mint")
-    | else |> std/io:print.ln("RED LOWER-002 producer-alias-or-disposition-wrong")
+|> if(l.nodealiasstarts[0] == 11 and l.nodealiasends[0] == 12 and l.nodebindingkinds[0] == 1)
+    | then |> std/io:print.ln("PASS LOWER-002 producer-alias=p@11..12 binding-kind=explicit-alias")
+    | else |> std/io:print.ln("RED LOWER-002 producer-alias-or-binding-kind-wrong")
 
-// LOWER-003 — the unbound terminal consumer carries automatic mint
-// disposition 0 (non-void direct results mint per SPEC §3.1), no alias, and
-// its result crosses no pipe; the producer's does.
+// LOWER-003 — the unbound terminal consumer carries binding kind 0 (no
+// explicit runtime binding; no automatic semantic mint in complete-program
+// mode), no alias, and its result crosses no pipe; the producer's does.
 aburo/lowering:lower(source: "produce(): p |> consume(value: p)", mode: 0): l
-|> if(l.nodealiasstarts[1] == -1 and l.nodealiasends[1] == -1 and l.nodedispositions[1] == 0 and l.nodepipes[1] == 0 and l.nodepipes[0] == 1)
-    | then |> std/io:print.ln("PASS LOWER-003 consumer-terminal-disposition=auto-mint pipe=terminal alias=absent")
-    | else |> std/io:print.ln("RED LOWER-003 terminal-disposition-wrong")
+|> if(l.nodealiasstarts[1] == -1 and l.nodealiasends[1] == -1 and l.nodebindingkinds[1] == 0 and l.nodepipes[1] == 0 and l.nodepipes[0] == 1)
+    | then |> std/io:print.ln("PASS LOWER-003 consumer-terminal-binding=absent-no-runtime-mint pipe=terminal alias=absent")
+    | else |> std/io:print.ln("RED LOWER-003 terminal-binding-kind-wrong")
 
 // LOWER-004 — the named field value types as one argument on consumer row 1:
 // label value@24..29, kind binding-reference, reference p@31..32, resolved
