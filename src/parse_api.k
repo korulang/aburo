@@ -67,27 +67,58 @@ arm-kind = switch()
 // grammatical structure (argnest), so the refusal class is separable from
 // structural noise.
 //
-// Tree-projection spike (2026-12-01): for the measured direct root-call path
-// (`consume(value: other-verb(p))` and its legal direct-root controls), the
-// authority is the parse tree itself: invocation -> call -> callargs ->
-// arglabel/argsep/(argref|argaccess|argnest). The helper returns -1 when the
-// line is outside that measured shape, 0/1 when tree structure decides. The
-// incumbent byte-depth scan remains the conservative oracle for chain/arm
-// shapes this spike does not claim; replacing it wholesale requires a general
-// tree traversal surface, not another byte scanner.
-tor tree-nested-root { line: string } -> i64
-tree-nested-root = std/parser:parse(line, grammar: aburo-line)
-| value v |> if(v.kids.len == 1 and v.kids[0].tag == "invocation" and v.kids[0].kids.len == 1 and v.kids[0].kids[0].tag == "call" and v.kids[0].kids[0].kids.len == 2 and v.kids[0].kids[0].kids[1].tag == "callargs" and v.kids[0].kids[0].kids[1].kids.len == 3 and v.kids[0].kids[0].kids[1].kids[0].tag == "arglabel" and v.kids[0].kids[0].kids[1].kids[1].tag == "argsep")
-    | then |> if(v.kids[0].kids[0].kids[1].kids[2].tag == "argnest")
-        | then -> 1
-        | else -> 0
-    | else |> if(v.kids.len == 1 and v.kids[0].tag == "invocation" and v.kids[0].kids.len == 1 and v.kids[0].kids[0].tag == "call")
-        | then -> 0
-        | else -> -1
+// Tree walk (2026-12-01): grammatical lines are decided by recursive
+// structural descent over std/parser trees — root call, recursive chain tail,
+// and arm body included. Pure `.k` tor parameters cannot carry the anonymous
+// per-parse node type, so the recursion transports each node's exact `.text`
+// and re-parses it under the same grammar rule (`call` or `tail`). That is a
+// structural tree walk, not argument-byte reparsing: child selection is always
+// by parse-node tag/topology. It is not a direct general visitor over node
+// references; that wider surface remains a parser/type-system pressure.
+tor tree-call-nested { text: string } -> i64
+tree-call-nested = std/parser:parse(text, grammar: aburo-line)
+| call c |> if(c.kids.len == 2 and c.kids[1].tag == "callargs" and c.kids[1].kids.len == 3 and c.kids[1].kids[2].tag == "argnest")
+    | then -> 1
+    | else -> 0
+| parse-error _ -> 0
+
+tor tree-tail-nested { text: string } -> i64
+tree-tail-nested = std/parser:parse(text, grammar: aburo-line)
+| tail t |> if(t.kids.len >= 2)
+    | then |> tree-call-nested(text: t.kids[1].text): hit
+        |> if(hit == 1)
+            | then -> 1
+            | else |> if(t.kids.len == 3 and t.kids[2].tag == "tail")
+                | then |> tree-tail-nested(text: t.kids[2].text): r -> r
+                | else -> 0
+    | else -> 0
+| parse-error _ -> 0
+
+// Return -1 when the line is outside the strict grammatical shape, 0/1 when
+// tree structure decides. Because every strict alternative is covered here,
+// no grammatical line falls through to byte evidence.
+tor tree-nested-line { line: string } -> i64
+tree-nested-line = std/parser:parse(line, grammar: aburo-line)
+| value v |> if(v.kids.len == 1 and v.kids[0].tag == "invocation" and v.kids[0].kids.len >= 1)
+    | then |> tree-call-nested(text: v.kids[0].kids[0].text): roothit
+        |> if(roothit == 1)
+            | then -> 1
+            | else |> if(v.kids[0].kids.len == 2 and v.kids[0].kids[1].tag == "tail")
+                | then |> tree-tail-nested(text: v.kids[0].kids[1].text): r -> r
+                | else |> if(v.kids[0].kids.len == 4 and v.kids[0].kids[3].tag == "tail")
+                    | then |> tree-tail-nested(text: v.kids[0].kids[3].text): r -> r
+                    | else -> 0
+    | else |> if(v.kids.len == 1 and v.kids[0].tag == "arm" and v.kids[0].kids.len == 4 and v.kids[0].kids[3].tag == "armbody")
+        | then |> tree-tail-nested(text: v.kids[0].kids[3].text): r -> r
+        | else |> if(v.kids.len == 1 and v.kids[0].tag == "arm" and v.kids[0].kids.len == 2 and v.kids[0].kids[1].tag == "armbody")
+            | then |> tree-tail-nested(text: v.kids[0].kids[1].text): r -> r
+            | else -> 0
 | parse-error _ -> -1
 
-// incumbent byte-depth evidence retained for shapes outside the measured
-// direct-root spike; see the ownership note above.
+// Incumbent byte-depth evidence is retained only for non-grammatical partial
+// trailing-pipe lines, whose completed prefix calls the itemizer explicitly
+// admits as partial composition evidence. It is never consulted after the
+// strict tree accepts a line.
 tor nest-walk { line: string, end: i64, i: i64, depth: i64 } -> i64
 nest-walk = switch()
 | [i >= end] -> 0
@@ -97,7 +128,7 @@ nest-walk = switch()
 | default |> nest-walk(line, end, i: i + 1, depth): r -> r
 
 tor nested-invocation { line: string } -> i64
-nested-invocation = tree-nested-root(line): treehit
+nested-invocation = tree-nested-line(line): treehit
 |> if(treehit >= 0)
     | then -> treehit
     | else |> nest-walk(line, end: @as(i64, @intCast(line.len)), i: 0, depth: 0): r -> r

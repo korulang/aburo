@@ -26,6 +26,8 @@
 //~ expect: PASS EXEC-NESTED-CONTROL-ACCEPT legal-composition other-verb@0..10-step0 consume@26..33-step1
 //~ expect: PASS EXEC-NESTED-CONTROL-REFUSE nested-invocation-projects-no-executable-rows
 //~ expect: PASS EXEC-NESTED-001 refusal-class-distinguishes-nested-invocation-from-malformed-structure
+//~ expect: PASS EXEC-NESTED-002 chain-tail-argnest-projects-no-executable-rows
+//~ expect: PASS EXEC-NESTED-003 arm-body-argnest-projects-only-completed-legal-root-row
 
 std/compiler:paths {
     aburo: {{ ENTRY }}/../../src
@@ -67,3 +69,21 @@ aburo/parse_api:parse(source: "consume(value: other-verb(p))", mode: 0): n
 |> if(n.itemcount == g.itemcount and n.itemmalformed[0] == g.itemmalformed[0] and n.verdict == g.verdict and n.invocationcount == g.invocationcount and n.itemunboundchain[0] == g.itemunboundchain[0] and n.openlayout == g.openlayout)
     | then |> std/io:print.ln("RED EXEC-NESTED-001 refusal-boundary-absent nested-invocation-evidence-identical-to-structural-noise malformed={{ n.itemmalformed[0]:d }} verdict={{ n.verdict:d }} invocations={{ n.invocationcount:d }}")
     | else |> std/io:print.ln("PASS EXEC-NESTED-001 refusal-class-distinguishes-nested-invocation-from-malformed-structure")
+
+// EXEC-NESTED-002 — argnest inside a recursive chain tail is the same ruled
+// illegality as argnest at the root call. The line is grammatical, so it is
+// not malformed; because the legality gate is line-scoped, no executable row
+// from that chain may project.
+aburo/parse_api:parse(source: "produce(): p |> consume(value: other-verb(p))", mode: 0): c
+|> if(c.itemcount == 1 and c.itemmalformed[0] == 0 and c.invocationcount == 0)
+    | then |> std/io:print.ln("PASS EXEC-NESTED-002 chain-tail-argnest-projects-no-executable-rows")
+    | else |> std/io:print.ln("RED EXEC-NESTED-002 chain-tail-argnest-missed malformed={{ c.itemmalformed[0]:d }} invocations={{ c.invocationcount:d }}")
+
+// EXEC-NESTED-003 — argnest inside an arm body must suppress only the illegal
+// arm-body call evidence. The completed legal root invocation in the owning
+// item remains projected, proving the walk reaches arm bodies without
+// collapsing the whole source item into noise.
+aburo/parse_api:parse(source: "produce(): p\n| found user |> inspect(value: other-verb(p))", mode: 0): a
+|> if(a.itemcount == 1 and a.itemmalformed[0] == 0 and a.armcount == 1 and a.invocationcount == 1 and a.invocationsteps[0] == 0 and a.verbstarts[0] == 0 and a.verbends[0] == 7)
+    | then |> std/io:print.ln("PASS EXEC-NESTED-003 arm-body-argnest-projects-only-completed-legal-root-row")
+    | else |> std/io:print.ln("RED EXEC-NESTED-003 arm-body-argnest-missed-or-overbroad malformed={{ a.itemmalformed[0]:d }} arms={{ a.armcount:d }} invocations={{ a.invocationcount:d }}")
