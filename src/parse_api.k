@@ -92,7 +92,9 @@ tree-tail-nested = std/parser:parse(text, grammar: aburo-line)
             | then -> 1
             | else |> if(t.kids.len == 3 and t.kids[2].tag == "tail")
                 | then |> tree-tail-nested(text: t.kids[2].text): r -> r
-                | else -> 0
+                | else |> if(t.kids.len == 5 and t.kids[4].tag == "tail")
+                    | then |> tree-tail-nested(text: t.kids[4].text): r -> r
+                    | else -> 0
     | else -> 0
 | parse-error _ -> 0
 
@@ -230,7 +232,9 @@ tree-tail-argument = std/parser:parse(text, grammar: aburo-line)
     | then |> tree-call-argument(text: t.kids[1].text, base: base + t.kids[1].start): r -> r
     | else |> if(t.kids.len == 3 and t.kids[2].tag == "tail")
         | then |> tree-tail-argument(text: t.kids[2].text, base: base + t.kids[2].start, target): r -> r
-        | else |> absent-argument(): r -> r
+        | else |> if(t.kids.len == 5 and t.kids[4].tag == "tail")
+            | then |> tree-tail-argument(text: t.kids[4].text, base: base + t.kids[4].start, target): r -> r
+            | else |> absent-argument(): r -> r
 | parse-error _ |> absent-argument(): r -> r
 
 // Arm bodies begin with pipe evidence and then carry a call plus optional
@@ -242,7 +246,9 @@ tree-armbody-argument = std/parser:parse(text, grammar: aburo-line)
     | then |> tree-call-argument(text: b.kids[1].text, base: base + b.kids[1].start): r -> r
     | else |> if(b.kids.len == 3 and b.kids[2].tag == "tail")
         | then |> tree-tail-argument(text: b.kids[2].text, base: base + b.kids[2].start, target): r -> r
-        | else |> absent-argument(): r -> r
+        | else |> if(b.kids.len == 5 and b.kids[4].tag == "tail")
+            | then |> tree-tail-argument(text: b.kids[4].text, base: base + b.kids[4].start, target): r -> r
+            | else |> absent-argument(): r -> r
 | parse-error _ |> absent-argument(): r -> r
 
 // Find the invocation row selected by the byte-projection's close event in a
@@ -295,27 +301,28 @@ scan-arm = switch()
     |> skip-ws(line, start: ne): aw
     |> arm-tail(line, end: @as(i64, @intCast(line.len)), nend: ne, at: aw): t -> { kindstart: 0, kindend: 1, namestart: ns, nameend: ne, t.payloadstart, t.payloadend, t.bodystart }
 
-// Direct binding scanner for a root invocation. Phases: 0 seek first close
-// paren, 1 seek colon, 2 seek binding start, 3 consume binding. Malformed or
-// absent structure returns -1/-1; valid strict lines carry exact name spans.
-tor bind-walk { line: string, end: i64, i: i64, phase: i64, start: i64 } -> { start: i64, end: i64 }
-bind-walk = switch()
-| [i >= end and phase == 3] -> { start, end: i }
+// Binding scanner positioned immediately after one invocation's closing
+// parenthesis. Phases: 0 consume optional whitespace and require the colon,
+// 1 consume post-colon whitespace and require a binding-start byte, 2 consume
+// the binding. Anything else means this invocation has no explicit binding;
+// strict grammatical acceptance remains owned by std/parser, never by this
+// scanner.
+tor bind-after-walk { line: string, end: i64, i: i64, phase: i64, start: i64 } -> { start: i64, end: i64 }
+bind-after-walk = switch()
+| [i >= end and phase == 2] -> { start, end: i }
 | [i >= end] -> { start: -1, end: -1 }
-| [phase == 0 and line[@intCast(i)] == 41] |> bind-walk(line, end, i: i + 1, phase: 1, start): r -> { r.start, r.end }
-| [phase == 0] |> bind-walk(line, end, i: i + 1, phase: 0, start): r -> { r.start, r.end }
-| [phase == 1 and line[@intCast(i)] == 58] |> bind-walk(line, end, i: i + 1, phase: 2, start): r -> { r.start, r.end }
-| [phase == 1 and line[@intCast(i)] == 124] -> { start: -1, end: -1 }
-| [phase == 1] |> bind-walk(line, end, i: i + 1, phase: 1, start): r -> { r.start, r.end }
-| [phase == 2 and ((line[@intCast(i)] >= 97 and line[@intCast(i)] <= 122) or line[@intCast(i)] == 95)] |> bind-walk(line, end, i: i + 1, phase: 3, start: i): r -> { r.start, r.end }
-| [phase == 2 and line[@intCast(i)] == 124] -> { start: -1, end: -1 }
-| [phase == 2] |> bind-walk(line, end, i: i + 1, phase: 2, start): r -> { r.start, r.end }
-| [phase == 3 and ((line[@intCast(i)] >= 97 and line[@intCast(i)] <= 122) or (line[@intCast(i)] >= 48 and line[@intCast(i)] <= 57) or line[@intCast(i)] == 95)] |> bind-walk(line, end, i: i + 1, phase: 3, start): r -> { r.start, r.end }
-| [phase == 3] -> { start, end: i }
+| [phase == 0 and (line[@intCast(i)] == 32 or line[@intCast(i)] == 9)] |> bind-after-walk(line, end, i: i + 1, phase: 0, start): r -> { r.start, r.end }
+| [phase == 0 and line[@intCast(i)] == 58] |> bind-after-walk(line, end, i: i + 1, phase: 1, start): r -> { r.start, r.end }
+| [phase == 0] -> { start: -1, end: -1 }
+| [phase == 1 and (line[@intCast(i)] == 32 or line[@intCast(i)] == 9)] |> bind-after-walk(line, end, i: i + 1, phase: 1, start): r -> { r.start, r.end }
+| [phase == 1 and ((line[@intCast(i)] >= 97 and line[@intCast(i)] <= 122) or line[@intCast(i)] == 95)] |> bind-after-walk(line, end, i: i + 1, phase: 2, start: i): r -> { r.start, r.end }
+| [phase == 1] -> { start: -1, end: -1 }
+| [phase == 2 and ((line[@intCast(i)] >= 97 and line[@intCast(i)] <= 122) or (line[@intCast(i)] >= 48 and line[@intCast(i)] <= 57) or line[@intCast(i)] == 95)] |> bind-after-walk(line, end, i: i + 1, phase: 2, start): r -> { r.start, r.end }
+| [phase == 2] -> { start, end: i }
 | default -> { start: -1, end: -1 }
 
-tor scan-binding { line: string } -> { start: i64, end: i64 }
-scan-binding = bind-walk(line, end: @as(i64, @intCast(line.len)), i: 0, phase: 0, start: -1): r -> { r.start, r.end }
+tor scan-binding-after { line: string, start: i64 } -> { start: i64, end: i64 }
+scan-binding-after = bind-after-walk(line, end: @as(i64, @intCast(line.len)), i: start, phase: 0, start: -1): r -> { r.start, r.end }
 
 // Character-class and row-event helpers for the ordered byte projection.
 tor token-char { ch: i64 } -> i64
@@ -367,12 +374,16 @@ item-flag-fit = switch()
 | [closefit == 1 and owneritem >= 0 and owneritem < 16] -> 1
 | default -> 0
 
-// A root chain step after step zero is an unbound-chain crossing when the
-// producing root invocation has no direct `: name` binding. Arm handlers are
-// payload-bound by their arm, so they do not carry that refusal class.
-tor chain-state { isarm: i64, step: i64, bindstart: i64 } -> i64
+// A chain step after step zero is an unbound-chain crossing when its
+// immediate producer invocation had no explicit `: name` binding. The state
+// belongs to the consuming step because that is where hidden dataflow would
+// cross the pipe; a binding on an earlier row never excuses a later unnamed
+// producer. Step zero has no same-chain invocation producer: at root it is
+// the chain head, and in an arm body the payload-binding crossing is arm
+// evidence rather than this refusal class.
+tor chain-state { step: i64, producerbound: i64 } -> i64
 chain-state = switch()
-| [isarm == 0 and step > 0 and bindstart == -1] -> 1
+| [step > 0 and producerbound == 0] -> 1
 | default -> 0
 
 tor zero-tables { } -> { itemunboundchain: [16]i64, invocationitems: [64]i64, invocationsteps: [64]i64, invocationarms: [64]i64, callstarts: [64]i64, callends: [64]i64, verbstarts: [64]i64, verbends: [64]i64, argstarts: [64]i64, argends: [64]i64, bindstarts: [64]i64, bindends: [64]i64, chainstates: [64]i64, armkinds: [32]i64, kindstarts: [32]i64, kindends: [32]i64, namestarts: [32]i64, nameends: [32]i64, payloadstarts: [32]i64, payloadends: [32]i64, bodystarts: [32]i64, bodyends: [32]i64, argumentinvocations: [64]i64, argumentordinals: [64]i64, argumentlabelstarts: [64]i64, argumentlabelends: [64]i64, argumentseparatorstarts: [64]i64, argumentseparatorends: [64]i64, argumentvaluekinds: [64]i64, argumentvaluestarts: [64]i64, argumentvalueends: [64]i64, argumentreferencestarts: [64]i64, argumentreferenceends: [64]i64, argumentdotstarts: [64]i64, argumentdotends: [64]i64, argumentfieldstarts: [64]i64, argumentfieldends: [64]i64, argumentfieldcounts: [64]i64 }
@@ -389,11 +400,10 @@ pub tor parse { source: string, mode: i64 } -> { itemcount: i64, itemstarts: [16
 
 parse = aburo/itemizer:itemize(source, mode): items
     |> zero-tables(): z
-    |> capture { pos: 0[i64], linestart: 0[i64], i: 0[i64], curitem: -1[i64], nextitem: 0[i64], owneritem: -1[i64], nextarm: 0[i64], armhit: 0[i64], armindex: -1[i64], isarm: 0[i64], scanok: 0[i64], step: 0[i64], tokstart: -1[i64], tokactive: 0[i64], incall: 0[i64], callstart: 0[i64], verbstart: 0[i64], verbend: 0[i64], openpos: 0[i64], invocationcount: 0[i64], invocationoverflow: 0[i64], argumentcount: 0[i64], argumentoverflow: 0[i64], z.itemunboundchain, z.invocationitems, z.invocationsteps, z.invocationarms, z.callstarts, z.callends, z.verbstarts, z.verbends, z.argstarts, z.argends, z.bindstarts, z.bindends, z.chainstates, z.argumentinvocations, z.argumentordinals, z.argumentlabelstarts, z.argumentlabelends, z.argumentseparatorstarts, z.argumentseparatorends, z.argumentvaluekinds, z.argumentvaluestarts, z.argumentvalueends, z.argumentreferencestarts, z.argumentreferenceends, z.argumentdotstarts, z.argumentdotends, z.argumentfieldstarts, z.argumentfieldends, z.argumentfieldcounts, z.armkinds, z.kindstarts, z.kindends, z.namestarts, z.nameends, z.payloadstarts, z.payloadends, z.bodystarts, z.bodyends }
+    |> capture { pos: 0[i64], linestart: 0[i64], i: 0[i64], curitem: -1[i64], nextitem: 0[i64], owneritem: -1[i64], nextarm: 0[i64], armhit: 0[i64], armindex: -1[i64], isarm: 0[i64], scanok: 0[i64], step: 0[i64], tokstart: -1[i64], tokactive: 0[i64], incall: 0[i64], callstart: 0[i64], verbstart: 0[i64], verbend: 0[i64], openpos: 0[i64], prevbound: 0[i64], invocationcount: 0[i64], invocationoverflow: 0[i64], argumentcount: 0[i64], argumentoverflow: 0[i64], z.itemunboundchain, z.invocationitems, z.invocationsteps, z.invocationarms, z.callstarts, z.callends, z.verbstarts, z.verbends, z.argstarts, z.argends, z.bindstarts, z.bindends, z.chainstates, z.argumentinvocations, z.argumentordinals, z.argumentlabelstarts, z.argumentlabelends, z.argumentseparatorstarts, z.argumentseparatorends, z.argumentvaluekinds, z.argumentvaluestarts, z.argumentvalueends, z.argumentreferencestarts, z.argumentreferenceends, z.argumentdotstarts, z.argumentdotends, z.argumentfieldstarts, z.argumentfieldends, z.argumentfieldcounts, z.armkinds, z.kindstarts, z.kindends, z.namestarts, z.nameends, z.payloadstarts, z.payloadends, z.bodystarts, z.bodyends }
     ! as a |> std/string:split(s: source, sep: "\n")
         ! piece line |> aburo/itemizer:classify-line(line): cls
             |> aburo/itemizer:shape-code(s: line): shape
-            |> scan-binding(line): bind
             |> scan-arm(line): arm
             |> arm-kind(line): armkind
             |> arm-line(line): isarmline
@@ -424,6 +434,7 @@ parse = aburo/itemizer:itemize(source, mode): items
                 verbstart: 0,
                 verbend: 0,
                 openpos: 0,
+                prevbound: 0,
                 armkinds[@as(usize, @intCast(armcap))]: a.armkinds[@as(usize, @intCast(armcap))] * (1 - armwrite) + armkind * armwrite,
                 kindstarts[@as(usize, @intCast(armcap))]: a.kindstarts[@as(usize, @intCast(armcap))] * (1 - armwrite) + (a.pos + arm.kindstart) * armwrite,
                 kindends[@as(usize, @intCast(armcap))]: a.kindends[@as(usize, @intCast(armcap))] * (1 - armwrite) + (a.pos + arm.kindend) * armwrite,
@@ -445,7 +456,8 @@ parse = aburo/itemizer:itemize(source, mode): items
                     |> owner-for(a.owneritem, unknown: unknownowner): ownerrow
                     |> cap16(n: ownerrow): ownercap
                     |> item-flag-fit(owneritem: ownerrow, closefit): itemflagfit
-                    |> chain-state(a.isarm, a.step, bindstart: bind.start): chainstate
+                    |> scan-binding-after(line, start: a.i + 1): rowbind
+                    |> chain-state(a.step, producerbound: a.prevbound): chainstate
                     |> line-argument-at(line, target: @as(usize, @intCast(a.callstart)), enabled: closeev): argtree
                     |> argument-write-fit(closeev, argtree.present, count: a.argumentcount): argumentfit
                     |> argument-write-overflow(closeev, argtree.present, count: a.argumentcount): argumentover
@@ -459,6 +471,7 @@ parse = aburo/itemizer:itemize(source, mode): items
                         verbstart: if(openev == 1) a.tokstart else a.verbstart,
                         verbend: if(openev == 1) a.i else a.verbend,
                         openpos: if(openev == 1) a.i else a.openpos,
+                        prevbound: a.prevbound * (1 - closeev) + (1 - @as(i64, @intFromBool(rowbind.start == -1))) * closeev,
                         step: a.step + closeev,
                         invocationcount: a.invocationcount + closeev,
                         invocationoverflow: a.invocationoverflow + closeover,
@@ -474,8 +487,8 @@ parse = aburo/itemizer:itemize(source, mode): items
                     verbends[@as(usize, @intCast(row))]: a.verbends[@as(usize, @intCast(row))] * (1 - closefit) + (a.linestart + a.verbend) * closefit,
                     argstarts[@as(usize, @intCast(row))]: a.argstarts[@as(usize, @intCast(row))] * (1 - closefit) + (if(a.openpos + 1 < a.i) a.linestart + a.openpos + 1 else -1) * closefit,
                     argends[@as(usize, @intCast(row))]: a.argends[@as(usize, @intCast(row))] * (1 - closefit) + (if(a.openpos + 1 < a.i) a.linestart + a.i else -1) * closefit,
-                    bindstarts[@as(usize, @intCast(row))]: a.bindstarts[@as(usize, @intCast(row))] * (1 - closefit) + (if(a.isarm == 0 and a.step == 0) bind.start else -1) * closefit,
-                    bindends[@as(usize, @intCast(row))]: a.bindends[@as(usize, @intCast(row))] * (1 - closefit) + (if(a.isarm == 0 and a.step == 0) bind.end else -1) * closefit,
+                    bindstarts[@as(usize, @intCast(row))]: a.bindstarts[@as(usize, @intCast(row))] * (1 - closefit) + (if(rowbind.start == -1) -1 else a.linestart + rowbind.start) * closefit,
+                    bindends[@as(usize, @intCast(row))]: a.bindends[@as(usize, @intCast(row))] * (1 - closefit) + (if(rowbind.end == -1) -1 else a.linestart + rowbind.end) * closefit,
                     chainstates[@as(usize, @intCast(row))]: a.chainstates[@as(usize, @intCast(row))] * (1 - closefit) + (chainstate) * closefit,
                     argumentinvocations[@as(usize, @intCast(argumentrow))]: a.argumentinvocations[@as(usize, @intCast(argumentrow))] * (1 - argumentfit) + (a.invocationcount) * argumentfit,
                     argumentordinals[@as(usize, @intCast(argumentrow))]: a.argumentordinals[@as(usize, @intCast(argumentrow))] * (1 - argumentfit) + (0) * argumentfit,

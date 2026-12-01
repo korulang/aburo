@@ -16,25 +16,29 @@ inside an arm body.
 
 Measured 2026-12-02 against the arm-body chain vertical (`fetch-user()` /
 `| found user |> normalize(value: user): n |> inspect(value: n)`): the
-strict grammar slice in src/itemizer.k does not yet carry this generality.
-Its `tail` and `armbody` productions continue only with `pipe call` — never
-`pipe call bindsep binding` — so a `: n` on any non-leading step is
-malformed structure. The boundary is exactly the production pair, not arm
-machinery: the alias-less arm-body chain `| found user |> normalize(value:
-user) |> inspect(value: user)` parses clean with correct ordered step rows
-(0,0,1 in-arm), while the same chain with `: n` is malformed=1, and even
-the armless `produce(): p |> consume(value: p): c |> inspect(value: c)` is
-malformed=1. The gap is missing parse evidence in the strict grammar slice
-— not lowering behavior (whose ownership/edge/resolution schema already
-expresses the vertical) and not surface schema.
+strict grammar slice initially withheld this generality because its `tail`
+and `armbody` productions continued only with `pipe call`. The alias-less
+arm-body chain already parsed clean, while `: n` on any non-leading step
+was malformed both inside and outside arms. That measured boundary was the
+production pair, not arm machinery, lowering behavior, or surface schema.
+
+The gap is now closed in implementation: strict tail and arm-body grammar
+admit the same bindsep/binding pair after non-leading calls, and parse
+evidence carries bindings per invocation row rather than once per line.
+The important semantic sharpening is producer-local chain state: a binding
+on an earlier invocation never excuses a later producer whose direct result
+crosses a pipe unnamed. The consuming step carries the unbound-crossing
+evidence because that is where hidden dataflow would occur. Step zero is
+outside that refusal class: a root chain head has no same-chain producer,
+and an arm-body head is payload evidence rather than hidden chain dataflow.
 
 The irreducible why: if alias introduction remains chain-head-only by
 accident of grammar growth rather than by ruling, the slice boundary
 hardens into language semantics by default. Composition pressure decides
-where bindings are needed; the grammar must not decide it first. When the
-slice widens, both `tail` and `armbody` carry the same bindsep/binding pair
-the head already carries — widening the productions, never inventing a
-second alias spelling.
+where bindings are needed; the grammar must not decide it first. Widening
+the productions is therefore not a new alias spelling or a convenience
+surface; it is the uniform application of explicit disposition to every
+producer whose value crosses a pipe.
 
 Open pressure: whether a terminal alias inside an arm body interacts with
 arm-payload shadowing or multi-arm scope is deliberately unpinned by the

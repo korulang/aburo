@@ -33,9 +33,11 @@ import std/string
 //   * binding is the exact result-name leaf; the colon and its surrounding
 //     whitespace live in a separate bindsep node;
 //   * invocation/tail/armbody keep every part they bind, so chain structure
-//     survives as ordered pipe/call/tail children. tail has no always-empty
-//     terminal: a bare invocation keeps exactly one child, and recursion
-//     terminates on the non-recursive pipe alternative or trailing ws;
+//     survives as ordered pipe/call/binding/tail children. Explicit result
+//     disposition is grammatical on every producer, not only the chain head.
+//     tail has no always-empty terminal: a bare invocation keeps exactly one
+//     child, and recursion terminates on the non-recursive pipe alternatives
+//     or trailing ws;
 //   * armhead splits the marker kind leaf from the branch-name leaf; the
 //     payload binding is an exact armbind node.
 // One measured parser-upstream constraint shapes the tree: a chain step can
@@ -90,6 +92,8 @@ std/parser:grammar(aburo-line)
 ! ws w |> std/parser:match(w)
     | `[ \t]+` x -> x
 ! tail t |> std/parser:match(t)
+    | pipe p |> std/parser:sub(call): c |> std/parser:sub(bindsep): s |> std/parser:sub(binding): b |> std/parser:sub(tail): r
+    | pipe p |> std/parser:sub(call): c |> std/parser:sub(bindsep): s |> std/parser:sub(binding): b
     | pipe p |> std/parser:sub(call): c |> std/parser:sub(tail): r
     | pipe p |> std/parser:sub(call): c
     | ws w -> w
@@ -104,6 +108,8 @@ std/parser:grammar(aburo-line)
 ! armbind b |> std/parser:match(b)
     | `[a-z_][a-z0-9_]*` x -> x
 ! armbody b |> std/parser:match(b)
+    | pipe p |> std/parser:sub(call): c |> std/parser:sub(bindsep): s |> std/parser:sub(binding): n |> std/parser:sub(tail): t
+    | pipe p |> std/parser:sub(call): c |> std/parser:sub(bindsep): s |> std/parser:sub(binding): n
     | pipe p |> std/parser:sub(call): c |> std/parser:sub(tail): t
     | pipe p |> std/parser:sub(call): c
     | `[ \t]*` x -> x
