@@ -31,3 +31,9 @@ koru/regressions:case(aoc0 driver literal oracle) {
   "category": ["execution", "driver", "literal-values"],
   "tags": ["aoc0", "execution-driver", "plain-int", "literal", "receipt-feedback"]
 }
+
+koru/regressions:case(aoc0 driver outcome oracle) {
+  "file": "driver_outcome_oracle.k",
+  "category": ["execution", "driver", "outcome-routing"],
+  "tags": ["aoc0", "execution-driver", "outcome", "terminal", "receipt-feedback"]
+}

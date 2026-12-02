@@ -21,10 +21,13 @@ correlation, completion ordering, and machine-readable surfacing of evidence
 produced by other seams. It must not invent verb meaning, value semantics,
 custody behavior, or failure vocabulary.
 
-The AoC-0 oracle deliberately pins only plain-int inline evidence. That is
-sufficient to measure the loop because the membrane already proves tagged
-plain-int invocation. The driver pin does not validate file effects, capture
-updates, outcome effect delivery, bridge references, custody transfer,
+Receipt feedback includes terminal outcome identity as well as payload
+evidence. Outcome identity is bridge-produced, capability-local ordinal
+evidence: the membrane copies it out of typed invocation unchanged, and the
+driver feeds it back unchanged as execution context. Neither seam mints outcome
+spellings, performs coverage validation, interprets payload shape, or treats
+position as identity. The driver pin still does not validate file effects,
+capture updates, repeated-effect delivery, bridge references, custody transfer,
 serialization, or AoC puzzle logic; those remain later verticals. The belief
 would be wrong if a measured vertical showed receipt feedback cannot be
 runtime/session evidence and must instead live inside evaluation or the
@@ -40,8 +43,8 @@ membrane invocation, tagged plain-int receipt feedback, continued evaluation,
 and terminal machine-readable evidence — with the oracle expectations
 unchanged. This strengthens the ownership ruling rather than widening it:
 the driver owns correlation and loop state, while verb meaning, value
-semantics, custody, outcome delivery, source acquisition, and failure
-vocabulary remain outside it.
+semantics, custody, repeated-effect delivery, outcome spelling/coverage
+validation, source acquisition, and failure vocabulary remain outside it.
 
 The confirmation also sharpens one implementation boundary. The present loop
 is narrow because evaluator receipt context is fixed-width and because its

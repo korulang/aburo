@@ -11,7 +11,8 @@
 // exact inline plain integer?
 //
 // Ruled denotation slice: membrane envelope/receipt evidence is tagged. Kind 1
-// is plain-int and carries the integer inline. Kind 2 is RESERVED for
+// is plain-int and carries the integer inline; outcome is the typed
+// capability-local terminal ordinal or -1 for a direct result. Kind 2 is RESERVED for
 // bridge-ref, an opaque bridge-owned reference whose serialized token encoding
 // is open and is deliberately not exercised here. This oracle pins no full
 // value model, no text representation, no custody transfer, no revocation, no
@@ -27,7 +28,7 @@
 //
 //   aburo/membrane:invoke(scope: string, node: i64, capability: i64,
 //       argcount: i64, fieldrows: [8]i64, kinds: [8]i64, plainints: [8]i64)
-//     -> { node: i64, kind: i64, plainint: i64 }
+//     -> { node: i64, kind: i64, plainint: i64, outcome: i64 }
 //
 // `scope` names the already-registered capability home; it is not source text
 // and is never parsed as an invocation. `node` is evaluator correlation.
@@ -116,7 +117,7 @@ capnamestarts-t(): v0 |> capnameends-t(): v1 |> capfieldbase-t(): v2 |> capfield
 capnamestarts-t(): v0 |> capnameends-t(): v1 |> capfieldbase-t(): v2 |> capfieldcounts-t(): v3 |> fieldnamestarts-t(): v4 |> fieldnameends-t(): v5 |> zeros8-t(): rn0 |> zeros8-t(): rd0 |> negative8-t(): ro0 |> armoutcomes-none-t(): ao |> aburo/evaluator:evaluate(source: "produce(): p |> consume(value: p)", mode: 0, captext: "produceconsume", capcount: 2, capnamestarts: v0, capnameends: v1, capfieldbase: v2, capfieldcounts: v3, capfieldtext: "value", fieldnamestarts: v4, fieldnameends: v5, receiptcount: 0, receiptnodes: rn0, receiptdenotations: rd0, receiptoutcomes: ro0, armoutcomes: ao): e0
 |> zeros8-t(): zf |> zeros8-t(): zk |> zeros8-t(): zv
 |> aburo/membrane:invoke(scope: "membrane-red-vertical-003", node: e0.dispatchnodes[0], capability: e0.dispatchcaps[0], argcount: 0, fieldrows: zf, kinds: zk, plainints: zv): r0
-|> if(r0.node == 0 and r0.kind == 1 and r0.plainint == 777)
+|> if(r0.node == 0 and r0.kind == 1 and r0.plainint == 777 and r0.outcome == -1)
     | then |> std/io:print.ln("PASS MEMBRANE-002 producer-receipt-tagged-plain-int node0-kind1-inline777")
     | else |> std/io:print.ln("RED MEMBRANE-002 producer-receipt-wrong")
 
@@ -151,7 +152,7 @@ capnamestarts-t(): v0 |> capnameends-t(): v1 |> capfieldbase-t(): v2 |> capfield
 |> zeros8-t(): ck0 |> set0(xs: ck0, x: 1): ck
 |> zeros8-t(): cv0 |> set0(xs: cv0, x: e1.dargdenotations[0]): cv
 |> aburo/membrane:invoke(scope: "membrane-red-vertical-003", node: e1.dispatchnodes[1], capability: e1.dispatchcaps[1], argcount: 1, fieldrows: cf, kinds: ck, plainints: cv): r1
-|> if(r1.node == 1 and r1.kind == 1 and r1.plainint == 778)
+|> if(r1.node == 1 and r1.kind == 1 and r1.plainint == 778 and r1.outcome == -1)
     | then |> std/io:print.ln("PASS MEMBRANE-004 consume-invoked-exact-plain-integer receipt-node1-kind1-inline778")
     | else |> std/io:print.ln("RED MEMBRANE-004 consume-receipt-or-exact-integer-wrong")
 

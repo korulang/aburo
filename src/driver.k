@@ -4,9 +4,10 @@
 // complete-source parse acceptance, lowering-count evidence, evaluator
 // dispatch decisions, membrane invocation, and tagged plain-int receipt
 // feedback. The evaluator remains decision-only; the membrane remains the
-// only invocation boundary. No source scanning, verb meaning, file input,
-// outcome delivery, custody, references, literals, or AoC puzzle logic lives
-// here.
+// only invocation boundary. Receipt outcome identity is carried back as
+// evaluator context unchanged. No source scanning, verb meaning, file input,
+// repeated-effect delivery, custody, references, text, or AoC puzzle logic
+// lives here.
 //
 // Narrowness is explicit in the fixed rows: at most eight receipts are fed
 // back because the evaluator context itself is fixed at eight rows. Dispatch
@@ -96,10 +97,11 @@ driver-loop = aburo/evaluator:evaluate(source, mode: 1, captext, capcount, capna
             |> set8(xs: invocationcaps, index: cursor, value: capability): invocationcaps2
             |> set8(xs: receiptnodescontext, index: receiptcount, value: receipt.node): receiptnodescontext2
             |> set8(xs: receiptdenotations, index: receiptcount, value: receipt.plainint): receiptdenotations2
+            |> set8(xs: receiptoutcomes, index: receiptcount, value: receipt.outcome): receiptoutcomes2
             |> set8(xs: receiptnodesevidence, index: receiptcount, value: receipt.node): receiptnodesevidence2
             |> set8(xs: receiptkinds, index: receiptcount, value: receipt.kind): receiptkinds2
             |> set8(xs: receiptplainints, index: receiptcount, value: receipt.plainint): receiptplainints2
-            |> driver-loop(source, scope, captext, capcount, capnamestarts, capnameends, capfieldbase, capfieldcounts, capfieldtext, fieldnamestarts, fieldnameends, armoutcomes, parseverdict, loweringnodecount, receiptcount: receiptcount + 1, receiptnodescontext: receiptnodescontext2, receiptdenotations: receiptdenotations2, receiptoutcomes, cursor: cursor + 1, invocationnodes: invocationnodes2, invocationcaps: invocationcaps2, receiptnodesevidence: receiptnodesevidence2, receiptkinds: receiptkinds2, receiptplainints: receiptplainints2): continued -> continued
+            |> driver-loop(source, scope, captext, capcount, capnamestarts, capnameends, capfieldbase, capfieldcounts, capfieldtext, fieldnamestarts, fieldnameends, armoutcomes, parseverdict, loweringnodecount, receiptcount: receiptcount + 1, receiptnodescontext: receiptnodescontext2, receiptdenotations: receiptdenotations2, receiptoutcomes: receiptoutcomes2, cursor: cursor + 1, invocationnodes: invocationnodes2, invocationcaps: invocationcaps2, receiptnodesevidence: receiptnodesevidence2, receiptkinds: receiptkinds2, receiptplainints: receiptplainints2): continued -> continued
         | else |> terminal(parseverdict, loweringnodecount, invocationcount: cursor, invocationnodes, invocationcaps, receiptnodes: receiptnodesevidence, receiptkinds, receiptplainints, e.failurecount, e.dispatchcount, cursor, failurenodes64: e.failurenodes, failureclasses64: e.failureclasses): done -> done
 
 pub tor run { source: string, scope: string, captext: string, capcount: i64, capnamestarts: [8]i64, capnameends: [8]i64, capfieldbase: [8]i64, capfieldcounts: [8]i64, capfieldtext: string, fieldnamestarts: [8]i64, fieldnameends: [8]i64, armoutcomes: [32]i64 } -> { complete: i64, parseverdict: i64, loweringnodecount: i64, invocationcount: i64, invocationnodes: [8]i64, invocationcaps: [8]i64, receiptnodes: [8]i64, receiptkinds: [8]i64, receiptplainints: [8]i64, evalfailurecount: i64, evalfailurenodes: [8]i64, evalfailureclasses: [8]i64 }
