@@ -1,0 +1,6 @@
+name: seam-placement
+kind: inferred
+shape: categorical
+face: in
+membrane: true
+note: evidence localized ownership of a behavior to a specific seam rather than widening either neighboring seam
