@@ -1,0 +1,21 @@
+~import std/runtime
+
+const std = @import("std");
+
+~pub tor direct { input: i64 } -> i64
+~proc direct|zig {
+    return input + 1;
+}
+
+~pub tor measure { input: i64 }
+| small
+| large i64
+~proc measure|zig {
+    if (input >= 5) return .{ .large = input };
+    return .{ .small = .{} };
+}
+
+~std/runtime:register(scope: "contract-terminal-probe") {
+    direct
+    measure
+}

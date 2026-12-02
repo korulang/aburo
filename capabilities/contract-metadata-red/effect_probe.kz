@@ -1,0 +1,18 @@
+~import std/runtime
+
+const std = @import("std");
+
+~pub tor ticks { count: i64 }
+! tick i64
+| done i64
+~proc ticks|zig {
+    var i: i64 = 0;
+    while (i < count) : (i += 1) {
+        tick(i);
+    }
+    return .{ .done = count };
+}
+
+~std/runtime:register(scope: "contract-effect-probe") {
+    ticks
+}
