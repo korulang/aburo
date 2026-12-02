@@ -377,3 +377,35 @@ feed that generation key back as receipt context. Delivery payload transport,
 terminal closure, cancellation, and pull/step behavior remain downstream design
 work. The evaluator-local generation key may cross inside one runtime as evidence
 correlation, but this design does not make it a durable or public membrane key.
+
+## Implementation evidence addendum (effect-activation-impl lane, ruled option 3)
+
+Lars ruled fork option 3: the evaluator supports the canonical
+single-producer vertical and loud-fails effect topologies whose ordering
+cannot be derived. Implemented exactly as steps 1-8 and 10 above; step 9
+(driver cursor replacement) remains membrane-transport lane work and the
+driver instead threads the explicit empty activationless context.
+
+The derivable ordering is in-place instance expansion in static schedule
+order. Activationless static and terminal nodes yield one `(node, -1)`
+instance in position; a matched effect arm head expands at its static
+position into generation groups in matched delivery input order, each
+generation's handler chain completing before the next begins; terminal
+outcome bodies route after all activation instances of their producer.
+
+Loud-fail boundary, lane-internal integer failure classes documented as
+vertical evidence, not final SPEC vocabulary:
+
+- class 4 — activation-correlation mismatch: a delivery whose composite
+  `(producer node, effect identity)` key matches no effect arm. Keyed -1
+  because no activation was legitimately minted. It is input/protocol
+  mismatch evidence only and never poisons an item; matched work still
+  evaluates.
+- class 5 — unsupported-ordering topology: matched activations spanning
+  more than one distinct lowering arm (one producer or many), or a terminal
+  arm body statically preceding its producer's matched effect arm body.
+  One failure row keyed -1 at the first matched producer node, and the
+  instance schedule is empty: no positive dispatch evidence is produced for
+  an unruled topology. This is the deliberate restriction of ruled option
+  3, not invented evaluator-wide batch ordering, driver causal ordering,
+  concurrency, or interleaving semantics.

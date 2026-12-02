@@ -41,6 +41,18 @@ ones8 -> [8]i64{ 1, 1, 1, 1, 1, 1, 1, 1 }
 tor negative8 { } -> [8]i64
 negative8 -> [8]i64{ -1, -1, -1, -1, -1, -1, -1, -1 }
 
+
+tor zero16 { } -> [16]i64
+zero16 -> [16]i64{ 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0 }
+
+// Activationless migration context: the current driver admits no effect
+// deliveries, joins no contract effect identity, and every membrane receipt
+// it feeds back answers activationless static or terminal work keyed -1.
+// This is the explicit empty execution context of the schema migration, not
+// a semantic claim about effect traffic.
+tor negative32 { } -> [32]i64
+negative32 -> [32]i64{ -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1 }
+
 tor complete-fit { failurecount: i64, dispatchcount: i64, cursor: i64 } -> i64
 complete-fit = switch()
 | [failurecount == 0 and dispatchcount <= cursor] -> 1
@@ -83,7 +95,10 @@ terminal = zero8(): zn
     |> evidence(complete, parseverdict, loweringnodecount, invocationcount, invocationnodes, invocationcaps, receiptnodes, receiptkinds, receiptplainints, evalfailurecount: failurecount, evalfailurenodes: failures.nodes, evalfailureclasses: failures.classes): out -> out
 
 tor driver-loop { source: string, scope: string, captext: string, capcount: i64, capnamestarts: [8]i64, capnameends: [8]i64, capfieldbase: [8]i64, capfieldcounts: [8]i64, capfieldtext: string, fieldnamestarts: [8]i64, fieldnameends: [8]i64, armoutcomes: [32]i64, parseverdict: i64, loweringnodecount: i64, receiptcount: i64, receiptnodescontext: [8]i64, receiptdenotations: [8]i64, receiptoutcomes: [8]i64, cursor: i64, invocationnodes: [8]i64, invocationcaps: [8]i64, receiptnodesevidence: [8]i64, receiptkinds: [8]i64, receiptplainints: [8]i64 } -> { complete: i64, parseverdict: i64, loweringnodecount: i64, invocationcount: i64, invocationnodes: [8]i64, invocationcaps: [8]i64, receiptnodes: [8]i64, receiptkinds: [8]i64, receiptplainints: [8]i64, evalfailurecount: i64, evalfailurenodes: [8]i64, evalfailureclasses: [8]i64 }
-driver-loop = aburo/evaluator:evaluate(source, mode: 1, captext, capcount, capnamestarts, capnameends, capfieldbase, capfieldcounts, capfieldtext, fieldnamestarts, fieldnameends, receiptcount, receiptnodes: receiptnodescontext, receiptdenotations, receiptoutcomes, armoutcomes): e
+driver-loop = zero16(): dz16
+    |> negative32(): an32
+    |> negative8(): ra8
+    |> aburo/evaluator:evaluate(source, mode: 1, captext, capcount, capnamestarts, capnameends, capfieldbase, capfieldcounts, capfieldtext, fieldnamestarts, fieldnameends, receiptcount, receiptnodes: receiptnodescontext, receiptdenotations, receiptoutcomes, armoutcomes, deliverycount: 0, deliverynodes: dz16, deliveryeffects: dz16, deliveryordinals: dz16, deliverydenotations: dz16, deliverytags: dz16, armeffects: an32, receiptactivations: ra8): e
     |> if(e.dispatchcount > cursor and receiptcount < 8)
         | then |> zero8(): zf
             |> zero8(): zp

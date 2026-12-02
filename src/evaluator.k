@@ -130,28 +130,32 @@ field-resolve = switch()
         | then -> base + f
         | else |> field-resolve(source, capfieldtext, lstart, lend, base, count, f: f + 1, fieldnamestarts, fieldnameends): r -> r
 
-// Receipt join: the first receipt row answering this schedule node carries
-// the opaque denotation the dispatch delivered. -1 means no receipt answered
-// in this execution context.
-tor receipt-for { node: i64, r: i64, receiptcount: i64, receiptnodes: [8]i64, receiptdenotations: [8]i64 } -> i64
+// Receipt join: the first receipt row answering this activation instance —
+// the composite key (schedule node, activation generation) — carries the
+// opaque denotation the dispatch delivered. -1 means no receipt answered in
+// this execution context. There is no fallback to a static-node-only row:
+// absence of the generation-keyed row is unresolved evidence.
+tor receipt-for { node: i64, key: i64, r: i64, receiptcount: i64, receiptnodes: [8]i64, receiptactivations: [8]i64, receiptdenotations: [8]i64 } -> i64
 receipt-for = switch()
 | [r >= receiptcount or r >= 8] -> -1
 | default |> at8(t: receiptnodes, i: r): rn
+    |> at8(t: receiptactivations, i: r): ra
     |> at8(t: receiptdenotations, i: r): rd
-    |> if(rn == node)
+    |> if(rn == node and ra == key)
         | then -> rd
-        | else |> receipt-for(node, r: r + 1, receiptcount, receiptnodes, receiptdenotations): x -> x
+        | else |> receipt-for(node, key, r: r + 1, receiptcount, receiptnodes, receiptactivations, receiptdenotations): x -> x
 
 // Receipt outcome join parallel to receipt-for: the first receipt row
 // answering this schedule node carries the abstract fired-outcome identity.
-tor receipt-outcome-for { node: i64, r: i64, receiptcount: i64, receiptnodes: [8]i64, receiptoutcomes: [8]i64 } -> i64
+tor receipt-outcome-for { node: i64, key: i64, r: i64, receiptcount: i64, receiptnodes: [8]i64, receiptactivations: [8]i64, receiptoutcomes: [8]i64 } -> i64
 receipt-outcome-for = switch()
 | [r >= receiptcount or r >= 8] -> -1
 | default |> at8(t: receiptnodes, i: r): rn
+    |> at8(t: receiptactivations, i: r): ra
     |> at8(t: receiptoutcomes, i: r): ro
-    |> if(rn == node)
+    |> if(rn == node and ra == key)
         | then -> ro
-        | else |> receipt-outcome-for(node, r: r + 1, receiptcount, receiptnodes, receiptoutcomes): x -> x
+        | else |> receipt-outcome-for(node, key, r: r + 1, receiptcount, receiptnodes, receiptactivations, receiptoutcomes): x -> x
 
 // Structural outcome routing join: armoutcomes is indexed by lowering arm
 // row, so the fired identity is looked up by value and never equated with an
@@ -174,14 +178,15 @@ outcome-fit = switch()
 // Binding lookup by introducing schedule node over the accumulator rows
 // written so far. Because references resolve to preceding introductions only
 // (lowering edge discipline), the row exists before any consumer reads it.
-tor bind-for { node: i64, b: i64, bindcount: i64, bindnodes: [64]i64, binddenotations: [64]i64 } -> i64
+tor bind-for { node: i64, key: i64, b: i64, bindcount: i64, bindnodes: [64]i64, bindactivations: [64]i64, binddenotations: [64]i64 } -> i64
 bind-for = switch()
 | [b >= bindcount or b >= 64] -> -1
 | default |> at64(t: bindnodes, i: b): bn
+    |> at64(t: bindactivations, i: b): ba
     |> at64(t: binddenotations, i: b): bd
-    |> if(bn == node)
+    |> if(bn == node and ba == key)
         | then -> bd
-        | else |> bind-for(node, b: b + 1, bindcount, bindnodes, binddenotations): r -> r
+        | else |> bind-for(node, key, b: b + 1, bindcount, bindnodes, bindactivations, binddenotations): r -> r
 
 // Argument rows are scan-ordered by owning schedule node. Ownership-aware
 // carriage consumes every contiguous row owned by the current node; the scan
@@ -193,6 +198,25 @@ inv-hit = switch()
 
 tor pass64 { n: i64 } -> i64
 pass64 -> n
+
+// Runtime-typed fit arithmetic: if-expressions with two comptime-int
+// branches cannot materialize inside runtime loop control flow, so every
+// emission fit here is a tor-call row or arithmetic over runtime rows.
+tor eq-fit { a: i64, b: i64 } -> i64
+eq-fit = switch()
+| [a == b] -> 1
+| default -> 0
+
+tor pos-fit { m: i64 } -> i64
+pos-fit = switch()
+| [m >= 0] -> 1
+| default -> 0
+
+tor static-inst-fit { narm: i64, nkind: i64 } -> i64
+static-inst-fit = switch()
+| [narm == -1] -> 1
+| [nkind != 1] -> 1
+| default -> 0
 
 tor any-positive { n: i64 } -> i64
 any-positive = switch()
@@ -221,15 +245,16 @@ combine-arg-check = switch()
 | [fieldrow == -1] -> { count: 1 + restcount, unres: unres + restunres - unres * restunres, fieldmissing: 1 }
 | default -> { count: 1 + restcount, unres: unres + restunres - unres * restunres, fieldmissing: restmissing }
 
-tor node-arg-check-row { source: string, capfieldtext: string, nodes: [64]i64, argcount: i64, index: i64, ri: i64, owner: i64, caprowclamp: i64, capfieldbase: [8]i64, capfieldcounts: [8]i64, fieldnamestarts: [8]i64, fieldnameends: [8]i64, valkinds: [64]i64, resolveinvocations: [64]i64, resolvearms: [64]i64, labelstarts: [64]i64, labelends: [64]i64, bindcount: i64, bindnodes: [64]i64, binddenotations: [64]i64, receiptcount: i64, receiptnodes: [8]i64, receiptdenotations: [8]i64 } -> { count: i64, unres: i64, fieldmissing: i64 }
+tor node-arg-check-row { source: string, capfieldtext: string, nodes: [64]i64, argcount: i64, index: i64, ri: i64, owner: i64, caprowclamp: i64, capfieldbase: [8]i64, capfieldcounts: [8]i64, fieldnamestarts: [8]i64, fieldnameends: [8]i64, valkinds: [64]i64, resolveinvocations: [64]i64, resolvearms: [64]i64, labelstarts: [64]i64, labelends: [64]i64, bindcount: i64, bindnodes: [64]i64, bindactivations: [64]i64, binddenotations: [64]i64, receiptcount: i64, receiptnodes: [8]i64, receiptactivations: [8]i64, receiptdenotations: [8]i64, currentgen: i64, nodearms: [64]i64, armkinds: [32]i64, activationcount: i64, activationkeys: [64]i64, activationdenotations: [64]i64 } -> { count: i64, unres: i64, fieldmissing: i64 }
 node-arg-check-row = switch()
 | [owner != ri] -> { count: 0, unres: 0, fieldmissing: 0 }
 | default |> cap64(n: index): acur
     |> at64(t: valkinds, i: acur): valkind
     |> at64(t: resolveinvocations, i: acur): resinv
     |> at64(t: resolvearms, i: acur): resarm
-    |> receipt-for(node: resinv, r: 0, receiptcount, receiptnodes, receiptdenotations): payloaddenot
-    |> bind-for(node: resinv, b: 0, bindcount, bindnodes, binddenotations): binddenot
+    |> resolution-gen(resinv, currentgen, nodearms, armkinds): reskey
+    |> payload-denot(resarm, armkinds, currentgen, activationcount, activationkeys, activationdenotations, resinv, receiptcount, receiptnodes, receiptactivations, receiptdenotations): payloaddenot
+    |> bind-for(node: resinv, key: reskey, b: 0, bindcount, bindnodes, bindactivations, binddenotations): binddenot
     |> resolved-denot(resarm, payloaddenot, binddenot): introdenot
     |> unres-val(valkind, binddenot: introdenot): unres
     |> at64(t: labelstarts, i: acur): labstart
@@ -237,16 +262,16 @@ node-arg-check-row = switch()
     |> at8(t: capfieldbase, i: caprowclamp): fbase
     |> at8(t: capfieldcounts, i: caprowclamp): fcount
     |> field-resolve(source, capfieldtext, lstart: labstart, lend: labend, base: fbase, count: fcount, f: 0, fieldnamestarts, fieldnameends): fieldrow
-    |> node-arg-check(source, capfieldtext, nodes, argcount, index: index + 1, ri, caprowclamp, capfieldbase, capfieldcounts, fieldnamestarts, fieldnameends, valkinds, resolveinvocations, resolvearms, labelstarts, labelends, bindcount, bindnodes, binddenotations, receiptcount, receiptnodes, receiptdenotations): rest |> combine-arg-check(fieldrow, unres, restcount: rest.count, restunres: rest.unres, restmissing: rest.fieldmissing): out -> out
+    |> node-arg-check(source, capfieldtext, nodes, argcount, index: index + 1, ri, caprowclamp, capfieldbase, capfieldcounts, fieldnamestarts, fieldnameends, valkinds, resolveinvocations, resolvearms, labelstarts, labelends, bindcount, bindnodes, bindactivations, binddenotations, receiptcount, receiptnodes, receiptactivations, receiptdenotations, currentgen, nodearms, armkinds, activationcount, activationkeys, activationdenotations): rest |> combine-arg-check(fieldrow, unres, restcount: rest.count, restunres: rest.unres, restmissing: rest.fieldmissing): out -> out
 
 // Per-row argument checking for one schedule node. The walk starts at the
 // node's contiguous ownership run and stops at the first foreign owner.
-tor node-arg-check { source: string, capfieldtext: string, nodes: [64]i64, argcount: i64, index: i64, ri: i64, caprowclamp: i64, capfieldbase: [8]i64, capfieldcounts: [8]i64, fieldnamestarts: [8]i64, fieldnameends: [8]i64, valkinds: [64]i64, resolveinvocations: [64]i64, resolvearms: [64]i64, labelstarts: [64]i64, labelends: [64]i64, bindcount: i64, bindnodes: [64]i64, binddenotations: [64]i64, receiptcount: i64, receiptnodes: [8]i64, receiptdenotations: [8]i64 } -> { count: i64, unres: i64, fieldmissing: i64 }
+tor node-arg-check { source: string, capfieldtext: string, nodes: [64]i64, argcount: i64, index: i64, ri: i64, caprowclamp: i64, capfieldbase: [8]i64, capfieldcounts: [8]i64, fieldnamestarts: [8]i64, fieldnameends: [8]i64, valkinds: [64]i64, resolveinvocations: [64]i64, resolvearms: [64]i64, labelstarts: [64]i64, labelends: [64]i64, bindcount: i64, bindnodes: [64]i64, bindactivations: [64]i64, binddenotations: [64]i64, receiptcount: i64, receiptnodes: [8]i64, receiptactivations: [8]i64, receiptdenotations: [8]i64, currentgen: i64, nodearms: [64]i64, armkinds: [32]i64, activationcount: i64, activationkeys: [64]i64, activationdenotations: [64]i64 } -> { count: i64, unres: i64, fieldmissing: i64 }
 node-arg-check = switch()
 | [index < 0 or index >= argcount or index >= 64] -> { count: 0, unres: 0, fieldmissing: 0 }
 | default |> cap64(n: index): acur
     |> at64(t: nodes, i: acur): owner
-    |> node-arg-check-row(source, capfieldtext, nodes, argcount, index, ri, owner, caprowclamp, capfieldbase, capfieldcounts, fieldnamestarts, fieldnameends, valkinds, resolveinvocations, resolvearms, labelstarts, labelends, bindcount, bindnodes, binddenotations, receiptcount, receiptnodes, receiptdenotations): r -> r
+    |> node-arg-check-row(source, capfieldtext, nodes, argcount, index, ri, owner, caprowclamp, capfieldbase, capfieldcounts, fieldnamestarts, fieldnameends, valkinds, resolveinvocations, resolvearms, labelstarts, labelends, bindcount, bindnodes, bindactivations, binddenotations, receiptcount, receiptnodes, receiptactivations, receiptdenotations, currentgen, nodearms, armkinds, activationcount, activationkeys, activationdenotations): r -> r
 
 // Reference arguments carry the denotation of the binding they resolve to.
 // Kind-2 plain-integer literals are the one closed inline value slice: their
@@ -363,9 +388,10 @@ edge-selected-at = switch()
 | default |> cap64(n: edge): ec
     |> at64(t: rows, i: ec): v -> v
 
-tor route-arm { nodearm: i64, edgefrom: i64, edgearm: i64, edgeselected: i64, producerarmplus: i64 } -> i64
+tor route-arm { nodearm: i64, armkind: i64, edgefrom: i64, edgearm: i64, edgeselected: i64, producerarmplus: i64 } -> i64
 route-arm = switch()
 | [nodearm == -1] -> 1
+| [armkind == 1] -> 1
 | [edgefrom < 0] -> 0
 | [edgearm == -1 and producerarmplus == nodearm + 1] -> 1
 | [edgearm == nodearm and edgeselected == 1] -> 1
@@ -402,34 +428,318 @@ darg-fit = switch()
 | [dispfit == 1 and hasarg == 1] -> 1
 | default -> 0
 
+
+tor cap32 { n: i64 } -> i64
+cap32 = switch()
+| [n < 0] -> 0
+| [n > 31] -> 31
+| default -> n
+
+// Scan bound for instance rows: rows beyond the fixed 64-row table are
+// never written, so the scan never reads them. The count itself stays
+// truthful fixed-width evidence, matching the existing row discipline.
+tor scanbound64 { n: i64 } -> i64
+scanbound64 = switch()
+| [n < 0] -> 0
+| [n > 64] -> 64
+| default -> n
+
+tor zero64 { } -> [64]i64
+zero64 -> [64]i64{ 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0 }
+
+// Activation-generation absence rows: pre-seeded failure rows (delivery
+// correlation mismatch, unsupported topology) are keyed -1 because no
+// activation was legitimately minted for them.
+tor neg64 { } -> [64]i64
+neg64 -> [64]i64{ -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1 }
+
+tor set64c { xs: [64]i64, index: i64, value: i64 } -> [64]i64
+set64c = capture { xs, index, value }
+    ! as a |> captured { xs[@as(usize, @intCast(a.index))]: a.value }
+    | captured r -> r.xs
+
+// Arm kind lookup with explicit absence for armless rows. Lowering owns arm
+// kinds: 1 is an effect arm, 0 a terminal outcome arm.
+tor armkind-at { rows: [32]i64, arm: i64 } -> i64
+armkind-at = switch()
+| [arm < 0] -> -1
+| default |> cap32(n: arm): ac
+    |> at32(t: rows, i: ac): v -> v
+
+// Arm-head test: the first body node of an arm is the arm-owned node whose
+// continuation edge leaves the arm — it points at the armless producer node.
+tor arm-head-hit { na: i64, arm: i64, ef: i64, nodearms: [64]i64 } -> i64
+arm-head-hit = switch()
+| [na != arm] -> 0
+| [ef < 0] -> 1
+| default |> cap64(n: ef): efc
+    |> at64(t: nodearms, i: efc): efa
+    |> if(efa != arm)
+        | then -> 1
+        | else -> 0
+
+tor arm-head-node { arm: i64, n: i64, nodecount: i64, nodearms: [64]i64, nodeedgefrom: [64]i64 } -> i64
+arm-head-node = switch()
+| [arm < 0 or n >= nodecount or n >= 64] -> -1
+| default |> cap64(n): nc
+    |> at64(t: nodearms, i: nc): na
+    |> at64(t: nodeedgefrom, i: nc): ef
+    |> arm-head-hit(na, arm, ef, nodearms): hit
+    |> if(hit == 1)
+        | then -> n
+        | else |> arm-head-node(arm, n: n + 1, nodecount, nodearms, nodeedgefrom): r -> r
+
+// Producer static node of one lowering arm row, derived from lowering rows
+// only: the arm head's continuation edge target. Never reparsed from source.
+tor arm-producer { arm: i64, nodecount: i64, nodearms: [64]i64, nodeedgefrom: [64]i64 } -> i64
+arm-producer = arm-head-node(arm, n: 0, nodecount, nodearms, nodeedgefrom): h
+    |> if(h >= 0)
+        | then |> cap64(n: h): hc
+            |> at64(t: nodeedgefrom, i: hc): p -> p
+        | else -> -1
+
+// Composite delivery match: one lowering arm row matches a delivery only on
+// the pair (producer static node, abstract effect identity). Effect identity
+// alone is never sufficient.
+tor arm-match-at { node: i64, eff: i64, m: i64, armcount: i64, armeffects: [32]i64, nodecount: i64, nodearms: [64]i64, nodeedgefrom: [64]i64 } -> i64
+arm-match-at = switch()
+| [eff < 0 or m >= armcount or m >= 32] -> -1
+| default |> cap32(n: m): mc
+    |> at32(t: armeffects, i: mc): ae
+    |> arm-producer(arm: m, nodecount, nodearms, nodeedgefrom): prod
+    |> if(ae == eff and prod == node)
+        | then -> m
+        | else |> arm-match-at(node, eff, m: m + 1, armcount, armeffects, nodecount, nodearms, nodeedgefrom): r -> r
+
+// Activation payload join: the activation row carrying this generation key
+// holds the exact opaque delivery payload denotation for that activation.
+tor activation-denotation-for { key: i64, i: i64, activationcount: i64, activationkeys: [64]i64, activationdenotations: [64]i64 } -> i64
+activation-denotation-for = switch()
+| [key < 0 or i >= activationcount or i >= 64] -> -1
+| default |> cap64(n: i): ic
+    |> at64(t: activationkeys, i: ic): ak
+    |> at64(t: activationdenotations, i: ic): ad
+    |> if(ak == key)
+        | then -> ad
+        | else |> activation-denotation-for(key, i: i + 1, activationcount, activationkeys, activationdenotations): r -> r
+
+// Generation key of one resolution edge: an introducing invocation inside an
+// effect arm resolves only against the consuming instance's own generation;
+// every other introduction is activationless static evidence keyed -1.
+tor resolution-gen { resinv: i64, currentgen: i64, nodearms: [64]i64, armkinds: [32]i64 } -> i64
+resolution-gen = switch()
+| [resinv < 0] -> -1
+| default |> cap64(n: resinv): rc
+    |> at64(t: nodearms, i: rc): rarm
+    |> armkind-at(rows: armkinds, arm: rarm): rkind
+    |> if(rkind == 1)
+        | then -> currentgen
+        | else -> -1
+
+// Arm-payload resolution split by arm kind: inside an effect arm the payload
+// is the current activation's delivery payload; inside a terminal outcome
+// arm it is the producer terminal receipt keyed activationless.
+tor payload-denot { resarm: i64, armkinds: [32]i64, currentgen: i64, activationcount: i64, activationkeys: [64]i64, activationdenotations: [64]i64, resinv: i64, receiptcount: i64, receiptnodes: [8]i64, receiptactivations: [8]i64, receiptdenotations: [8]i64 } -> i64
+payload-denot = armkind-at(rows: armkinds, arm: resarm): rk
+    |> if(rk == 1)
+        | then |> activation-denotation-for(key: currentgen, i: 0, activationcount, activationkeys, activationdenotations): p -> p
+        | else |> receipt-for(node: resinv, key: -1, r: 0, receiptcount, receiptnodes, receiptactivations, receiptdenotations): p -> p
+
+// Instance row lookup: the pair (static node, generation) is unique in the
+// instance schedule, so the first hit is the only instance.
+tor instance-row-for { node: i64, gen: i64, i: i64, instancecount: i64, instancenodes: [64]i64, instanceactivations: [64]i64 } -> i64
+instance-row-for = switch()
+| [node < 0 or i >= instancecount or i >= 64] -> -1
+| default |> cap64(n: i): ic
+    |> at64(t: instancenodes, i: ic): inn
+    |> at64(t: instanceactivations, i: ic): ia
+    |> if(inn == node and ia == gen)
+        | then -> i
+        | else |> instance-row-for(node, gen, i: i + 1, instancecount, instancenodes, instanceactivations): r -> r
+
+// Continuation edges inside one arm share the instance generation; every
+// edge leaving the arm targets activationless static work keyed -1.
+tor edge-gen-for { edgearm: i64, nodearm: i64, gen: i64 } -> i64
+edge-gen-for = switch()
+| [nodearm != -1 and edgearm == nodearm] -> gen
+| default -> -1
+
+// Lowering argument rows are scan-ordered by owning static node in
+// contiguous runs. The instance scan re-reads the same static rows once per
+// activation generation, so the owned-run starting edge is derived per
+// instance rather than consumed by a moving cursor.
+tor arg-base-for { ri: i64, i: i64, argcount: i64, argnodes: [64]i64 } -> i64
+arg-base-for = switch()
+| [i >= argcount or i >= 64] -> 0
+| default |> cap64(n: i): ic
+    |> at64(t: argnodes, i: ic): owner
+    |> if(owner == ri)
+        | then -> i
+        | else |> arg-base-for(ri, i: i + 1, argcount, argnodes): r -> r
+
+// Delivery matching and generation minting. Deliveries are scanned in input
+// row order — transport order — never reordered by producer ordinal. Each
+// matched delivery mints the next dense evaluator-local generation key and
+// emits one activation row preserving producer node, effect identity,
+// ordinal, payload denotation, and tag unchanged. An unmatched delivery does
+// not disappear: it emits activation-correlation failure evidence (class 4,
+// lane-internal integer encoding, not final SPEC vocabulary) keyed -1
+// because no activation was legitimately minted. Correlation failures are
+// input/protocol mismatch evidence only; they do not poison any item.
+tor match-deliveries { deliverycount: i64, deliverynodes: [16]i64, deliveryeffects: [16]i64, deliveryordinals: [16]i64, deliverydenotations: [16]i64, deliverytags: [16]i64, armeffects: [32]i64, armcount: i64, nodecount: i64, nodearms: [64]i64, nodeedgefrom: [64]i64 } -> { activationcount: i64, activationnodes: [64]i64, activationeffects: [64]i64, activationordinals: [64]i64, activationkeys: [64]i64, activationarms: [64]i64, activationdenotations: [64]i64, activationtags: [64]i64, correlcount: i64, correlnodes: [64]i64, correlclasses: [64]i64, firstarm: i64, multiarm: i64 }
+match-deliveries = zero64(): z0
+    |> capture { activationcount: 0[i64], activationnodes: z0, activationeffects: z0, activationordinals: z0, activationkeys: z0, activationarms: z0, activationdenotations: z0, activationtags: z0, correlcount: 0[i64], correlnodes: z0, correlclasses: z0, firstarm: -1[i64], multiarm: 0[i64] }
+    ! as a |> for(0..@as(usize, @intCast(deliverycount)))
+        ! each du |> cap16(n: @as(i64, @intCast(du))): drow
+            |> at16(t: deliverynodes, i: drow): dnode
+            |> at16(t: deliveryeffects, i: drow): deff
+            |> at16(t: deliveryordinals, i: drow): dord
+            |> at16(t: deliverydenotations, i: drow): dden
+            |> at16(t: deliverytags, i: drow): dtag
+            |> arm-match-at(node: dnode, eff: deff, m: 0, armcount, armeffects, nodecount, nodearms, nodeedgefrom): matcharm
+            |> pos-fit(m: matcharm): matchfit
+            |> cap64(n: a.activationcount): arow
+            |> cap64(n: a.correlcount): crow
+            |> captured {
+                activationcount: a.activationcount + matchfit,
+                activationnodes[@as(usize, @intCast(arow))]: a.activationnodes[@as(usize, @intCast(arow))] * (1 - matchfit) + dnode * matchfit,
+                activationeffects[@as(usize, @intCast(arow))]: a.activationeffects[@as(usize, @intCast(arow))] * (1 - matchfit) + deff * matchfit,
+                activationordinals[@as(usize, @intCast(arow))]: a.activationordinals[@as(usize, @intCast(arow))] * (1 - matchfit) + dord * matchfit,
+                activationkeys[@as(usize, @intCast(arow))]: a.activationkeys[@as(usize, @intCast(arow))] * (1 - matchfit) + a.activationcount * matchfit,
+                activationarms[@as(usize, @intCast(arow))]: a.activationarms[@as(usize, @intCast(arow))] * (1 - matchfit) + matcharm * matchfit,
+                activationdenotations[@as(usize, @intCast(arow))]: a.activationdenotations[@as(usize, @intCast(arow))] * (1 - matchfit) + dden * matchfit,
+                activationtags[@as(usize, @intCast(arow))]: a.activationtags[@as(usize, @intCast(arow))] * (1 - matchfit) + dtag * matchfit,
+                correlcount: a.correlcount + (1 - matchfit),
+                correlnodes[@as(usize, @intCast(crow))]: a.correlnodes[@as(usize, @intCast(crow))] * matchfit + dnode * (1 - matchfit),
+                correlclasses[@as(usize, @intCast(crow))]: a.correlclasses[@as(usize, @intCast(crow))] * matchfit + 4 * (1 - matchfit),
+                firstarm: if(a.firstarm == -1 and matcharm >= 0) matcharm else a.firstarm,
+                multiarm: if(matcharm >= 0 and a.firstarm != -1 and matcharm != a.firstarm) 1 else a.multiarm
+            }
+    | captured r -> { r.activationcount, r.activationnodes, r.activationeffects, r.activationordinals, r.activationkeys, r.activationarms, r.activationdenotations, r.activationtags, r.correlcount, r.correlnodes, r.correlclasses, r.firstarm, r.multiarm }
+
+// Terminal-order topology half: a terminal outcome arm fed by the same
+// producer whose static body position precedes the matched effect arm body
+// would make in-place expansion violate the causal protocol rule that
+// deliveries precede the terminal outcome. Ordering there is not derivable.
+tor terminal-before-arm { targetprod: i64, targethead: i64, t: i64, armcount: i64, armkinds: [32]i64, nodecount: i64, nodearms: [64]i64, nodeedgefrom: [64]i64 } -> i64
+terminal-before-arm = switch()
+| [t >= armcount or t >= 32] -> 0
+| default |> cap32(n: t): tc
+    |> at32(t: armkinds, i: tc): tkind
+    |> arm-producer(arm: t, nodecount, nodearms, nodeedgefrom): tprod
+    |> arm-head-node(arm: t, n: 0, nodecount, nodearms, nodeedgefrom): thead
+    |> if(tkind == 0 and tprod == targetprod and thead != -1 and thead < targethead)
+        | then -> 1
+        | else |> terminal-before-arm(targetprod, targethead, t: t + 1, armcount, armkinds, nodecount, nodearms, nodeedgefrom): r -> r
+
+// Unsupported-ordering topology evidence, lane-internal class 5. Under the
+// ruled option-3 surface the evaluator supports the canonical
+// single-producer vertical: all matched activations share one effect arm,
+// and no same-producer terminal body statically precedes the matched effect
+// arm body. Matched activations spanning distinct arms — one producer or
+// many — have no derivable ordering and loud-fail rather than guessing.
+tor topology-fail { multiarm: i64, firstarm: i64, armcount: i64, armkinds: [32]i64, nodecount: i64, nodearms: [64]i64, nodeedgefrom: [64]i64 } -> i64
+topology-fail = switch()
+| [multiarm == 1] -> 1
+| [firstarm < 0] -> 0
+| default |> arm-producer(arm: firstarm, nodecount, nodearms, nodeedgefrom): prod
+    |> arm-head-node(arm: firstarm, n: 0, nodecount, nodearms, nodeedgefrom): head
+    |> terminal-before-arm(targetprod: prod, targethead: head, t: 0, armcount, armkinds, nodecount, nodearms, nodeedgefrom): v -> v
+
+// Instance schedule builder. Static lowering rows expand into (node,
+// generation) instances in evaluator-owned dispatch-decision order:
+// activationless static and terminal nodes yield one (node, -1) instance in
+// static schedule position; the head of a matched effect arm expands in
+// place into generation groups, each generation emitting the whole arm body
+// in static order before the next generation begins. Nonmatching effect
+// arms yield no instances — neither dispatch nor latent failure evidence.
+// An unsupported topology yields an empty schedule: the class-5 failure row
+// is the whole honest evaluation record for that input.
+tor expand-instances { nodecount: i64, nodearms: [64]i64, nodeedgefrom: [64]i64, armkinds: [32]i64, activationcount: i64, activationarms: [64]i64, activationkeys: [64]i64, topologyfail: i64 } -> { instancecount: i64, instancenodes: [64]i64, instanceactivations: [64]i64 }
+expand-instances = zero64(): z0
+    |> pass64(n: activationcount * nodecount): paircount
+    |> capture { instancecount: 0[i64], instancenodes: z0, instanceactivations: z0 }
+    ! as a |> for(0..@as(usize, @intCast(nodecount)))
+        ! each nu |> cap64(n: @as(i64, @intCast(nu))): n
+            |> at64(t: nodearms, i: n): narm
+            |> armkind-at(rows: armkinds, arm: narm): nkind
+            |> at64(t: nodeedgefrom, i: n): nef
+            |> arm-head-hit(na: narm, arm: narm, ef: nef, nodearms): headhit
+            |> static-inst-fit(narm, nkind): sfit0
+            |> pass64(n: sfit0 * (1 - topologyfail)): sfit
+            |> eq-fit(a: nkind, b: 1): kindfit
+            |> cap64(n: a.instancecount): srow
+            |> captured {
+                instancecount: a.instancecount + sfit,
+                instancenodes[@as(usize, @intCast(srow))]: a.instancenodes[@as(usize, @intCast(srow))] * (1 - sfit) + n * sfit,
+                instanceactivations[@as(usize, @intCast(srow))]: a.instanceactivations[@as(usize, @intCast(srow))] * (1 - sfit) + -1 * sfit
+            }
+            |> for(0..@as(usize, @intCast(paircount)))
+                ! each pu |> cap64(n: @as(i64, @intCast(pu))): pair
+                    |> pass64(n: @divTrunc(pair, nodecount)): airaw
+                    |> cap64(n: airaw): ai
+                    |> pass64(n: @mod(pair, nodecount)): miraw
+                    |> cap64(n: miraw): mi
+                    |> at64(t: activationarms, i: ai): aarm
+                    |> at64(t: activationkeys, i: ai): akey
+                    |> at64(t: nodearms, i: mi): marm
+                    |> eq-fit(a: aarm, b: narm): armfit
+                    |> eq-fit(a: marm, b: narm): memfit
+                    |> pass64(n: headhit * (1 - topologyfail) * kindfit * armfit * memfit): efit
+                    |> cap64(n: a.instancecount): erow
+                    |> captured {
+                        instancecount: a.instancecount + efit,
+                        instancenodes[@as(usize, @intCast(erow))]: a.instancenodes[@as(usize, @intCast(erow))] * (1 - efit) + mi * efit,
+                        instanceactivations[@as(usize, @intCast(erow))]: a.instanceactivations[@as(usize, @intCast(erow))] * (1 - efit) + akey * efit
+                    }
+    | captured r -> { r.instancecount, r.instancenodes, r.instanceactivations }
+
 tor zero-eval { } -> { dispatchnodes: [64]i64, dispatchcaps: [64]i64, dargdispatch: [64]i64, dargfieldrows: [64]i64, dargdenotations: [64]i64, dargaccessbasedenotations: [64]i64, dargaccessfieldstarts: [64]i64, dargaccessfieldends: [64]i64, dargaccessfieldcounts: [64]i64, bindnodes: [64]i64, bindnamestarts: [64]i64, bindnameends: [64]i64, binddenotations: [64]i64, failurenodes: [64]i64, failureclasses: [64]i64, faileditems: [16]i64 }
 zero-eval -> { dispatchnodes: [64]i64{ 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0 }, dispatchcaps: [64]i64{ 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0 }, dargdispatch: [64]i64{ 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0 }, dargfieldrows: [64]i64{ 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0 }, dargdenotations: [64]i64{ 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0 }, dargaccessbasedenotations: [64]i64{ 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0 }, dargaccessfieldstarts: [64]i64{ 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0 }, dargaccessfieldends: [64]i64{ 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0 }, dargaccessfieldcounts: [64]i64{ 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0 }, bindnodes: [64]i64{ 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0 }, bindnamestarts: [64]i64{ 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0 }, bindnameends: [64]i64{ 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0 }, binddenotations: [64]i64{ 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0 }, failurenodes: [64]i64{ 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0 }, failureclasses: [64]i64{ 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0 }, faileditems: [16]i64{ 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0 } }
 
-// Evaluate one source turn into the flat dispatch-decision record. The
-// schedule is lowering's node order exactly — evaluation owns schedule
-// order, resolution, value flow, and item-local stopping, never effects.
-pub tor evaluate { source: string, mode: i64, captext: string, capcount: i64, capnamestarts: [8]i64, capnameends: [8]i64, capfieldbase: [8]i64, capfieldcounts: [8]i64, capfieldtext: string, fieldnamestarts: [8]i64, fieldnameends: [8]i64, receiptcount: i64, receiptnodes: [8]i64, receiptdenotations: [8]i64, receiptoutcomes: [8]i64, armoutcomes: [32]i64 } -> { dispatchcount: i64, dispatchnodes: [64]i64, dispatchcaps: [64]i64, dispatchactivations: [64]i64, outcomecount: i64, outcomenodes: [64]i64, outcomeidentities: [64]i64, outcomearms: [64]i64, outcomedenotations: [64]i64, dargcount: i64, dargdispatch: [64]i64, dargfieldrows: [64]i64, dargkinds: [64]i64, dargdenotations: [64]i64, dargaccessbasedenotations: [64]i64, dargaccessfieldstarts: [64]i64, dargaccessfieldends: [64]i64, dargaccessfieldcounts: [64]i64, dargaccesssegmentcount: i64, dargaccesssegmentarguments: [64]i64, dargaccesssegmentordinals: [64]i64, dargaccesssegmentstarts: [64]i64, dargaccesssegmentends: [64]i64, dargaccesssegmentoverflow: i64, bindcount: i64, bindnodes: [64]i64, bindnamestarts: [64]i64, bindnameends: [64]i64, binddenotations: [64]i64, bindactivations: [64]i64, failurecount: i64, failurenodes: [64]i64, failureclasses: [64]i64, failureactivations: [64]i64 }
+// Evaluate one source turn into the flat dispatch-decision record. The scan
+// iterates the instance schedule — (static node, activation generation)
+// pairs in evaluator-owned dispatch-decision order — never the static
+// lowering rows directly. Evaluation owns matching, generation minting,
+// instance expansion/order under the ruled single-producer vertical,
+// generation-keyed resolution, dispatch/binding/failure evidence, and
+// terminal-outcome routing; it never owns transport, invocation, or effects.
+pub tor evaluate { source: string, mode: i64, captext: string, capcount: i64, capnamestarts: [8]i64, capnameends: [8]i64, capfieldbase: [8]i64, capfieldcounts: [8]i64, capfieldtext: string, fieldnamestarts: [8]i64, fieldnameends: [8]i64, receiptcount: i64, receiptnodes: [8]i64, receiptdenotations: [8]i64, receiptoutcomes: [8]i64, armoutcomes: [32]i64, deliverycount: i64, deliverynodes: [16]i64, deliveryeffects: [16]i64, deliveryordinals: [16]i64, deliverydenotations: [16]i64, deliverytags: [16]i64, armeffects: [32]i64, receiptactivations: [8]i64 } -> { dispatchcount: i64, dispatchnodes: [64]i64, dispatchcaps: [64]i64, dispatchactivations: [64]i64, activationcount: i64, activationnodes: [64]i64, activationeffects: [64]i64, activationordinals: [64]i64, activationkeys: [64]i64, activationarms: [64]i64, activationdenotations: [64]i64, activationtags: [64]i64, outcomecount: i64, outcomenodes: [64]i64, outcomeidentities: [64]i64, outcomearms: [64]i64, outcomedenotations: [64]i64, dargcount: i64, dargdispatch: [64]i64, dargfieldrows: [64]i64, dargkinds: [64]i64, dargdenotations: [64]i64, dargaccessbasedenotations: [64]i64, dargaccessfieldstarts: [64]i64, dargaccessfieldends: [64]i64, dargaccessfieldcounts: [64]i64, dargaccesssegmentcount: i64, dargaccesssegmentarguments: [64]i64, dargaccesssegmentordinals: [64]i64, dargaccesssegmentstarts: [64]i64, dargaccesssegmentends: [64]i64, dargaccesssegmentoverflow: i64, bindcount: i64, bindnodes: [64]i64, bindnamestarts: [64]i64, bindnameends: [64]i64, binddenotations: [64]i64, bindactivations: [64]i64, failurecount: i64, failurenodes: [64]i64, failureclasses: [64]i64, failureactivations: [64]i64 }
 
 evaluate = aburo/lowering:lower(source, mode): l
+    |> match-deliveries(deliverycount, deliverynodes, deliveryeffects, deliveryordinals, deliverydenotations, deliverytags, armeffects, l.armcount, l.nodecount, l.nodearms, l.nodeedgefrom): m
+    |> arm-producer(arm: m.firstarm, l.nodecount, l.nodearms, l.nodeedgefrom): topoproducer
+    |> topology-fail(m.multiarm, m.firstarm, l.armcount, l.armkinds, l.nodecount, l.nodearms, l.nodeedgefrom): topofail
+    |> expand-instances(l.nodecount, l.nodearms, l.nodeedgefrom, l.armkinds, m.activationcount, m.activationarms, m.activationkeys, topologyfail: topofail): x
+    |> scanbound64(n: x.instancecount): scanbound
     |> zero-eval(): z
-    |> capture { dispatchcount: 0[i64], outcomecount: 0[i64], dargcount: 0[i64], bindcount: 0[i64], failurecount: 0[i64], argcursor: 0[i64], dargaccesssegmentcount: 0[i64], dargaccesssegmentoverflow: 0[i64], dargaccesssegmentarguments: z.dargaccessfieldcounts, dargaccesssegmentordinals: z.dargaccessfieldcounts, dargaccesssegmentstarts: z.dargaccessfieldcounts, dargaccesssegmentends: z.dargaccessfieldcounts, outcomenodes: z.dispatchnodes, outcomeidentities: z.dispatchnodes, outcomearms: z.dispatchnodes, outcomedenotations: z.dispatchnodes, nodeselected: z.dispatchnodes, producerarmplus: z.dispatchnodes, z.dispatchnodes, z.dispatchcaps, dispatchactivations: z.dispatchnodes, z.dargdispatch, z.dargfieldrows, dargkinds: z.dargdenotations, z.dargdenotations, z.dargaccessbasedenotations, z.dargaccessfieldstarts, z.dargaccessfieldends, z.dargaccessfieldcounts, z.bindnodes, z.bindnamestarts, z.bindnameends, z.binddenotations, bindactivations: z.dispatchnodes, z.failurenodes, z.failureclasses, failureactivations: z.dispatchnodes, z.faileditems }
-    ! as a |> for(0..@as(usize, @intCast(l.nodecount)))
-        ! each iu |> cap64(n: @as(i64, @intCast(iu))): ri
+    |> neg64(): negact
+    |> cap64(n: m.correlcount): correlcap
+    |> set64c(xs: m.correlnodes, index: correlcap, value: topoproducer): prefailnodes
+    |> set64c(xs: m.correlclasses, index: correlcap, value: 5): prefailclasses
+    |> capture { dispatchcount: 0[i64], outcomecount: 0[i64], dargcount: 0[i64], bindcount: 0[i64], failurecount: m.correlcount + topofail, dargaccesssegmentcount: 0[i64], dargaccesssegmentoverflow: 0[i64], dargaccesssegmentarguments: z.dargaccessfieldcounts, dargaccesssegmentordinals: z.dargaccessfieldcounts, dargaccesssegmentstarts: z.dargaccessfieldcounts, dargaccesssegmentends: z.dargaccessfieldcounts, outcomenodes: z.dispatchnodes, outcomeidentities: z.dispatchnodes, outcomearms: z.dispatchnodes, outcomedenotations: z.dispatchnodes, nodeselected: z.dispatchnodes, producerarmplus: z.dispatchnodes, z.dispatchnodes, z.dispatchcaps, dispatchactivations: z.dispatchnodes, z.dargdispatch, z.dargfieldrows, dargkinds: z.dargdenotations, z.dargdenotations, z.dargaccessbasedenotations, z.dargaccessfieldstarts, z.dargaccessfieldends, z.dargaccessfieldcounts, z.bindnodes, z.bindnamestarts, z.bindnameends, z.binddenotations, bindactivations: z.dispatchnodes, failurenodes: prefailnodes, failureclasses: prefailclasses, failureactivations: negact, z.faileditems }
+    ! as a |> for(0..@as(usize, @intCast(scanbound)))
+        ! each iu |> cap64(n: @as(i64, @intCast(iu))): ii
+            |> at64(t: x.instancenodes, i: ii): ri
+            |> at64(t: x.instanceactivations, i: ii): gen
             |> at64(t: l.nodeitems, i: ri): itemraw
             |> cap16(n: itemraw): itemcap
             |> at16(t: a.faileditems, i: itemcap): itemfailed
             |> at64(t: l.nodearms, i: ri): nodearm
+            |> armkind-at(rows: l.armkinds, arm: nodearm): nodearmkind
             |> at64(t: l.nodeedgefrom, i: ri): edgefrom
             |> edge-arm-at(rows: l.nodearms, edge: edgefrom): edgearm
-            |> edge-selected-at(rows: a.nodeselected, edge: edgefrom): edgeselected
-            |> edge-selected-at(rows: a.producerarmplus, edge: edgefrom): producerarmplus
-            |> route-arm(nodearm, edgefrom, edgearm, edgeselected, producerarmplus): routefit
+            |> edge-gen-for(edgearm, nodearm, gen): edgegen
+            |> instance-row-for(node: edgefrom, gen: edgegen, i: 0, x.instancecount, x.instancenodes, x.instanceactivations): edgeinstance
+            |> edge-selected-at(rows: a.nodeselected, edge: edgeinstance): edgeselected
+            |> edge-selected-at(rows: a.producerarmplus, edge: edgeinstance): producerarmplus
+            |> route-arm(nodearm, armkind: nodearmkind, edgefrom, edgearm, edgeselected, producerarmplus): routefit
             |> at64(t: l.nodeverbstarts, i: ri): vstart
             |> at64(t: l.nodeverbends, i: ri): vend
             |> cap-resolve(source, captext, vstart, vend, c: 0, capcount, capnamestarts, capnameends): caprow
             |> cap8v(n: caprow): caprowclamp
-            |> pass64(n: a.argcursor): argbase
-            |> node-arg-check(source, capfieldtext, nodes: l.argnodes, l.argcount, index: argbase, ri, caprowclamp, capfieldbase, capfieldcounts, fieldnamestarts, fieldnameends, valkinds: l.argvaluekinds, resolveinvocations: l.argresolveinvocations, resolvearms: l.argresolvearms, labelstarts: l.arglabelstarts, labelends: l.arglabelends, a.bindcount, a.bindnodes, a.binddenotations, receiptcount, receiptnodes, receiptdenotations): argcheck
+            |> arg-base-for(ri, i: 0, l.argcount, l.argnodes): argbase
+            |> node-arg-check(source, capfieldtext, nodes: l.argnodes, l.argcount, index: argbase, ri, caprowclamp, capfieldbase, capfieldcounts, fieldnamestarts, fieldnameends, valkinds: l.argvaluekinds, resolveinvocations: l.argresolveinvocations, resolvearms: l.argresolvearms, labelstarts: l.arglabelstarts, labelends: l.arglabelends, a.bindcount, a.bindnodes, a.bindactivations, a.binddenotations, receiptcount, receiptnodes, receiptactivations, receiptdenotations, currentgen: gen, l.nodearms, l.armkinds, m.activationcount, m.activationkeys, m.activationdenotations): argcheck
             |> any-positive(n: argcheck.count): hasarg
             |> pass64(n: argcheck.unres): unres
             |> pass64(n: argcheck.fieldmissing): fieldmissing
@@ -440,8 +750,8 @@ evaluate = aburo/lowering:lower(source, mode): l
             |> at64(t: l.nodebindingkinds, i: ri): bkind
             |> at64(t: l.nodealiasstarts, i: ri): alstart
             |> at64(t: l.nodealiasends, i: ri): alend
-            |> receipt-for(node: ri, r: 0, receiptcount, receiptnodes, receiptdenotations): rdenot
-            |> receipt-outcome-for(node: ri, r: 0, receiptcount, receiptnodes, receiptoutcomes): outcomeidentity
+            |> receipt-for(node: ri, key: gen, r: 0, receiptcount, receiptnodes, receiptactivations, receiptdenotations): rdenot
+            |> receipt-outcome-for(node: ri, key: gen, r: 0, receiptcount, receiptnodes, receiptactivations, receiptoutcomes): outcomeidentity
             |> arm-for-outcome(identity: outcomeidentity, row: 0, armoutcomes): outcomearm
             |> outcome-fit(nodearm, outcome: outcomeidentity, dispfit): outcomefit
             |> bind-fit(dispfit, bkind, rdenot): bindfit
@@ -451,8 +761,9 @@ evaluate = aburo/lowering:lower(source, mode): l
                     |> at64(t: l.argvaluekinds, i: acur): valkind
                     |> at64(t: l.argresolveinvocations, i: acur): resinv
                     |> at64(t: l.argresolvearms, i: acur): resarm
-                    |> receipt-for(node: resinv, r: 0, receiptcount, receiptnodes, receiptdenotations): payloaddenot
-                    |> bind-for(node: resinv, b: 0, a.bindcount, a.bindnodes, a.binddenotations): binddenot
+                    |> resolution-gen(resinv, currentgen: gen, l.nodearms, l.armkinds): reskey
+                    |> payload-denot(resarm, l.armkinds, currentgen: gen, m.activationcount, m.activationkeys, m.activationdenotations, resinv, receiptcount, receiptnodes, receiptactivations, receiptdenotations): payloaddenot
+                    |> bind-for(node: resinv, key: reskey, b: 0, a.bindcount, a.bindnodes, a.bindactivations, a.binddenotations): binddenot
                     |> resolved-denot(resarm, payloaddenot, binddenot): introdenot
                     |> at64(t: l.argvaluestarts, i: acur): literalstart
                     |> at64(t: l.argvalueends, i: acur): literalend
@@ -476,7 +787,6 @@ evaluate = aburo/lowering:lower(source, mode): l
                     |> cap64(n: a.dargcount): da
                     |> captured {
                         dargcount: a.dargcount + dargfit,
-                        argcursor: a.argcursor + rowhit,
                         dargaccesssegmentcount: segs.count,
                         dargaccesssegmentoverflow: segs.overflow,
                         dargaccesssegmentarguments: segs.arguments,
@@ -503,21 +813,21 @@ evaluate = aburo/lowering:lower(source, mode): l
                 failurecount: a.failurecount + fail,
                 dispatchnodes[@as(usize, @intCast(di))]: a.dispatchnodes[@as(usize, @intCast(di))] * (1 - dispfit) + ri * dispfit,
                 dispatchcaps[@as(usize, @intCast(di))]: a.dispatchcaps[@as(usize, @intCast(di))] * (1 - dispfit) + caprow * dispfit,
-                dispatchactivations[@as(usize, @intCast(di))]: a.dispatchactivations[@as(usize, @intCast(di))] * (1 - dispfit) + -1 * dispfit,
+                dispatchactivations[@as(usize, @intCast(di))]: a.dispatchactivations[@as(usize, @intCast(di))] * (1 - dispfit) + gen * dispfit,
                 outcomenodes[@as(usize, @intCast(oc))]: a.outcomenodes[@as(usize, @intCast(oc))] * (1 - outcomefit) + ri * outcomefit,
                 outcomeidentities[@as(usize, @intCast(oc))]: a.outcomeidentities[@as(usize, @intCast(oc))] * (1 - outcomefit) + outcomeidentity * outcomefit,
                 outcomearms[@as(usize, @intCast(oc))]: a.outcomearms[@as(usize, @intCast(oc))] * (1 - outcomefit) + outcomearm * outcomefit,
                 outcomedenotations[@as(usize, @intCast(oc))]: a.outcomedenotations[@as(usize, @intCast(oc))] * (1 - outcomefit) + rdenot * outcomefit,
-                nodeselected[@as(usize, @intCast(ri))]: a.nodeselected[@as(usize, @intCast(ri))] * (1 - routefit) + routefit,
-                producerarmplus[@as(usize, @intCast(ri))]: a.producerarmplus[@as(usize, @intCast(ri))] * (1 - outcomefit) + (outcomearm + 1) * outcomefit,
+                nodeselected[@as(usize, @intCast(ii))]: a.nodeselected[@as(usize, @intCast(ii))] * (1 - routefit) + routefit,
+                producerarmplus[@as(usize, @intCast(ii))]: a.producerarmplus[@as(usize, @intCast(ii))] * (1 - outcomefit) + (outcomearm + 1) * outcomefit,
                 bindnodes[@as(usize, @intCast(bi))]: a.bindnodes[@as(usize, @intCast(bi))] * (1 - bindfit) + ri * bindfit,
                 bindnamestarts[@as(usize, @intCast(bi))]: a.bindnamestarts[@as(usize, @intCast(bi))] * (1 - bindfit) + alstart * bindfit,
                 bindnameends[@as(usize, @intCast(bi))]: a.bindnameends[@as(usize, @intCast(bi))] * (1 - bindfit) + alend * bindfit,
                 binddenotations[@as(usize, @intCast(bi))]: a.binddenotations[@as(usize, @intCast(bi))] * (1 - bindfit) + rdenot * bindfit,
-                bindactivations[@as(usize, @intCast(bi))]: a.bindactivations[@as(usize, @intCast(bi))] * (1 - bindfit) + -1 * bindfit,
+                bindactivations[@as(usize, @intCast(bi))]: a.bindactivations[@as(usize, @intCast(bi))] * (1 - bindfit) + gen * bindfit,
                 failurenodes[@as(usize, @intCast(fr))]: a.failurenodes[@as(usize, @intCast(fr))] * (1 - fail) + ri * fail,
                 failureclasses[@as(usize, @intCast(fr))]: a.failureclasses[@as(usize, @intCast(fr))] * (1 - fail) + failclass * fail,
-                failureactivations[@as(usize, @intCast(fr))]: a.failureactivations[@as(usize, @intCast(fr))] * (1 - fail) + -1 * fail,
+                failureactivations[@as(usize, @intCast(fr))]: a.failureactivations[@as(usize, @intCast(fr))] * (1 - fail) + gen * fail,
                 faileditems[@as(usize, @intCast(itemcap))]: a.faileditems[@as(usize, @intCast(itemcap))] * (1 - fail) + fail
             }
-    | captured r -> { r.dispatchcount, r.dispatchnodes, r.dispatchcaps, r.dispatchactivations, r.outcomecount, r.outcomenodes, r.outcomeidentities, r.outcomearms, r.outcomedenotations, r.dargcount, r.dargdispatch, r.dargfieldrows, r.dargkinds, r.dargdenotations, r.dargaccessbasedenotations, r.dargaccessfieldstarts, r.dargaccessfieldends, r.dargaccessfieldcounts, r.dargaccesssegmentcount, r.dargaccesssegmentarguments, r.dargaccesssegmentordinals, r.dargaccesssegmentstarts, r.dargaccesssegmentends, r.dargaccesssegmentoverflow, r.bindcount, r.bindnodes, r.bindnamestarts, r.bindnameends, r.binddenotations, r.bindactivations, r.failurecount, r.failurenodes, r.failureclasses, r.failureactivations }
+    | captured r -> { r.dispatchcount, r.dispatchnodes, r.dispatchcaps, r.dispatchactivations, m.activationcount, m.activationnodes, m.activationeffects, m.activationordinals, m.activationkeys, m.activationarms, m.activationdenotations, m.activationtags, r.outcomecount, r.outcomenodes, r.outcomeidentities, r.outcomearms, r.outcomedenotations, r.dargcount, r.dargdispatch, r.dargfieldrows, r.dargkinds, r.dargdenotations, r.dargaccessbasedenotations, r.dargaccessfieldstarts, r.dargaccessfieldends, r.dargaccessfieldcounts, r.dargaccesssegmentcount, r.dargaccesssegmentarguments, r.dargaccesssegmentordinals, r.dargaccesssegmentstarts, r.dargaccesssegmentends, r.dargaccesssegmentoverflow, r.bindcount, r.bindnodes, r.bindnamestarts, r.bindnameends, r.binddenotations, r.bindactivations, r.failurecount, r.failurenodes, r.failureclasses, r.failureactivations }
