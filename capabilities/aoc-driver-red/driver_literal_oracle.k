@@ -25,10 +25,6 @@ std/runtime:register(scope: "driver-literal-probe") {
     combine
 }
 
-
-tor deliveryzero16-t { } -> [16]i64
-deliveryzero16-t -> [16]i64{ 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0 }
-
 tor armeffectsnone-t { } -> [32]i64
 armeffectsnone-t -> [32]i64{ -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1 }
 
@@ -53,12 +49,12 @@ fieldnameends-t -> [8]i64{ 5, 6, 7, 0, 0, 0, 0, 0 }
 tor armoutcomes-none-t { } -> [32]i64
 armoutcomes-none-t -> [32]i64{ -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1 }
 
-capnamestarts-t(): v0 |> capnameends-t(): v1 |> capfieldbase-t(): v2 |> capfieldcounts-t(): v3 |> fieldnamestarts-t(): v4 |> fieldnameends-t(): v5 |> armoutcomes-none-t(): ao |> deliveryzero16-t(): dz |> armeffectsnone-t(): ae |> aburo/driver:run(source: "consume(value: 777)", scope: "driver-literal-probe", captext: "consumecombine", capcount: 2, capnamestarts: v0, capnameends: v1, capfieldbase: v2, capfieldcounts: v3, capfieldtext: "valueab", fieldnamestarts: v4, fieldnameends: v5, armoutcomes: ao, deliverycount: 0, deliverynodes: dz, deliveryeffects: dz, deliveryordinals: dz, deliverydenotations: dz, deliverytags: dz, armeffects: ae): r
+capnamestarts-t(): v0 |> capnameends-t(): v1 |> capfieldbase-t(): v2 |> capfieldcounts-t(): v3 |> fieldnamestarts-t(): v4 |> fieldnameends-t(): v5 |> armoutcomes-none-t(): ao |> armeffectsnone-t(): ae |> aburo/driver:run(source: "consume(value: 777)", scope: "driver-literal-probe", captext: "consumecombine", capcount: 2, capnamestarts: v0, capnameends: v1, capfieldbase: v2, capfieldcounts: v3, capfieldtext: "valueab", fieldnamestarts: v4, fieldnameends: v5, armoutcomes: ao, armeffects: ae): r
 |> if(r.complete == 1 and r.invocationcount == 1 and r.receiptplainints[0] == 778)
     | then |> std/io:print.ln("PASS driver literal single 778")
     | else |> std/io:print.ln("RED driver literal single")
 
-capnamestarts-t(): v0 |> capnameends-t(): v1 |> capfieldbase-t(): v2 |> capfieldcounts-t(): v3 |> fieldnamestarts-t(): v4 |> fieldnameends-t(): v5 |> armoutcomes-none-t(): ao |> deliveryzero16-t(): dz |> armeffectsnone-t(): ae |> aburo/driver:run(source: "combine(a: 1, b: 2)", scope: "driver-literal-probe", captext: "consumecombine", capcount: 2, capnamestarts: v0, capnameends: v1, capfieldbase: v2, capfieldcounts: v3, capfieldtext: "valueab", fieldnamestarts: v4, fieldnameends: v5, armoutcomes: ao, deliverycount: 0, deliverynodes: dz, deliveryeffects: dz, deliveryordinals: dz, deliverydenotations: dz, deliverytags: dz, armeffects: ae): r
+capnamestarts-t(): v0 |> capnameends-t(): v1 |> capfieldbase-t(): v2 |> capfieldcounts-t(): v3 |> fieldnamestarts-t(): v4 |> fieldnameends-t(): v5 |> armoutcomes-none-t(): ao |> armeffectsnone-t(): ae |> aburo/driver:run(source: "combine(a: 1, b: 2)", scope: "driver-literal-probe", captext: "consumecombine", capcount: 2, capnamestarts: v0, capnameends: v1, capfieldbase: v2, capfieldcounts: v3, capfieldtext: "valueab", fieldnamestarts: v4, fieldnameends: v5, armoutcomes: ao, armeffects: ae): r
 |> if(r.complete == 1 and r.invocationcount == 1 and r.receiptplainints[0] == 12)
     | then |> std/io:print.ln("PASS driver literal multi 12")
     | else |> std/io:print.ln("RED driver literal multi")

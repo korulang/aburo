@@ -71,10 +71,6 @@ std/runtime:register(scope: "aoc0-driver-red") {
     consume
 }
 
-
-tor deliveryzero16-t { } -> [16]i64
-deliveryzero16-t -> [16]i64{ 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0 }
-
 tor armeffectsnone-t { } -> [32]i64
 armeffectsnone-t -> [32]i64{ -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1 }
 
@@ -99,32 +95,32 @@ fieldnameends-t -> [8]i64{ 5, 0, 0, 0, 0, 0, 0, 0 }
 tor armoutcomes-none-t { } -> [32]i64
 armoutcomes-none-t -> [32]i64{ -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1 }
 
-capnamestarts-t(): v0 |> capnameends-t(): v1 |> capfieldbase-t(): v2 |> capfieldcounts-t(): v3 |> fieldnamestarts-t(): v4 |> fieldnameends-t(): v5 |> armoutcomes-none-t(): ao |> deliveryzero16-t(): dz |> armeffectsnone-t(): ae |> aburo/driver:run(source: "produce(): p |> consume(value: p)", scope: "aoc0-driver-red", captext: "produceconsume", capcount: 2, capnamestarts: v0, capnameends: v1, capfieldbase: v2, capfieldcounts: v3, capfieldtext: "value", fieldnamestarts: v4, fieldnameends: v5, armoutcomes: ao, deliverycount: 0, deliverynodes: dz, deliveryeffects: dz, deliveryordinals: dz, deliverydenotations: dz, deliverytags: dz, armeffects: ae): r
+capnamestarts-t(): v0 |> capnameends-t(): v1 |> capfieldbase-t(): v2 |> capfieldcounts-t(): v3 |> fieldnamestarts-t(): v4 |> fieldnameends-t(): v5 |> armoutcomes-none-t(): ao |> armeffectsnone-t(): ae |> aburo/driver:run(source: "produce(): p |> consume(value: p)", scope: "aoc0-driver-red", captext: "produceconsume", capcount: 2, capnamestarts: v0, capnameends: v1, capfieldbase: v2, capfieldcounts: v3, capfieldtext: "value", fieldnamestarts: v4, fieldnameends: v5, armoutcomes: ao, armeffects: ae): r
 |> if(r.parseverdict == 0 and r.loweringnodecount == 2)
     | then |> std/io:print.ln("PASS A0DRV-001 complete-source-parse-lowered verdict0 schedule2")
     | else |> std/io:print.ln("RED A0DRV-001 parse-or-lowering-evidence-wrong")
 
-capnamestarts-t(): v0 |> capnameends-t(): v1 |> capfieldbase-t(): v2 |> capfieldcounts-t(): v3 |> fieldnamestarts-t(): v4 |> fieldnameends-t(): v5 |> armoutcomes-none-t(): ao |> deliveryzero16-t(): dz |> armeffectsnone-t(): ae |> aburo/driver:run(source: "produce(): p |> consume(value: p)", scope: "aoc0-driver-red", captext: "produceconsume", capcount: 2, capnamestarts: v0, capnameends: v1, capfieldbase: v2, capfieldcounts: v3, capfieldtext: "value", fieldnamestarts: v4, fieldnameends: v5, armoutcomes: ao, deliverycount: 0, deliverynodes: dz, deliveryeffects: dz, deliveryordinals: dz, deliverydenotations: dz, deliverytags: dz, armeffects: ae): r
+capnamestarts-t(): v0 |> capnameends-t(): v1 |> capfieldbase-t(): v2 |> capfieldcounts-t(): v3 |> fieldnamestarts-t(): v4 |> fieldnameends-t(): v5 |> armoutcomes-none-t(): ao |> armeffectsnone-t(): ae |> aburo/driver:run(source: "produce(): p |> consume(value: p)", scope: "aoc0-driver-red", captext: "produceconsume", capcount: 2, capnamestarts: v0, capnameends: v1, capfieldbase: v2, capfieldcounts: v3, capfieldtext: "value", fieldnamestarts: v4, fieldnameends: v5, armoutcomes: ao, armeffects: ae): r
 |> if(r.invocationcount == 2 and r.invocationnodes[0] == 0 and r.invocationcaps[0] == 0 and r.invocationnodes[1] == 1 and r.invocationcaps[1] == 1)
     | then |> std/io:print.ln("PASS A0DRV-002 driver-invoked-exactly-two-new-envelopes node0cap0-then-node1cap1")
     | else |> std/io:print.ln("RED A0DRV-002 invocation-order-or-new-row-selection-wrong")
 
-capnamestarts-t(): v0 |> capnameends-t(): v1 |> capfieldbase-t(): v2 |> capfieldcounts-t(): v3 |> fieldnamestarts-t(): v4 |> fieldnameends-t(): v5 |> armoutcomes-none-t(): ao |> deliveryzero16-t(): dz |> armeffectsnone-t(): ae |> aburo/driver:run(source: "produce(): p |> consume(value: p)", scope: "aoc0-driver-red", captext: "produceconsume", capcount: 2, capnamestarts: v0, capnameends: v1, capfieldbase: v2, capfieldcounts: v3, capfieldtext: "value", fieldnamestarts: v4, fieldnameends: v5, armoutcomes: ao, deliverycount: 0, deliverynodes: dz, deliveryeffects: dz, deliveryordinals: dz, deliverydenotations: dz, deliverytags: dz, armeffects: ae): r
+capnamestarts-t(): v0 |> capnameends-t(): v1 |> capfieldbase-t(): v2 |> capfieldcounts-t(): v3 |> fieldnamestarts-t(): v4 |> fieldnameends-t(): v5 |> armoutcomes-none-t(): ao |> armeffectsnone-t(): ae |> aburo/driver:run(source: "produce(): p |> consume(value: p)", scope: "aoc0-driver-red", captext: "produceconsume", capcount: 2, capnamestarts: v0, capnameends: v1, capfieldbase: v2, capfieldcounts: v3, capfieldtext: "value", fieldnamestarts: v4, fieldnameends: v5, armoutcomes: ao, armeffects: ae): r
 |> if(r.receiptnodes[0] == 0 and r.receiptkinds[0] == 1 and r.receiptplainints[0] == 777 and r.receiptnodes[1] == 1 and r.receiptkinds[1] == 1 and r.receiptplainints[1] == 778)
     | then |> std/io:print.ln("PASS A0DRV-003 tagged-receipt-feedback-plain-int inline777-then-inline778")
     | else |> std/io:print.ln("RED A0DRV-003 tagged-receipt-feedback-wrong")
 
-capnamestarts-t(): v0 |> capnameends-t(): v1 |> capfieldbase-t(): v2 |> capfieldcounts-t(): v3 |> fieldnamestarts-t(): v4 |> fieldnameends-t(): v5 |> armoutcomes-none-t(): ao |> deliveryzero16-t(): dz |> armeffectsnone-t(): ae |> aburo/driver:run(source: "produce(): p |> consume(value: p)", scope: "aoc0-driver-red", captext: "produceconsume", capcount: 2, capnamestarts: v0, capnameends: v1, capfieldbase: v2, capfieldcounts: v3, capfieldtext: "value", fieldnamestarts: v4, fieldnameends: v5, armoutcomes: ao, deliverycount: 0, deliverynodes: dz, deliveryeffects: dz, deliveryordinals: dz, deliverydenotations: dz, deliverytags: dz, armeffects: ae): r
+capnamestarts-t(): v0 |> capnameends-t(): v1 |> capfieldbase-t(): v2 |> capfieldcounts-t(): v3 |> fieldnamestarts-t(): v4 |> fieldnameends-t(): v5 |> armoutcomes-none-t(): ao |> armeffectsnone-t(): ae |> aburo/driver:run(source: "produce(): p |> consume(value: p)", scope: "aoc0-driver-red", captext: "produceconsume", capcount: 2, capnamestarts: v0, capnameends: v1, capfieldbase: v2, capfieldcounts: v3, capfieldtext: "value", fieldnamestarts: v4, fieldnameends: v5, armoutcomes: ao, armeffects: ae): r
 |> if(r.complete == 1 and r.invocationcount == 2)
     | then |> std/io:print.ln("PASS A0DRV-004 driver-continued-after-receipt-and-stopped-complete no-extra-dispatch")
     | else |> std/io:print.ln("RED A0DRV-004 continue-or-stop-evidence-wrong")
 
-capnamestarts-t(): v0 |> capnameends-t(): v1 |> capfieldbase-t(): v2 |> capfieldcounts-t(): v3 |> fieldnamestarts-t(): v4 |> fieldnameends-t(): v5 |> armoutcomes-none-t(): ao |> deliveryzero16-t(): dz |> armeffectsnone-t(): ae |> aburo/driver:run(source: "produce(): p |> consume(value: p)", scope: "aoc0-driver-red", captext: "produceconsume", capcount: 2, capnamestarts: v0, capnameends: v1, capfieldbase: v2, capfieldcounts: v3, capfieldtext: "value", fieldnamestarts: v4, fieldnameends: v5, armoutcomes: ao, deliverycount: 0, deliverynodes: dz, deliveryeffects: dz, deliveryordinals: dz, deliverydenotations: dz, deliverytags: dz, armeffects: ae): r
+capnamestarts-t(): v0 |> capnameends-t(): v1 |> capfieldbase-t(): v2 |> capfieldcounts-t(): v3 |> fieldnamestarts-t(): v4 |> fieldnameends-t(): v5 |> armoutcomes-none-t(): ao |> armeffectsnone-t(): ae |> aburo/driver:run(source: "produce(): p |> consume(value: p)", scope: "aoc0-driver-red", captext: "produceconsume", capcount: 2, capnamestarts: v0, capnameends: v1, capfieldbase: v2, capfieldcounts: v3, capfieldtext: "value", fieldnamestarts: v4, fieldnameends: v5, armoutcomes: ao, armeffects: ae): r
 |> if(r.evalfailurecount == 0)
     | then |> std/io:print.ln("PASS A0DRV-005 successful-loop-has-no-evaluation-failure")
     | else |> std/io:print.ln("RED A0DRV-005 successful-loop-reported-failure")
 
-capnamestarts-t(): v0 |> capnameends-t(): v1 |> capfieldbase-t(): v2 |> capfieldcounts-t(): v3 |> fieldnamestarts-t(): v4 |> fieldnameends-t(): v5 |> armoutcomes-none-t(): ao |> deliveryzero16-t(): dz |> armeffectsnone-t(): ae |> aburo/driver:run(source: "missing-verb()", scope: "aoc0-driver-red", captext: "produceconsume", capcount: 2, capnamestarts: v0, capnameends: v1, capfieldbase: v2, capfieldcounts: v3, capfieldtext: "value", fieldnamestarts: v4, fieldnameends: v5, armoutcomes: ao, deliverycount: 0, deliverynodes: dz, deliveryeffects: dz, deliveryordinals: dz, deliverydenotations: dz, deliverytags: dz, armeffects: ae): r
+capnamestarts-t(): v0 |> capnameends-t(): v1 |> capfieldbase-t(): v2 |> capfieldcounts-t(): v3 |> fieldnamestarts-t(): v4 |> fieldnameends-t(): v5 |> armoutcomes-none-t(): ao |> armeffectsnone-t(): ae |> aburo/driver:run(source: "missing-verb()", scope: "aoc0-driver-red", captext: "produceconsume", capcount: 2, capnamestarts: v0, capnameends: v1, capfieldbase: v2, capfieldcounts: v3, capfieldtext: "value", fieldnamestarts: v4, fieldnameends: v5, armoutcomes: ao, armeffects: ae): r
 |> if(r.parseverdict == 0 and r.complete == 0 and r.invocationcount == 0 and r.evalfailurecount == 1 and r.evalfailurenodes[0] == 0 and r.evalfailureclasses[0] == 1)
     | then |> std/io:print.ln("PASS A0DRV-006 unknown-verb-stops-before-membrane machine-readable-evalfailure-node0class1")
     | else |> std/io:print.ln("RED A0DRV-006 machine-readable-failure-or-stop-wrong")

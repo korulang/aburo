@@ -1,7 +1,9 @@
 // DRIVER-ACTIVATION — activation-aware dynamic row selection through the real
-// driver. The closed batch evidence contains two pre-admitted line deliveries
-// for one producer. Transport is deliberately absent: the rows are explicit
-// oracle input, not membrane callback/pull-step machinery. They activate the
+// driver. A host producer emits two membrane-enclosed line deliveries for one
+// producer invocation. The evaluator-level closed-batch control remains pinned
+// in execution-red; this driver oracle now pressures the same activation
+// semantics through real transport rather than explicit execution-context
+// delivery input. The deliveries activate the
 // same static consume/count chain as generations 0 and 1, so static-node-only
 // receipt correlation is ambiguous. The driver must scan evaluator dispatch
 // rows in evaluator order, select the first row unanswered under the composite
@@ -26,17 +28,13 @@
 
 std/compiler:paths {
     aburo: {{ ENTRY }}/../../src
+    effectfixture: {{ ENTRY }}/../effect-fixtures
 }
 
 import aburo/driver
+import effectfixture/input_lines
 import std/runtime
 import std/io
-
-pub tor input-lines { }
-| done i64
-| cancel
-
-input-lines => done 900
 
 pub tor consume-line { value: i64 } -> i64
 consume-line -> value
@@ -48,7 +46,7 @@ pub tor finish-lines { value: i64 } -> i64
 finish-lines -> value
 
 std/runtime:register(scope: "driver-activation-probe") {
-    input-lines
+    effectfixture.input_lines:input-lines -> input-lines
     consume-line
     count-line
     finish-lines
@@ -76,22 +74,7 @@ tor armoutcomes-t { } -> [32]i64
 armoutcomes-t -> [32]i64{ -1, 0, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1 }
 
 tor armeffects-t { } -> [32]i64
-armeffects-t -> [32]i64{ 42, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1 }
-
-tor deliverynodes-t { } -> [16]i64
-deliverynodes-t -> [16]i64{ 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0 }
-
-tor deliveryeffects-t { } -> [16]i64
-deliveryeffects-t -> [16]i64{ 42, 42, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0 }
-
-tor deliveryordinals-t { } -> [16]i64
-deliveryordinals-t -> [16]i64{ 10, 11, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0 }
-
-tor deliverydenotations-t { } -> [16]i64
-deliverydenotations-t -> [16]i64{ 701, 702, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0 }
-
-tor deliverytags-t { } -> [16]i64
-deliverytags-t -> [16]i64{ 1, 1, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0 }
+armeffects-t -> [32]i64{ 0, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1 }
 
 tor run-probe { } -> { complete: i64, parseverdict: i64, loweringnodecount: i64, invocationcount: i64, invocationnodes: [8]i64, invocationcaps: [8]i64, invocationactivations: [8]i64, receiptnodes: [8]i64, receiptkinds: [8]i64, receiptplainints: [8]i64, receiptactivations: [8]i64, evalfailurecount: i64, evalfailurenodes: [8]i64, evalfailureclasses: [8]i64, driverfailurecount: i64, driverfailurenodes: [8]i64, driverfailureclasses: [8]i64, driverfailureactivations: [8]i64 }
 run-probe = capnamestarts-t(): v0
@@ -102,12 +85,7 @@ run-probe = capnamestarts-t(): v0
     |> fieldnameends-t(): v5
     |> armoutcomes-t(): ao
     |> armeffects-t(): ae
-    |> deliverynodes-t(): dn
-    |> deliveryeffects-t(): de
-    |> deliveryordinals-t(): do
-    |> deliverydenotations-t(): dd
-    |> deliverytags-t(): dt
-    |> aburo/driver:run(source: "input-lines()\n! line l |> consume-line(value: l): c |> count-line(value: c)\n| done n |> finish-lines(value: n)", scope: "driver-activation-probe", captext: "input-linesconsume-linecount-linefinish-lines", capcount: 4, capnamestarts: v0, capnameends: v1, capfieldbase: v2, capfieldcounts: v3, capfieldtext: "value", fieldnamestarts: v4, fieldnameends: v5, armoutcomes: ao, deliverycount: 2, deliverynodes: dn, deliveryeffects: de, deliveryordinals: do, deliverydenotations: dd, deliverytags: dt, armeffects: ae): r -> r
+    |> aburo/driver:run(source: "input-lines()\n! line l |> consume-line(value: l): c |> count-line(value: c)\n| done n |> finish-lines(value: n)", scope: "driver-activation-probe", captext: "input-linesconsume-linecount-linefinish-lines", capcount: 4, capnamestarts: v0, capnameends: v1, capfieldbase: v2, capfieldcounts: v3, capfieldtext: "value", fieldnamestarts: v4, fieldnameends: v5, armoutcomes: ao, armeffects: ae): r -> r
 
 run-probe(): r
 |> if(r.invocationcount == 6 and r.invocationnodes[0] == 0 and r.invocationnodes[1] == 1 and r.invocationnodes[2] == 2 and r.invocationnodes[3] == 1 and r.invocationnodes[4] == 2 and r.invocationnodes[5] == 3 and r.invocationcaps[0] == 0 and r.invocationcaps[1] == 1 and r.invocationcaps[2] == 2 and r.invocationcaps[3] == 1 and r.invocationcaps[4] == 2 and r.invocationcaps[5] == 3 and r.invocationactivations[0] == -1 and r.invocationactivations[1] == 0 and r.invocationactivations[2] == 0 and r.invocationactivations[3] == 1 and r.invocationactivations[4] == 1 and r.invocationactivations[5] == -1)

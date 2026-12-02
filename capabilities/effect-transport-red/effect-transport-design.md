@@ -1,8 +1,8 @@
 ---
 artifact: effect-transport-design
-status: oracle-pinned-red-design-ruled
+status: first-vertical-implemented
 tree-at-baseline: fd7e385ca68fe10decb35d505301830b198ce232 (aburo main)
-substrate-tree: 25d0e667c5d52e579a08195ecb4931e88336f005 (koru-membrane-substrate)
+substrate-tree: 11e270149 (koru-membrane-substrate; implementation), 25d0e667c5d52e579a08195ecb4931e88336f005 (red-first measurement)
 created: 2026-12-02
 oracles:
   - capabilities/effect-transport-red/effect_transport_oracle.k
@@ -10,6 +10,36 @@ oracles:
 ---
 
 # Membrane effect transport — delivery admission and stream closure design
+
+## Implementation addendum — first vertical landed
+
+The red-first protocol design below is preserved as the design/evidence
+record. The first bounded vertical is now implemented against substrate
+`11e270149 bump mounted ABI for effect delivery receipts`: the membrane
+copies invocation-enclosed delivery rows beside terminal receipt evidence,
+and the driver admits them after the producing invocation with loud
+seam-defense validation. The six closed-batch delivery inputs are removed
+from `aburo/driver:run`; evaluator-level explicit delivery rows remain only
+inside evaluator oracles, where they are the closed-batch control surface.
+
+Identity ruling for this slice: the substrate's capability-local dense
+effect ordinal is the contract identity carried in hand-fed `armeffects`
+rows. This is a narrow vertical ruling, not evidence for a general contract
+mapping. The positive vertical has one effect branch and therefore cannot
+discriminate a nontrivial mapping; the future contract-validation lane owns
+the real join. Only the arbitrary hand-fed abstract identity `42` changed
+to capability-local `0`; ordering, transport, payload, correlation, and
+terminal assertions are unchanged.
+
+Effect production in the positive oracle is a `.kz` host fixture. Pure-`.k`
+emission spelling is neither implemented nor relied on in this lane.
+
+Driver admission failure classes are lane-internal integer encodings:
+class 3 malformed ordinal evidence (bad count, non-dense, or non-monotone),
+class 4 duplicate ordinal, class 5 uncorrelated envelope evidence, and
+class 6 fixed delivery-capacity exhaustion. Existing driver classes 1 and 2
+remain duplicate dispatch-instance key evidence and receipt-capacity
+exhaustion. Admission refuses before evaluation; it never repairs.
 
 ## Verdict
 

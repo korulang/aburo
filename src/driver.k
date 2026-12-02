@@ -16,8 +16,8 @@
 // and selects the first row unanswered under the composite (static node,
 // activation generation) key; duplicate keys and receipt-capacity exhaustion
 // are explicit lane-internal driver failures rather than ordering guesses.
-// Delivery rows are explicit closed-batch input until membrane effect
-// transport exists.
+// Delivery rows are membrane transport output admitted into evaluator context
+// after each producing invocation. They are never execution-context input.
 
 import aburo/parse_api
 import aburo/lowering
@@ -43,6 +43,94 @@ ones8 -> [8]i64{ 1, 1, 1, 1, 1, 1, 1, 1 }
 
 tor negative8 { } -> [8]i64
 negative8 -> [8]i64{ -1, -1, -1, -1, -1, -1, -1, -1 }
+
+tor cap16d { n: i64 } -> i64
+cap16d = switch()
+| [n < 0] -> 0
+| [n > 15] -> 15
+| default -> n
+
+tor at16d { t: [16]i64, i: i64 } -> i64
+at16d -> t[@as(usize, @intCast(i))]
+
+tor zero16 { } -> [16]i64
+zero16 -> [16]i64{ 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0 }
+
+// Admission seam defense. Classes are lane-internal integer encodings:
+// 3 malformed ordinal evidence (bad count, non-dense, or non-monotone),
+// 4 duplicate ordinal, 5 uncorrelated envelope evidence, 6 fixed delivery
+// capacity exhaustion. They are refusals before evaluation, never repairs.
+tor ordinal-shape-walk { ordinals: [16]i64, count: i64, index: i64 } -> i64
+ordinal-shape-walk = switch()
+| [index >= count or index >= 16] -> 0
+| default |> cap16d(n: index): row
+    |> at16d(t: ordinals, i: row): ordinal
+    |> if(ordinal != index)
+        | then -> 1
+        | else |> ordinal-shape-walk(ordinals, count, index: index + 1): bad -> bad
+
+tor duplicate-ordinal-inner { ordinals: [16]i64, count: i64, i: i64, j: i64 } -> i64
+duplicate-ordinal-inner = switch()
+| [j >= count or j >= 16] -> 0
+| default |> cap16d(n: i): ir
+    |> cap16d(n: j): jr
+    |> at16d(t: ordinals, i: ir): iv
+    |> at16d(t: ordinals, i: jr): jv
+    |> if(iv == jv)
+        | then -> 1
+        | else |> duplicate-ordinal-inner(ordinals, count, i, j: j + 1): dup -> dup
+
+tor duplicate-ordinal-walk { ordinals: [16]i64, count: i64, i: i64 } -> i64
+duplicate-ordinal-walk = switch()
+| [i + 1 >= count or i >= 15] -> 0
+| default |> duplicate-ordinal-inner(ordinals, count, i, j: i + 1): here
+    |> if(here == 1)
+        | then -> 1
+        | else |> duplicate-ordinal-walk(ordinals, count, i: i + 1): dup -> dup
+
+tor correlated-fit { receiptnode: i64, node: i64 } -> i64
+correlated-fit = switch()
+| [receiptnode == node] -> 1
+| default -> 0
+
+tor admission-failure-class { existingcount: i64, batchcount: i64, ordinalbad: i64, duplicate: i64, correlated: i64 } -> i64
+admission-failure-class = switch()
+| [batchcount < 0 or batchcount > 16 or ordinalbad == 1] -> 3
+| [duplicate == 1] -> 4
+| [correlated != 1] -> 5
+| [existingcount + batchcount > 16] -> 6
+| default -> 0
+
+tor admission-copy-count { batchcount: i64, failureclass: i64 } -> i64
+admission-copy-count = switch()
+| [failureclass == 0] -> batchcount
+| default -> 0
+
+// Translate one invocation-enclosed membrane batch into evaluator delivery
+// rows. Producer node identity is attached from the producing invocation;
+// effect identity, ordinal, payload denotation, and tag are copied unchanged.
+tor admit-batch { producernode: i64, batchcount: i64, batcheffects: [16]i64, batchordinals: [16]i64, batchkinds: [16]i64, batchplainints: [16]i64, correlated: i64, deliverycount: i64, deliverynodes: [16]i64, deliveryeffects: [16]i64, deliveryordinals: [16]i64, deliverydenotations: [16]i64, deliverytags: [16]i64 } -> { failureclass: i64, count: i64, nodes: [16]i64, effects: [16]i64, ordinals: [16]i64, denotations: [16]i64, tags: [16]i64 }
+admit-batch = ordinal-shape-walk(ordinals: batchordinals, count: batchcount, index: 0): ordinalbad
+    |> duplicate-ordinal-walk(ordinals: batchordinals, count: batchcount, i: 0): duplicate
+    |> admission-failure-class(existingcount: deliverycount, batchcount, ordinalbad, duplicate, correlated): failureclass
+    |> admission-copy-count(batchcount, failureclass): copycount
+    |> capture { count: deliverycount, nodes: deliverynodes, effects: deliveryeffects, ordinals: deliveryordinals, denotations: deliverydenotations, tags: deliverytags }
+    ! as a |> for(0..@as(usize, @intCast(copycount)))
+        ! each bu |> cap16d(n: @as(i64, @intCast(bu))): brow
+            |> at16d(t: batcheffects, i: brow): effect
+            |> at16d(t: batchordinals, i: brow): ordinal
+            |> at16d(t: batchkinds, i: brow): kind
+            |> at16d(t: batchplainints, i: brow): plainint
+            |> cap16d(n: a.count): outrow
+            |> captured {
+                count: a.count + 1,
+                nodes[@as(usize, @intCast(outrow))]: producernode,
+                effects[@as(usize, @intCast(outrow))]: effect,
+                ordinals[@as(usize, @intCast(outrow))]: ordinal,
+                denotations[@as(usize, @intCast(outrow))]: plainint,
+                tags[@as(usize, @intCast(outrow))]: kind
+            }
+    | captured r -> { failureclass, r.count, r.nodes, r.effects, r.ordinals, r.denotations, r.tags }
 
 
 tor cap64 { n: i64 } -> i64
@@ -151,8 +239,10 @@ terminal = zero8(): zn
 
 // The loop owns only selection/correlation. Evaluation owns schedule order;
 // the membrane owns invocation. `driverfailure` class 1 is duplicate dispatch
-// instance-key evidence and class 2 is fixed receipt-capacity exhaustion;
-// both are lane-internal integer encodings, not final public vocabulary.
+// instance-key evidence, class 2 is fixed receipt-capacity exhaustion, and
+// classes 3/4/5/6 are malformed-ordinal, duplicate-ordinal, uncorrelated,
+// and delivery-capacity admission refusals; all are lane-internal integer
+// encodings, not final public vocabulary.
 tor driver-loop { source: string, scope: string, captext: string, capcount: i64, capnamestarts: [8]i64, capnameends: [8]i64, capfieldbase: [8]i64, capfieldcounts: [8]i64, capfieldtext: string, fieldnamestarts: [8]i64, fieldnameends: [8]i64, armoutcomes: [32]i64, deliverycount: i64, deliverynodes: [16]i64, deliveryeffects: [16]i64, deliveryordinals: [16]i64, deliverydenotations: [16]i64, deliverytags: [16]i64, armeffects: [32]i64, parseverdict: i64, loweringnodecount: i64, receiptcount: i64, receiptnodescontext: [8]i64, receiptdenotations: [8]i64, receiptoutcomes: [8]i64, receiptactivationscontext: [8]i64, invocationcount: i64, invocationnodes: [8]i64, invocationcaps: [8]i64, invocationactivations: [8]i64, receiptnodesevidence: [8]i64, receiptkinds: [8]i64, receiptplainints: [8]i64, receiptactivationsevidence: [8]i64 } -> { complete: i64, parseverdict: i64, loweringnodecount: i64, invocationcount: i64, invocationnodes: [8]i64, invocationcaps: [8]i64, invocationactivations: [8]i64, receiptnodes: [8]i64, receiptkinds: [8]i64, receiptplainints: [8]i64, receiptactivations: [8]i64, evalfailurecount: i64, evalfailurenodes: [8]i64, evalfailureclasses: [8]i64, driverfailurecount: i64, driverfailurenodes: [8]i64, driverfailureclasses: [8]i64, driverfailureactivations: [8]i64 }
 driver-loop = aburo/evaluator:evaluate(source, mode: 1, captext, capcount, capnamestarts, capnameends, capfieldbase, capfieldcounts, capfieldtext, fieldnamestarts, fieldnameends, receiptcount, receiptnodes: receiptnodescontext, receiptdenotations, receiptoutcomes, armoutcomes, deliverycount, deliverynodes, deliveryeffects, deliveryordinals, deliverydenotations, deliverytags, armeffects, receiptactivations: receiptactivationscontext): e
     |> first-duplicate-key-row(row: 0, e.dispatchcount, e.dispatchnodes, e.dispatchactivations): duplicate-row
@@ -173,18 +263,22 @@ driver-loop = aburo/evaluator:evaluate(source, mode: 1, captext, capcount, capna
                 |> at64(t: e.dispatchnodes, i: sr): node
                 |> at64(t: e.dispatchactivations, i: sr): generation
                 |> aburo/membrane:invoke(scope, node, capability, argcount: args.count, args.fieldrows, kinds, args.plainints): receipt
+                |> correlated-fit(receiptnode: receipt.node, node): correlated
+                |> admit-batch(producernode: node, batchcount: receipt.deliverycount, batcheffects: receipt.deliveryeffects, batchordinals: receipt.deliveryordinals, batchkinds: receipt.deliverykinds, batchplainints: receipt.deliveryplainints, correlated, deliverycount, deliverynodes, deliveryeffects, deliveryordinals, deliverydenotations, deliverytags): admitted
                 |> set8(xs: invocationnodes, index: invocationcount, value: node): invocationnodes2
                 |> set8(xs: invocationcaps, index: invocationcount, value: capability): invocationcaps2
                 |> set8(xs: invocationactivations, index: invocationcount, value: generation): invocationactivations2
-                |> set8(xs: receiptnodescontext, index: receiptcount, value: receipt.node): receiptnodescontext2
-                |> set8(xs: receiptdenotations, index: receiptcount, value: receipt.plainint): receiptdenotations2
-                |> set8(xs: receiptoutcomes, index: receiptcount, value: receipt.outcome): receiptoutcomes2
-                |> set8(xs: receiptactivationscontext, index: receiptcount, value: generation): receiptactivationscontext2
-                |> set8(xs: receiptnodesevidence, index: receiptcount, value: receipt.node): receiptnodesevidence2
-                |> set8(xs: receiptkinds, index: receiptcount, value: receipt.kind): receiptkinds2
-                |> set8(xs: receiptplainints, index: receiptcount, value: receipt.plainint): receiptplainints2
-                |> set8(xs: receiptactivationsevidence, index: receiptcount, value: generation): receiptactivationsevidence2
-                |> driver-loop(source, scope, captext, capcount, capnamestarts, capnameends, capfieldbase, capfieldcounts, capfieldtext, fieldnamestarts, fieldnameends, armoutcomes, deliverycount, deliverynodes, deliveryeffects, deliveryordinals, deliverydenotations, deliverytags, armeffects, parseverdict, loweringnodecount, receiptcount: receiptcount + 1, receiptnodescontext: receiptnodescontext2, receiptdenotations: receiptdenotations2, receiptoutcomes: receiptoutcomes2, receiptactivationscontext: receiptactivationscontext2, invocationcount: invocationcount + 1, invocationnodes: invocationnodes2, invocationcaps: invocationcaps2, invocationactivations: invocationactivations2, receiptnodesevidence: receiptnodesevidence2, receiptkinds: receiptkinds2, receiptplainints: receiptplainints2, receiptactivationsevidence: receiptactivationsevidence2): continued -> continued
+                |> if(admitted.failureclass != 0)
+                    | then |> terminal(parseverdict, loweringnodecount, invocationcount: invocationcount + 1, invocationnodes: invocationnodes2, invocationcaps: invocationcaps2, invocationactivations: invocationactivations2, receiptnodes: receiptnodesevidence, receiptkinds, receiptplainints, receiptactivations: receiptactivationsevidence, e.failurecount, selected, failurenodes64: e.failurenodes, failureclasses64: e.failureclasses, driverfailurecount: 1, driverfailurenode: node, driverfailureclass: admitted.failureclass, driverfailureactivation: generation): admissionstop -> admissionstop
+                    | else |> set8(xs: receiptnodescontext, index: receiptcount, value: receipt.node): receiptnodescontext2
+                        |> set8(xs: receiptdenotations, index: receiptcount, value: receipt.plainint): receiptdenotations2
+                        |> set8(xs: receiptoutcomes, index: receiptcount, value: receipt.outcome): receiptoutcomes2
+                        |> set8(xs: receiptactivationscontext, index: receiptcount, value: generation): receiptactivationscontext2
+                        |> set8(xs: receiptnodesevidence, index: receiptcount, value: receipt.node): receiptnodesevidence2
+                        |> set8(xs: receiptkinds, index: receiptcount, value: receipt.kind): receiptkinds2
+                        |> set8(xs: receiptplainints, index: receiptcount, value: receipt.plainint): receiptplainints2
+                        |> set8(xs: receiptactivationsevidence, index: receiptcount, value: generation): receiptactivationsevidence2
+                        |> driver-loop(source, scope, captext, capcount, capnamestarts, capnameends, capfieldbase, capfieldcounts, capfieldtext, fieldnamestarts, fieldnameends, armoutcomes, deliverycount: admitted.count, deliverynodes: admitted.nodes, deliveryeffects: admitted.effects, deliveryordinals: admitted.ordinals, deliverydenotations: admitted.denotations, deliverytags: admitted.tags, armeffects, parseverdict, loweringnodecount, receiptcount: receiptcount + 1, receiptnodescontext: receiptnodescontext2, receiptdenotations: receiptdenotations2, receiptoutcomes: receiptoutcomes2, receiptactivationscontext: receiptactivationscontext2, invocationcount: invocationcount + 1, invocationnodes: invocationnodes2, invocationcaps: invocationcaps2, invocationactivations: invocationactivations2, receiptnodesevidence: receiptnodesevidence2, receiptkinds: receiptkinds2, receiptplainints: receiptplainints2, receiptactivationsevidence: receiptactivationsevidence2): continued -> continued
             | else |> if(selected >= 0)
                 | then |> cap64(n: selected): csr
                     |> at64(t: e.dispatchnodes, i: csr): capacitynode
@@ -192,7 +286,7 @@ driver-loop = aburo/evaluator:evaluate(source, mode: 1, captext, capcount, capna
                     |> terminal(parseverdict, loweringnodecount, invocationcount, invocationnodes, invocationcaps, invocationactivations, receiptnodes: receiptnodesevidence, receiptkinds, receiptplainints, receiptactivations: receiptactivationsevidence, e.failurecount, selected, failurenodes64: e.failurenodes, failureclasses64: e.failureclasses, driverfailurecount: 1, driverfailurenode: capacitynode, driverfailureclass: 2, driverfailureactivation: capacitykey): capacitystop -> capacitystop
                 | else |> terminal(parseverdict, loweringnodecount, invocationcount, invocationnodes, invocationcaps, invocationactivations, receiptnodes: receiptnodesevidence, receiptkinds, receiptplainints, receiptactivations: receiptactivationsevidence, e.failurecount, selected, failurenodes64: e.failurenodes, failureclasses64: e.failureclasses, driverfailurecount: 0, driverfailurenode: 0, driverfailureclass: 0, driverfailureactivation: -1): done -> done
 
-pub tor run { source: string, scope: string, captext: string, capcount: i64, capnamestarts: [8]i64, capnameends: [8]i64, capfieldbase: [8]i64, capfieldcounts: [8]i64, capfieldtext: string, fieldnamestarts: [8]i64, fieldnameends: [8]i64, armoutcomes: [32]i64, deliverycount: i64, deliverynodes: [16]i64, deliveryeffects: [16]i64, deliveryordinals: [16]i64, deliverydenotations: [16]i64, deliverytags: [16]i64, armeffects: [32]i64 } -> { complete: i64, parseverdict: i64, loweringnodecount: i64, invocationcount: i64, invocationnodes: [8]i64, invocationcaps: [8]i64, invocationactivations: [8]i64, receiptnodes: [8]i64, receiptkinds: [8]i64, receiptplainints: [8]i64, receiptactivations: [8]i64, evalfailurecount: i64, evalfailurenodes: [8]i64, evalfailureclasses: [8]i64, driverfailurecount: i64, driverfailurenodes: [8]i64, driverfailureclasses: [8]i64, driverfailureactivations: [8]i64 }
+pub tor run { source: string, scope: string, captext: string, capcount: i64, capnamestarts: [8]i64, capnameends: [8]i64, capfieldbase: [8]i64, capfieldcounts: [8]i64, capfieldtext: string, fieldnamestarts: [8]i64, fieldnameends: [8]i64, armoutcomes: [32]i64, armeffects: [32]i64 } -> { complete: i64, parseverdict: i64, loweringnodecount: i64, invocationcount: i64, invocationnodes: [8]i64, invocationcaps: [8]i64, invocationactivations: [8]i64, receiptnodes: [8]i64, receiptkinds: [8]i64, receiptplainints: [8]i64, receiptactivations: [8]i64, evalfailurecount: i64, evalfailurenodes: [8]i64, evalfailureclasses: [8]i64, driverfailurecount: i64, driverfailurenodes: [8]i64, driverfailureclasses: [8]i64, driverfailureactivations: [8]i64 }
 run = aburo/parse_api:parse(source, mode: 1): p
     |> if(p.verdict == 0)
         | then |> aburo/lowering:lower(source, mode: 1): l
@@ -207,7 +301,12 @@ run = aburo/parse_api:parse(source, mode: 1): p
             |> zero8(): receiptkinds0
             |> zero8(): receiptplainints0
             |> negative8(): receiptactivationsevidence0
-            |> driver-loop(source, scope, captext, capcount, capnamestarts, capnameends, capfieldbase, capfieldcounts, capfieldtext, fieldnamestarts, fieldnameends, armoutcomes, deliverycount, deliverynodes, deliveryeffects, deliveryordinals, deliverydenotations, deliverytags, armeffects, parseverdict: p.verdict, loweringnodecount: l.nodecount, receiptcount: 0, receiptnodescontext: receiptnodescontext0, receiptdenotations: receiptdenotations0, receiptoutcomes: receiptoutcomes0, receiptactivationscontext: receiptactivationscontext0, invocationcount: 0, invocationnodes: invocationnodes0, invocationcaps: invocationcaps0, invocationactivations: invocationactivations0, receiptnodesevidence: receiptnodesevidence0, receiptkinds: receiptkinds0, receiptplainints: receiptplainints0, receiptactivationsevidence: receiptactivationsevidence0): executed -> executed
+            |> zero16(): deliverynodes0
+            |> zero16(): deliveryeffects0
+            |> zero16(): deliveryordinals0
+            |> zero16(): deliverydenotations0
+            |> zero16(): deliverytags0
+            |> driver-loop(source, scope, captext, capcount, capnamestarts, capnameends, capfieldbase, capfieldcounts, capfieldtext, fieldnamestarts, fieldnameends, armoutcomes, deliverycount: 0, deliverynodes: deliverynodes0, deliveryeffects: deliveryeffects0, deliveryordinals: deliveryordinals0, deliverydenotations: deliverydenotations0, deliverytags: deliverytags0, armeffects, parseverdict: p.verdict, loweringnodecount: l.nodecount, receiptcount: 0, receiptnodescontext: receiptnodescontext0, receiptdenotations: receiptdenotations0, receiptoutcomes: receiptoutcomes0, receiptactivationscontext: receiptactivationscontext0, invocationcount: 0, invocationnodes: invocationnodes0, invocationcaps: invocationcaps0, invocationactivations: invocationactivations0, receiptnodesevidence: receiptnodesevidence0, receiptkinds: receiptkinds0, receiptplainints: receiptplainints0, receiptactivationsevidence: receiptactivationsevidence0): executed -> executed
         | else |> zero8(): zn0
             |> zero8(): zn1
             |> negative8(): za0

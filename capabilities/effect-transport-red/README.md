@@ -1,31 +1,34 @@
-# Effect-transport red lane
+# Effect-transport lane
 
-Artifacts in this directory pin delivery admission/stream closure semantics
-for membrane-mediated producer activation before choosing or implementing any
-callback/stream or pull/step protocol. No transport is implemented here.
+Artifacts in this directory pin and now exercise delivery admission/stream
+closure semantics for membrane-mediated producer activation: synchronous
+in-invocation emission with bounded closed-batch admission. Pull/step remains
+ruled out for this vertical.
 
-Measured tree: `/Users/larsde/src/aburo-effect-transport`, branch
-`effect-transport`, base HEAD `fd7e385ca68fe10decb35d505301830b198ce232`
-(main, activation-aware driver row selection). Compiler:
-`/Users/larsde/src/koru-membrane-substrate/zig-out/bin/koruc` (koruc 0.1.7,
-substrate HEAD `25d0e667c5d52e579a08195ecb4931e88336f005`), first in `PATH`.
+Measured implementation tree: `/Users/larsde/src/aburo-effect-transport`,
+branch `effect-transport`, base HEAD
+`80021f6 pin membrane effect-transport oracle and protocol design red-first`.
+Compiler: `/Users/larsde/src/koru-membrane-substrate/zig-out/bin/koruc`,
+substrate HEAD `11e270149 bump mounted ABI for effect delivery receipts`,
+first in `PATH`.
 
 Files:
 
-- `effect-transport-design.md` — the design artifact: protocol-shape ruling
-  (synchronous in-invocation emission with bounded closed-batch admission;
-  pull/step ruled out with measured substrate evidence), property-by-property
-  oracle definition, membrane/driver/evaluator ownership classification,
-  implementation breakdown, integration readiness.
-- `effect_transport_oracle.k` — red-first positive oracle: ordered integer
-  deliveries then terminal outcome through real membrane transport, no
-  closed-batch delivery inputs in the driver surface.
-- `effect_transport_empty_oracle.k` — red-first zero-delivery done oracle.
+- `effect-transport-design.md` — protocol-shape ruling, oracle definition,
+  ownership classification, implementation addendum, integration readiness.
+- `effect_transport_oracle.k` — positive oracle: two ordered integer
+  deliveries emitted by the `.kz` host producer fixture, then terminal outcome
+  through real membrane transport; no closed-batch delivery inputs in the
+  driver surface.
+- `effect_transport_empty_oracle.k` — zero-delivery done oracle.
+- `../effect-fixtures/input_lines.kz` — host producer fixture emitting
+  line(701), line(702), then done(900). Pure-`.k` emission spelling is not
+  implemented or relied on.
 - `suite.k` — programmable regression board.
 
-## Measured red evidence 2026-12-02
+## Red-before evidence 2026-12-02
 
-Both oracles red at compile time with the identical first error:
+Both oracles were red at compile time with the identical first error:
 
 ```
 error[KORU092]: nothing in 'run' accepts a [32]i64 — its unfilled parameters are
@@ -35,20 +38,23 @@ error[KORU092]: nothing in 'run' accepts a [32]i64 — its unfilled parameters a
   (and effect_transport_empty_oracle.k:76)
 ```
 
-Classification: **missing implementation** — the driver surface still
-requires the six explicit closed-batch delivery inputs; no transport-fed
-surface, no membrane delivery channel, and no substrate delivery plane
-exists. The design document carries the full substrate measurements,
-including two facts measured this session that shape implementation:
-pure-Koru `.k` files cannot host zig procs at all (PARSE003), and the
-ordinal dispatch plane is a synchronous terminal-only fn-ptr with no
-delivery channel and no suspension machinery.
+Classification then: **missing implementation**. The landed vertical removes
+those six execution-context inputs from `aburo/driver:run`; deliveries are
+membrane transport output admitted by the driver.
 
-## Lane scope
+## Identity ruling
 
-Additive-only lane: nothing outside this directory is modified. Baseline
-lane evidence on main at `fd7e385` (measured in the activation-driver
-lane): aoc-driver-red 5/5, execution-red 45/45, bridge-seam-red 4/4,
-parse-api-red 19/19, root 1/1. Those boards are unaffected here because
-this lane adds no edits to `src/` or existing capabilities; they were not
-re-run in this worktree.
+The first slice rules that the substrate's capability-local dense effect
+ordinal is the contract identity carried in hand-fed `armeffects` rows. The
+single-effect vertical cannot discriminate a nontrivial abstract-identity
+mapping; the future contract-validation lane owns that join. Only arbitrary
+hand-fed identity `42` rows changed to capability-local `0`. Transport,
+ordering, payload, correlation, and terminal assertions are unchanged.
+
+## Lane scope and controls
+
+The implementation touches `src/membrane.k`, `src/driver.k`, this lane, the
+shared host fixture, and existing driver oracles whose explicit empty-batch
+inputs had to migrate. The evaluator-level closed-batch control remains in
+execution-red; the driver activation oracle now pressures activation semantics
+through real transport.
