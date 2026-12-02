@@ -1,0 +1,16 @@
+// Host producer fixture for membrane effect-transport oracles. The producer
+// is target-native because initial effect production is a host/resource verb
+// surface in this slice; no pure-`.k` emission spelling is implemented or
+// pinned here. It emits two plain-int `line` deliveries synchronously in one
+// invocation and terminates `done 900`.
+const std = @import("std");
+
+~pub tor input-lines { }
+! line i64
+| done i64
+
+~proc input-lines|zig {
+    line(701);
+    line(702);
+    return .{ .done = 900 };
+}

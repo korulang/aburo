@@ -35,3 +35,18 @@ ruled vertical, but unbounded producers, live cancellation, and
 interleaving require a reentrant/incremental admission fork that is
 deliberately unpinned. Any lane needing those must surface the fork
 explicitly instead of stretching the batch shape until it lies.
+
+The first vertical makes one narrow identity ruling rather than pretending
+the contract seam exists: the substrate's capability-local dense effect
+ordinal is the contract identity carried in evaluator `armeffects` rows.
+That is not evidence for a general abstract-effect mapping. A single-effect
+vertical cannot discriminate identity remapping, so the ruling is a scoped
+contract simplification only; when the contract-validation lane lands, it
+owns any real mapping and this simplification must be re-measured rather
+than silently preserved.
+
+Admission validation is seam defense, not normalization. The driver refuses
+malformed ordinal evidence, duplicate ordinals, uncorrelated envelope
+evidence, and delivery-capacity exhaustion into lane-internal driver failure
+classes before evaluation. It never repairs, reorders, synthesizes, or drops
+rows to make a batch admissible.

@@ -39,10 +39,6 @@ std/runtime:register(scope: "driver-outcome-probe") {
     large-hit
 }
 
-
-tor deliveryzero16-t { } -> [16]i64
-deliveryzero16-t -> [16]i64{ 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0 }
-
 tor armeffectsnone-t { } -> [32]i64
 armeffectsnone-t -> [32]i64{ -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1 }
 
@@ -69,12 +65,12 @@ fieldnameends-t -> [8]i64{ 5, 10, 0, 0, 0, 0, 0, 0 }
 tor armoutcomes-reversed-t { } -> [32]i64
 armoutcomes-reversed-t -> [32]i64{ 1, 0, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1 }
 
-capnamestarts-t(): v0 |> capnameends-t(): v1 |> capfieldbase-t(): v2 |> capfieldcounts-t(): v3 |> fieldnamestarts-t(): v4 |> fieldnameends-t(): v5 |> armoutcomes-reversed-t(): ao |> deliveryzero16-t(): dz |> armeffectsnone-t(): ae |> aburo/driver:run(source: "measure(input: 1)\n| large x |> large-hit(value: x)\n| small hole |> small-hit()", scope: "driver-outcome-probe", captext: "measuresmall-hitlarge-hit", capcount: 3, capnamestarts: v0, capnameends: v1, capfieldbase: v2, capfieldcounts: v3, capfieldtext: "inputvalue", fieldnamestarts: v4, fieldnameends: v5, armoutcomes: ao, deliverycount: 0, deliverynodes: dz, deliveryeffects: dz, deliveryordinals: dz, deliverydenotations: dz, deliverytags: dz, armeffects: ae): r
+capnamestarts-t(): v0 |> capnameends-t(): v1 |> capfieldbase-t(): v2 |> capfieldcounts-t(): v3 |> fieldnamestarts-t(): v4 |> fieldnameends-t(): v5 |> armoutcomes-reversed-t(): ao |> armeffectsnone-t(): ae |> aburo/driver:run(source: "measure(input: 1)\n| large x |> large-hit(value: x)\n| small hole |> small-hit()", scope: "driver-outcome-probe", captext: "measuresmall-hitlarge-hit", capcount: 3, capnamestarts: v0, capnameends: v1, capfieldbase: v2, capfieldcounts: v3, capfieldtext: "inputvalue", fieldnamestarts: v4, fieldnameends: v5, armoutcomes: ao, armeffects: ae): r
 |> if(r.parseverdict == 0 and r.loweringnodecount == 3 and r.complete == 1 and r.invocationcount == 2 and r.invocationnodes[0] == 0 and r.invocationcaps[0] == 0 and r.invocationnodes[1] == 2 and r.invocationcaps[1] == 1 and r.receiptnodes[0] == 0 and r.receiptkinds[0] == 0 and r.receiptnodes[1] == 2 and r.receiptkinds[1] == 1 and r.receiptplainints[1] == 111 and r.evalfailurecount == 0)
     | then |> std/io:print.ln("PASS driver outcome small payloadless ordinal0 selects reversed small arm")
     | else |> std/io:print.ln("RED driver outcome small payloadless ordinal0")
 
-capnamestarts-t(): v0 |> capnameends-t(): v1 |> capfieldbase-t(): v2 |> capfieldcounts-t(): v3 |> fieldnamestarts-t(): v4 |> fieldnameends-t(): v5 |> armoutcomes-reversed-t(): ao |> deliveryzero16-t(): dz |> armeffectsnone-t(): ae |> aburo/driver:run(source: "measure(input: 10)\n| large x |> large-hit(value: x)\n| small hole |> small-hit()", scope: "driver-outcome-probe", captext: "measuresmall-hitlarge-hit", capcount: 3, capnamestarts: v0, capnameends: v1, capfieldbase: v2, capfieldcounts: v3, capfieldtext: "inputvalue", fieldnamestarts: v4, fieldnameends: v5, armoutcomes: ao, deliverycount: 0, deliverynodes: dz, deliveryeffects: dz, deliveryordinals: dz, deliverydenotations: dz, deliverytags: dz, armeffects: ae): r
+capnamestarts-t(): v0 |> capnameends-t(): v1 |> capfieldbase-t(): v2 |> capfieldcounts-t(): v3 |> fieldnamestarts-t(): v4 |> fieldnameends-t(): v5 |> armoutcomes-reversed-t(): ao |> armeffectsnone-t(): ae |> aburo/driver:run(source: "measure(input: 10)\n| large x |> large-hit(value: x)\n| small hole |> small-hit()", scope: "driver-outcome-probe", captext: "measuresmall-hitlarge-hit", capcount: 3, capnamestarts: v0, capnameends: v1, capfieldbase: v2, capfieldcounts: v3, capfieldtext: "inputvalue", fieldnamestarts: v4, fieldnameends: v5, armoutcomes: ao, armeffects: ae): r
 |> if(r.parseverdict == 0 and r.loweringnodecount == 3 and r.complete == 1 and r.invocationcount == 2 and r.invocationnodes[0] == 0 and r.invocationcaps[0] == 0 and r.invocationnodes[1] == 1 and r.invocationcaps[1] == 2 and r.receiptnodes[0] == 0 and r.receiptkinds[0] == 1 and r.receiptplainints[0] == 10 and r.receiptnodes[1] == 1 and r.receiptkinds[1] == 1 and r.receiptplainints[1] == 110 and r.evalfailurecount == 0)
     | then |> std/io:print.ln("PASS driver outcome large payload ordinal1 selects reversed large arm")
     | else |> std/io:print.ln("RED driver outcome large payload ordinal1")

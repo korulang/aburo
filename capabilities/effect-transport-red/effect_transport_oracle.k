@@ -28,31 +28,22 @@
 
 std/compiler:paths {
     aburo: {{ ENTRY }}/../../src
+    effectfixture: {{ ENTRY }}/../effect-fixtures
 }
 
 import aburo/driver
+import effectfixture/input_lines
 import std/runtime
 import std/io
 
-pub tor input-lines { }
-! line i64
-| done i64
-| cancel
-
-// Effect production spelled in pure Koru: the declared effect branch name is
-// invocable inside the producer body, emissions are synchronous and ordered,
-// and the terminal outcome ends the body. Measured this session against the
-// membrane-substrate koruc: this spelling parses and typechecks to backend
-// emission for an inline consumer; pure-Koru files cannot use `~proc`|zig
-// at all (PARSE003), so this is the only candidate producer spelling a `.k`
-// fixture can carry. How ANY emission crosses ordinal dispatch into membrane
-// delivery evidence is exactly the substrate this oracle measures as absent;
-// if the implementation lane rules a different emission spelling, this
-// fixture body migrates mechanically — the pinned assertions are
-// spelling-independent.
-input-lines = line(701)
-    |> line(702)
-    |> done(900)
+// Effect production is host/resource-verbed in this first slice: the
+// imported `.kz` fixture emits line(701), line(702), then done(900) through
+// the registered ordinal dispatcher. No pure-`.k` emission spelling is
+// implemented or relied on. The vertical identity ruling is narrow and
+// explicit: the substrate's capability-local dense effect ordinal is the
+// contract identity carried in `armeffects`; this single-effect vertical
+// cannot discriminate a nontrivial abstract-identity mapping. Transport,
+// order, correlation, payload, and terminal assertions are unaffected.
 
 pub tor consume-line { value: i64 } -> i64
 consume-line -> value
@@ -64,7 +55,7 @@ pub tor finish-lines { value: i64 } -> i64
 finish-lines -> value
 
 std/runtime:register(scope: "effect-transport-probe") {
-    input-lines
+    effectfixture.input_lines:input-lines -> input-lines
     consume-line
     count-line
     finish-lines
@@ -92,7 +83,7 @@ tor armoutcomes-t { } -> [32]i64
 armoutcomes-t -> [32]i64{ -1, 0, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1 }
 
 tor armeffects-t { } -> [32]i64
-armeffects-t -> [32]i64{ 42, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1 }
+armeffects-t -> [32]i64{ 0, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1 }
 
 // The driver surface pinned here has NO delivery inputs: deliveries are not
 // execution-context input anymore, they are membrane transport output. The
