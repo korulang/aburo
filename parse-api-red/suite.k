@@ -119,3 +119,9 @@ koru/regressions:case(parse api plain integer argument rows) {
   "category": ["parser", "parse-api", "arguments"],
   "tags": ["parse-api-red", "arguments", "plain-int", "literal"]
 }
+
+koru/regressions:case(parse api effect arm mixed protocol rows) {
+  "file": "effect_arm_mixed_protocol_rows.k",
+  "category": ["parser", "parse-api", "itemization"],
+  "tags": ["parse-api-red", "arms", "effect", "mixed-protocol", "spans", "ownership"]
+}

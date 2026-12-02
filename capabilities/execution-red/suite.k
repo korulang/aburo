@@ -252,3 +252,15 @@ koru/regressions:case(exec red plain integer evaluator oracle) {
   "category": ["execution", "evaluator", "arguments"],
   "tags": ["execution-red", "plain-int", "literal", "evaluator"]
 }
+
+koru/regressions:case(exec red lowering effect arm base control) {
+  "file": "lowering_effect_arm_base_control.k",
+  "category": ["execution", "lowering", "seam-attribution-control"],
+  "tags": ["execution-red", "effect", "mixed-protocol", "lowering", "connectivity", "control"]
+}
+
+koru/regressions:case(exec red lowering effect arm carriage oracle) {
+  "file": "lowering_effect_arm_carriage_oracle.k",
+  "category": ["execution", "lowering", "execution-input"],
+  "tags": ["execution-red", "effect", "mixed-protocol", "lowering", "arm-metadata", "schema-gap"]
+}
