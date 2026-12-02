@@ -22,7 +22,6 @@
 // refusal: 0 none, 1 malformed-structural-line.
 // verdict: 0 complete, 1 partial-composition-boundary, 2 refused-incomplete.
 
-import std/io
 import std/parser
 import std/string
 
@@ -328,14 +327,4 @@ itemize = capture {
             }
     | done _ |> _
 | captured r |> closed-state(r.paren, r.brace, r.bracket, r.quote, r.backtick): finalclosed
-    |> verdict-for(mode, closed: finalclosed, r.tail_partial): verdict
-    |> table-rows(r.count): rows
-    |> for(0..@as(usize, @intCast(rows)))
-        ! each i |> print-item(index: @as(i64, @intCast(i)), start: r.starts[i], end: r.ends[i], arms: r.arms[i], refusal: r.refusals[i], partial: r.partials[i])
-    | done |> print-summary(items: r.count, verdict, r.open_layout, r.overflow): _ -> { r.count, r.starts, r.ends, r.arms, r.refusals, r.partials, r.armcount, r.armstarts, r.armends, r.armitems, r.armoverflow, verdict, r.open_layout, r.overflow }
-
-pub tor print-item { index: i64, start: i64, end: i64, arms: i64, refusal: i64, partial: i64 }
-print-item = std/io:print.ln("item {{ index:d }} span={{ start:d }}..{{ end:d }} arms={{ arms:d }} refusal={{ refusal:d }} partial={{ partial:d }}")
-
-pub tor print-summary { items: i64, verdict: i64, open_layout: i64, overflow: i64 }
-print-summary = std/io:print.ln("summary items={{ items:d }} verdict={{ verdict:d }} open_layout={{ open_layout:d }} overflow={{ overflow:d }}")
+    |> verdict-for(mode, closed: finalclosed, r.tail_partial): verdict -> { r.count, r.starts, r.ends, r.arms, r.refusals, r.partials, r.armcount, r.armstarts, r.armends, r.armitems, r.armoverflow, verdict, r.open_layout, r.overflow }
