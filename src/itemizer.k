@@ -13,7 +13,8 @@
 // argref-or-argaccess nodes with exact spans, comma-separated repetitions
 // recurse through callargs with explicit argcomma evidence, and nested
 // invocation structure is RECOGNIZED grammatically (argnest) so its ruled
-// illegality is separable from malformed structure — the projection seam
+// illegality is separable from malformed structure; plain non-negative integer
+// literals are one closed argint terminal, not expression grammar — the projection seam
 // owns the refusal. Untyped argument text still falls through to the flat
 // `[^()\n]+` placeholder. Nested delimiters still affect itemization through
 // the scanner, but full invocation grammar is later evaluator/parser work.
@@ -63,9 +64,11 @@ std/parser:grammar(aburo-line)
     | arglabel l |> std/parser:sub(argsep): s |> std/parser:sub(argnest): n |> std/parser:sub(argcomma): c |> std/parser:sub(callargs): rest
     | arglabel l |> std/parser:sub(argsep): s |> std/parser:sub(argaccess): f |> std/parser:sub(argcomma): c |> std/parser:sub(callargs): rest
     | arglabel l |> std/parser:sub(argsep): s |> std/parser:sub(argref): r |> std/parser:sub(argcomma): c |> std/parser:sub(callargs): rest
+    | arglabel l |> std/parser:sub(argsep): s |> std/parser:sub(argint): i |> std/parser:sub(argcomma): c |> std/parser:sub(callargs): rest
     | arglabel l |> std/parser:sub(argsep): s |> std/parser:sub(argnest): n
     | arglabel l |> std/parser:sub(argsep): s |> std/parser:sub(argaccess): f
     | arglabel l |> std/parser:sub(argsep): s |> std/parser:sub(argref): r
+    | arglabel l |> std/parser:sub(argsep): s |> std/parser:sub(argint): i
     | `[^()\n]+` x -> x
 ! argcomma c |> std/parser:match(c)
     | `[ \t]*,[ \t]*` x -> x
@@ -75,6 +78,8 @@ std/parser:grammar(aburo-line)
     | `[ \t]*:[ \t]*` x -> x
 ! argref r |> std/parser:match(r)
     | `[a-z_][a-z0-9_]*` x -> x
+! argint i |> std/parser:match(i)
+    | `[0-9]+` x -> x
 ! argaccess f |> std/parser:match(f)
     | argref r |> std/parser:sub(argdot): d |> std/parser:sub(argfield): n |> std/parser:sub(argaccesstail): t
     | argref r |> std/parser:sub(argdot): d |> std/parser:sub(argfield): n

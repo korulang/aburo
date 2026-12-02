@@ -185,8 +185,8 @@ payload-end = payload-end-walk(line, end: @as(i64, @intCast(line.len)), i: start
 // parameters cannot carry the anonymous parse-node type, recursive descent
 // transports exact node text plus the already-known node base and re-parses
 // under the same grammar rule. A strict grammatical line is the only input
-// that can produce present=1. kind: 1 binding-reference, 2 literal (reserved
-// until the value model rules spelling), 3 field-access. Recursive segment
+// that can produce present=1. kind: 1 binding-reference, 2 plain-integer literal (the
+// closed argint terminal only), 3 field-access. Recursive segment
 // rows below are a bounded re-slice of an already-accepted argaccess node:
 // they never decide acceptance, never scan untyped argument text, and never
 // cross the tree-projected value boundary.
@@ -403,8 +403,21 @@ scan-access-rest-walk = switch()
 tor absent-scanned-value { } -> { present: i64, valuekind: i64, valueend: i64, referenceend: i64, dotstart: i64, dotend: i64, fieldstart: i64, fieldend: i64, fieldcount: i64 }
 absent-scanned-value -> { present: 0, valuekind: 0, valueend: -1, referenceend: -1, dotstart: -1, dotend: -1, fieldstart: -1, fieldend: -1, fieldcount: 0 }
 
+tor digit-end-walk { line: string, end: i64, i: i64 } -> i64
+digit-end-walk = switch()
+| [i >= end] -> i
+| [line[@intCast(i)] >= 48 and line[@intCast(i)] <= 57] |> digit-end-walk(line, end, i: i + 1): n -> n
+| default -> i
+
+tor digit-end { line: string, start: i64 } -> i64
+digit-end = digit-end-walk(line, end: @as(i64, @intCast(line.len)), i: start): n -> n
+
 tor scan-typed-value { line: string, start: i64 } -> { present: i64, valuekind: i64, valueend: i64, referenceend: i64, dotstart: i64, dotend: i64, fieldstart: i64, fieldend: i64, fieldcount: i64 }
 scan-typed-value = switch()
+| [start < @as(i64, @intCast(line.len)) and line[@intCast(start)] >= 48 and line[@intCast(start)] <= 57] |> digit-end(line, start): intend
+    |> if(intend > start)
+        | then -> { present: 1, valuekind: 2, valueend: intend, referenceend: -1, dotstart: -1, dotend: -1, fieldstart: -1, fieldend: -1, fieldcount: 0 }
+        | else |> absent-scanned-value(): r -> r
 | [start >= @as(i64, @intCast(line.len)) or ((line[@intCast(start)] < 97 or line[@intCast(start)] > 122) and line[@intCast(start)] != 95)] |> absent-scanned-value(): r -> r
 | default |> payload-end(line, start): referenceend
     |> if(referenceend < @as(i64, @intCast(line.len)) and line[@intCast(referenceend)] == 46)
@@ -420,14 +433,20 @@ scan-typed-value = switch()
 tor absent-scanned-argument { } -> { present: i64, labelstart: i64, labelend: i64, separatorstart: i64, separatorend: i64, valuekind: i64, valuestart: i64, valueend: i64, referencestart: i64, referenceend: i64, dotstart: i64, dotend: i64, fieldstart: i64, fieldend: i64, fieldcount: i64, commastart: i64, commaend: i64 }
 absent-scanned-argument -> { present: 0, labelstart: -1, labelend: -1, separatorstart: -1, separatorend: -1, valuekind: 0, valuestart: -1, valueend: -1, referencestart: -1, referenceend: -1, dotstart: -1, dotend: -1, fieldstart: -1, fieldend: -1, fieldcount: 0, commastart: -1, commaend: -1 }
 
+tor ref-start-for { valuekind: i64, start: i64 } -> i64
+ref-start-for = switch()
+| [valuekind == 1 or valuekind == 3] -> start
+| default -> -1
+
 tor scan-typed-argument { line: string, end: i64, start: i64 } -> { present: i64, labelstart: i64, labelend: i64, separatorstart: i64, separatorend: i64, valuekind: i64, valuestart: i64, valueend: i64, referencestart: i64, referenceend: i64, dotstart: i64, dotend: i64, fieldstart: i64, fieldend: i64, fieldcount: i64, commastart: i64, commaend: i64 }
 scan-typed-argument = arm-name-end(line, start): labelend
 |> if(start < end and labelend > start)
     | then |> scan-typed-separator(line, start: labelend): sep
         |> if(sep.present == 1)
             | then |> scan-typed-value(line, start: sep.end): value
+                |> ref-start-for(value.valuekind, start: sep.end): refstart
                 |> if(value.present == 1)
-                    | then -> { present: 1, labelstart: start, labelend, separatorstart: sep.start, separatorend: sep.end, valuekind: (value.valuekind), valuestart: sep.end, valueend: (value.valueend), referencestart: sep.end, referenceend: (value.referenceend), dotstart: (value.dotstart), dotend: (value.dotend), fieldstart: (value.fieldstart), fieldend: (value.fieldend), fieldcount: (value.fieldcount), commastart: -1, commaend: -1 }
+                    | then -> { present: 1, labelstart: start, labelend, separatorstart: sep.start, separatorend: sep.end, valuekind: (value.valuekind), valuestart: sep.end, valueend: (value.valueend), referencestart: refstart, referenceend: (value.referenceend), dotstart: (value.dotstart), dotend: (value.dotend), fieldstart: (value.fieldstart), fieldend: (value.fieldend), fieldcount: (value.fieldcount), commastart: -1, commaend: -1 }
                     | else |> absent-scanned-argument(): r -> r
             | else |> absent-scanned-argument(): r -> r
     | else |> absent-scanned-argument(): r -> r

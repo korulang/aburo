@@ -1,0 +1,66 @@
+// EVAL-PLAIN-INT — evaluator/lowering carriage for plain integer literal
+// arguments. Lowering must preserve the parse-projected kind-2 literal rows
+// and exact value spans; evaluation must interpret only those exact digit
+// spans as inline plain integers. Dispatch rows are tagged kind 1 for the
+// membrane value plane and carry the integer as their denotation. Binding
+// references remain a separate failure domain: an unknown reference still
+// fails class 2, while a literal needs no receipt or introducing binding.
+//~ run
+//~ expect: PASS EVAL-INT-001 lowering-single kind2 value=777@15..18 reference-resolution-absent
+//~ expect: PASS EVAL-INT-002 evaluator-single-inline777 darg-kind1-denotation777-no-failure
+//~ expect: PASS EVAL-INT-003 evaluator-multi-inline1,2 rows-ordered fieldrows0,1 kinds1,1
+//~ expect: PASS EVAL-INT-004 failure-separation literal-dispatches missing-reference-class2
+
+std/compiler:paths {
+    aburo: {{ ENTRY }}/../../src
+}
+
+import aburo/lowering
+import aburo/evaluator
+import std/io
+
+tor capnamestarts-t { } -> [8]i64
+capnamestarts-t -> [8]i64{ 0, 0, 0, 0, 0, 0, 0, 0 }
+tor capnameends-t { } -> [8]i64
+capnameends-t -> [8]i64{ 7, 0, 0, 0, 0, 0, 0, 0 }
+tor capfieldbase-t { } -> [8]i64
+capfieldbase-t -> [8]i64{ 0, 0, 0, 0, 0, 0, 0, 0 }
+tor onefield-t { } -> [8]i64
+onefield-t -> [8]i64{ 1, 0, 0, 0, 0, 0, 0, 0 }
+tor twofields-t { } -> [8]i64
+twofields-t -> [8]i64{ 2, 0, 0, 0, 0, 0, 0, 0 }
+tor fieldnamestarts-t { } -> [8]i64
+fieldnamestarts-t -> [8]i64{ 0, 1, 0, 0, 0, 0, 0, 0 }
+tor fieldnameends-t { } -> [8]i64
+fieldnameends-t -> [8]i64{ 1, 2, 0, 0, 0, 0, 0, 0 }
+tor valuefieldstarts-t { } -> [8]i64
+valuefieldstarts-t -> [8]i64{ 0, 0, 0, 0, 0, 0, 0, 0 }
+tor valuefieldends-t { } -> [8]i64
+valuefieldends-t -> [8]i64{ 5, 0, 0, 0, 0, 0, 0, 0 }
+tor zeros8-t { } -> [8]i64
+zeros8-t -> [8]i64{ 0, 0, 0, 0, 0, 0, 0, 0 }
+tor negative8-t { } -> [8]i64
+negative8-t -> [8]i64{ -1, -1, -1, -1, -1, -1, -1, -1 }
+tor armoutcomes-none-t { } -> [32]i64
+armoutcomes-none-t -> [32]i64{ -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1 }
+
+aburo/lowering:lower(source: "consume(value: 777)", mode: 0): l
+|> if(l.nodecount == 1 and l.argcount == 1 and l.argnodes[0] == 0 and l.argvaluekinds[0] == 2 and l.argvaluestarts[0] == 15 and l.argvalueends[0] == 18 and l.argresolveinvocations[0] == -1 and l.argresolvestarts[0] == -1 and l.argresolveends[0] == -1)
+    | then |> std/io:print.ln("PASS EVAL-INT-001 lowering-single kind2 value=777@15..18 reference-resolution-absent")
+    | else |> std/io:print.ln("RED EVAL-INT-001 lowering-single-wrong")
+
+capnamestarts-t(): v0 |> capnameends-t(): v1 |> capfieldbase-t(): v2 |> onefield-t(): v3 |> valuefieldstarts-t(): v4 |> valuefieldends-t(): v5 |> zeros8-t(): rn |> zeros8-t(): rd |> negative8-t(): ro |> armoutcomes-none-t(): ao |> aburo/evaluator:evaluate(source: "consume(value: 777)", mode: 0, captext: "consume", capcount: 1, capnamestarts: v0, capnameends: v1, capfieldbase: v2, capfieldcounts: v3, capfieldtext: "value", fieldnamestarts: v4, fieldnameends: v5, receiptcount: 0, receiptnodes: rn, receiptdenotations: rd, receiptoutcomes: ro, armoutcomes: ao): e
+|> if(e.dispatchcount == 1 and e.dargcount == 1 and e.dargdispatch[0] == 0 and e.dargfieldrows[0] == 0 and e.dargkinds[0] == 1 and e.dargdenotations[0] == 777 and e.failurecount == 0)
+    | then |> std/io:print.ln("PASS EVAL-INT-002 evaluator-single-inline777 darg-kind1-denotation777-no-failure")
+    | else |> std/io:print.ln("RED EVAL-INT-002 evaluator-single-inline777-wrong")
+
+// capfieldtext is "ab": a is global field row 0, b row 1.
+capnamestarts-t(): v0 |> capnameends-t(): v1 |> capfieldbase-t(): v2 |> twofields-t(): v3 |> fieldnamestarts-t(): v4 |> fieldnameends-t(): v5 |> zeros8-t(): rn |> zeros8-t(): rd |> negative8-t(): ro |> armoutcomes-none-t(): ao |> aburo/evaluator:evaluate(source: "consume(a: 1, b: 2)", mode: 0, captext: "consume", capcount: 1, capnamestarts: v0, capnameends: v1, capfieldbase: v2, capfieldcounts: v3, capfieldtext: "ab", fieldnamestarts: v4, fieldnameends: v5, receiptcount: 0, receiptnodes: rn, receiptdenotations: rd, receiptoutcomes: ro, armoutcomes: ao): e
+|> if(e.dispatchcount == 1 and e.dargcount == 2 and e.dargdispatch[0] == 0 and e.dargdispatch[1] == 0 and e.dargfieldrows[0] == 0 and e.dargfieldrows[1] == 1 and e.dargkinds[0] == 1 and e.dargkinds[1] == 1 and e.dargdenotations[0] == 1 and e.dargdenotations[1] == 2 and e.failurecount == 0)
+    | then |> std/io:print.ln("PASS EVAL-INT-003 evaluator-multi-inline1,2 rows-ordered fieldrows0,1 kinds1,1")
+    | else |> std/io:print.ln("RED EVAL-INT-003 evaluator-multi-inline-wrong")
+
+capnamestarts-t(): v0 |> capnameends-t(): v1 |> capfieldbase-t(): v2 |> onefield-t(): v3 |> valuefieldstarts-t(): v4 |> valuefieldends-t(): v5 |> zeros8-t(): rn |> zeros8-t(): rd |> negative8-t(): ro |> armoutcomes-none-t(): ao |> aburo/evaluator:evaluate(source: "consume(value: missing)", mode: 0, captext: "consume", capcount: 1, capnamestarts: v0, capnameends: v1, capfieldbase: v2, capfieldcounts: v3, capfieldtext: "value", fieldnamestarts: v4, fieldnameends: v5, receiptcount: 0, receiptnodes: rn, receiptdenotations: rd, receiptoutcomes: ro, armoutcomes: ao): e
+|> if(e.dispatchcount == 0 and e.failurecount == 1 and e.failurenodes[0] == 0 and e.failureclasses[0] == 2)
+    | then |> std/io:print.ln("PASS EVAL-INT-004 failure-separation literal-dispatches missing-reference-class2")
+    | else |> std/io:print.ln("RED EVAL-INT-004 reference-failure-separation-wrong")

@@ -17,10 +17,10 @@
 // doubles — the seam map says runtime/session and bridge supply them.
 //
 // Input discipline: every structural fact is reprojected from
-// aburo/lowering rows. The only source-byte reads are join keys — verb span
-// against capability spellings, argument label span against field spellings
-// — over exact provenance spans that are already parse/lowering evidence.
-// No byte is read outside those spans; no structure is discovered here.
+// aburo/lowering rows. Source bytes are read only inside exact provenance
+// spans that are already parse/lowering evidence: verb/label spans as
+// resolution join keys and closed argint spans as literal values. No byte is
+// read outside those spans; no structure is discovered here.
 //
 // Item-local stopping: a failed item stops scheduling; sibling items are
 // unaffected. Failure classes: 1 unknown/unavailable verb, 2 unresolved
@@ -42,9 +42,10 @@
 // Documented projection limitation, inherited from lowering: the parse
 // projection carries at most one typed argument row per invocation, so the
 // argument join here is a moving cursor in scan order. Multi-argument
-// pressure is parse-surface work, not silent correctness. Non-reference
+// pressure is parse-surface work, not silent correctness. Non-reference non-literal
 // argument values carry denotation -1: their value-model representation is
-// SPEC-OPEN (§10) and unpinned. Prior-turn/session binding visibility is
+// SPEC-OPEN (§10) and unpinned. Kind-2 argint literals evaluate to inline
+// plain-int denotations and membrane tag 1. Prior-turn/session binding visibility is
 // runtime/session evidence outside this slice; references without a
 // chain-local introducing denotation fail honestly with class 2 rather than
 // dispatching.
@@ -241,11 +242,38 @@ node-arg-check = switch()
     |> at64(t: nodes, i: acur): owner
     |> node-arg-check-row(source, capfieldtext, nodes, argcount, index, ri, owner, caprowclamp, capfieldbase, capfieldcounts, fieldnamestarts, fieldnameends, valkinds, resolveinvocations, resolvearms, labelstarts, labelends, bindcount, bindnodes, binddenotations, receiptcount, receiptnodes, receiptdenotations): r -> r
 
-// Reference arguments carry the denotation of the binding they resolve to;
-// non-reference values carry -1 because their representation is SPEC-OPEN.
-tor ref-denot { valkind: i64, binddenot: i64 } -> i64
-ref-denot = switch()
+// Reference arguments carry the denotation of the binding they resolve to.
+// Kind-2 plain-integer literals are the one closed inline value slice: their
+// denotation is the exact digit-span value interpreted below. Other
+// non-reference values still carry -1 because their representation is open.
+tor value-denot { valkind: i64, binddenot: i64, literal: i64 } -> i64
+value-denot = switch()
 | [valkind == 1] -> binddenot
+| [valkind == 2] -> literal
+| default -> -1
+
+// Membrane tag carriage for the narrow value plane. Only a source literal is
+// known by evaluation itself to be plain-int; receipt-backed references stay
+// untagged/unknown here because receipt kind evidence does not cross this
+// evaluator signature yet. 0 is explicit absence of a known membrane tag.
+tor membrane-kind { valkind: i64 } -> i64
+membrane-kind = switch()
+| [valkind == 2] -> 1
+| default -> 0
+
+// Interpret the exact already-projected argint span as a non-negative i64.
+// This is literal evaluation, not structure discovery: both endpoints are
+// lowering evidence and no byte outside them is read. Negative literals,
+// arithmetic, separators, floats, text, and overflow refactoring are outside
+// this lane.
+tor digit-value-walk { source: string, end: i64, i: i64, acc: i64 } -> i64
+digit-value-walk = switch()
+| [i < 0 or i >= end] -> acc
+| default |> digit-value-walk(source, end, i: i + 1, acc: acc * 10 + (@as(i64, source[@intCast(i)]) - 48)): r -> r
+
+tor literal-int { source: string, valkind: i64, start: i64, end: i64 } -> i64
+literal-int = switch()
+| [valkind == 2 and start >= 0] |> digit-value-walk(source, end, i: start, acc: 0): v -> v
 | default -> -1
 
 tor unres-val { valkind: i64, binddenot: i64 } -> i64
@@ -374,11 +402,11 @@ zero-eval -> { dispatchnodes: [64]i64{ 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0,
 // Evaluate one source turn into the flat dispatch-decision record. The
 // schedule is lowering's node order exactly — evaluation owns schedule
 // order, resolution, value flow, and item-local stopping, never effects.
-pub tor evaluate { source: string, mode: i64, captext: string, capcount: i64, capnamestarts: [8]i64, capnameends: [8]i64, capfieldbase: [8]i64, capfieldcounts: [8]i64, capfieldtext: string, fieldnamestarts: [8]i64, fieldnameends: [8]i64, receiptcount: i64, receiptnodes: [8]i64, receiptdenotations: [8]i64, receiptoutcomes: [8]i64, armoutcomes: [32]i64 } -> { dispatchcount: i64, dispatchnodes: [64]i64, dispatchcaps: [64]i64, outcomecount: i64, outcomenodes: [64]i64, outcomeidentities: [64]i64, outcomearms: [64]i64, outcomedenotations: [64]i64, dargcount: i64, dargdispatch: [64]i64, dargfieldrows: [64]i64, dargdenotations: [64]i64, dargaccessbasedenotations: [64]i64, dargaccessfieldstarts: [64]i64, dargaccessfieldends: [64]i64, dargaccessfieldcounts: [64]i64, dargaccesssegmentcount: i64, dargaccesssegmentarguments: [64]i64, dargaccesssegmentordinals: [64]i64, dargaccesssegmentstarts: [64]i64, dargaccesssegmentends: [64]i64, dargaccesssegmentoverflow: i64, bindcount: i64, bindnodes: [64]i64, bindnamestarts: [64]i64, bindnameends: [64]i64, binddenotations: [64]i64, failurecount: i64, failurenodes: [64]i64, failureclasses: [64]i64 }
+pub tor evaluate { source: string, mode: i64, captext: string, capcount: i64, capnamestarts: [8]i64, capnameends: [8]i64, capfieldbase: [8]i64, capfieldcounts: [8]i64, capfieldtext: string, fieldnamestarts: [8]i64, fieldnameends: [8]i64, receiptcount: i64, receiptnodes: [8]i64, receiptdenotations: [8]i64, receiptoutcomes: [8]i64, armoutcomes: [32]i64 } -> { dispatchcount: i64, dispatchnodes: [64]i64, dispatchcaps: [64]i64, outcomecount: i64, outcomenodes: [64]i64, outcomeidentities: [64]i64, outcomearms: [64]i64, outcomedenotations: [64]i64, dargcount: i64, dargdispatch: [64]i64, dargfieldrows: [64]i64, dargkinds: [64]i64, dargdenotations: [64]i64, dargaccessbasedenotations: [64]i64, dargaccessfieldstarts: [64]i64, dargaccessfieldends: [64]i64, dargaccessfieldcounts: [64]i64, dargaccesssegmentcount: i64, dargaccesssegmentarguments: [64]i64, dargaccesssegmentordinals: [64]i64, dargaccesssegmentstarts: [64]i64, dargaccesssegmentends: [64]i64, dargaccesssegmentoverflow: i64, bindcount: i64, bindnodes: [64]i64, bindnamestarts: [64]i64, bindnameends: [64]i64, binddenotations: [64]i64, failurecount: i64, failurenodes: [64]i64, failureclasses: [64]i64 }
 
 evaluate = aburo/lowering:lower(source, mode): l
     |> zero-eval(): z
-    |> capture { dispatchcount: 0[i64], outcomecount: 0[i64], dargcount: 0[i64], bindcount: 0[i64], failurecount: 0[i64], argcursor: 0[i64], dargaccesssegmentcount: 0[i64], dargaccesssegmentoverflow: 0[i64], dargaccesssegmentarguments: z.dargaccessfieldcounts, dargaccesssegmentordinals: z.dargaccessfieldcounts, dargaccesssegmentstarts: z.dargaccessfieldcounts, dargaccesssegmentends: z.dargaccessfieldcounts, outcomenodes: z.dispatchnodes, outcomeidentities: z.dispatchnodes, outcomearms: z.dispatchnodes, outcomedenotations: z.dispatchnodes, nodeselected: z.dispatchnodes, producerarmplus: z.dispatchnodes, z.dispatchnodes, z.dispatchcaps, z.dargdispatch, z.dargfieldrows, z.dargdenotations, z.dargaccessbasedenotations, z.dargaccessfieldstarts, z.dargaccessfieldends, z.dargaccessfieldcounts, z.bindnodes, z.bindnamestarts, z.bindnameends, z.binddenotations, z.failurenodes, z.failureclasses, z.faileditems }
+    |> capture { dispatchcount: 0[i64], outcomecount: 0[i64], dargcount: 0[i64], bindcount: 0[i64], failurecount: 0[i64], argcursor: 0[i64], dargaccesssegmentcount: 0[i64], dargaccesssegmentoverflow: 0[i64], dargaccesssegmentarguments: z.dargaccessfieldcounts, dargaccesssegmentordinals: z.dargaccessfieldcounts, dargaccesssegmentstarts: z.dargaccessfieldcounts, dargaccesssegmentends: z.dargaccessfieldcounts, outcomenodes: z.dispatchnodes, outcomeidentities: z.dispatchnodes, outcomearms: z.dispatchnodes, outcomedenotations: z.dispatchnodes, nodeselected: z.dispatchnodes, producerarmplus: z.dispatchnodes, z.dispatchnodes, z.dispatchcaps, z.dargdispatch, z.dargfieldrows, dargkinds: z.dargdenotations, z.dargdenotations, z.dargaccessbasedenotations, z.dargaccessfieldstarts, z.dargaccessfieldends, z.dargaccessfieldcounts, z.bindnodes, z.bindnamestarts, z.bindnameends, z.binddenotations, z.failurenodes, z.failureclasses, z.faileditems }
     ! as a |> for(0..@as(usize, @intCast(l.nodecount)))
         ! each iu |> cap64(n: @as(i64, @intCast(iu))): ri
             |> at64(t: l.nodeitems, i: ri): itemraw
@@ -420,7 +448,11 @@ evaluate = aburo/lowering:lower(source, mode): l
                     |> receipt-for(node: resinv, r: 0, receiptcount, receiptnodes, receiptdenotations): payloaddenot
                     |> bind-for(node: resinv, b: 0, a.bindcount, a.bindnodes, a.binddenotations): binddenot
                     |> resolved-denot(resarm, payloaddenot, binddenot): introdenot
-                    |> ref-denot(valkind, binddenot: introdenot): denot
+                    |> at64(t: l.argvaluestarts, i: acur): literalstart
+                    |> at64(t: l.argvalueends, i: acur): literalend
+                    |> literal-int(source, valkind, start: literalstart, end: literalend): literalvalue
+                    |> value-denot(valkind, binddenot: introdenot, literal: literalvalue): denot
+                    |> membrane-kind(valkind): dkind
                     |> at64(t: l.arglabelstarts, i: acur): labstart
                     |> at64(t: l.arglabelends, i: acur): labend
                     |> at64(t: l.argfieldstarts, i: acur): accessfstart
@@ -447,6 +479,7 @@ evaluate = aburo/lowering:lower(source, mode): l
                         dargaccesssegmentends: segs.ends,
                         dargdispatch[@as(usize, @intCast(da))]: a.dargdispatch[@as(usize, @intCast(da))] * (1 - dargfit) + (a.dispatchcount) * dargfit,
                         dargfieldrows[@as(usize, @intCast(da))]: a.dargfieldrows[@as(usize, @intCast(da))] * (1 - dargfit) + rowfield * dargfit,
+                        dargkinds[@as(usize, @intCast(da))]: a.dargkinds[@as(usize, @intCast(da))] * (1 - dargfit) + dkind * dargfit,
                         dargdenotations[@as(usize, @intCast(da))]: a.dargdenotations[@as(usize, @intCast(da))] * (1 - dargfit) + denot * dargfit,
                         dargaccessbasedenotations[@as(usize, @intCast(da))]: a.dargaccessbasedenotations[@as(usize, @intCast(da))] * (1 - dargfit) + accessbase * dargfit,
                         dargaccessfieldstarts[@as(usize, @intCast(da))]: a.dargaccessfieldstarts[@as(usize, @intCast(da))] * (1 - dargfit) + accessstartout * dargfit,
@@ -478,4 +511,4 @@ evaluate = aburo/lowering:lower(source, mode): l
                 failureclasses[@as(usize, @intCast(fr))]: a.failureclasses[@as(usize, @intCast(fr))] * (1 - fail) + failclass * fail,
                 faileditems[@as(usize, @intCast(itemcap))]: a.faileditems[@as(usize, @intCast(itemcap))] * (1 - fail) + fail
             }
-    | captured r -> { r.dispatchcount, r.dispatchnodes, r.dispatchcaps, r.outcomecount, r.outcomenodes, r.outcomeidentities, r.outcomearms, r.outcomedenotations, r.dargcount, r.dargdispatch, r.dargfieldrows, r.dargdenotations, r.dargaccessbasedenotations, r.dargaccessfieldstarts, r.dargaccessfieldends, r.dargaccessfieldcounts, r.dargaccesssegmentcount, r.dargaccesssegmentarguments, r.dargaccesssegmentordinals, r.dargaccesssegmentstarts, r.dargaccesssegmentends, r.dargaccesssegmentoverflow, r.bindcount, r.bindnodes, r.bindnamestarts, r.bindnameends, r.binddenotations, r.failurecount, r.failurenodes, r.failureclasses }
+    | captured r -> { r.dispatchcount, r.dispatchnodes, r.dispatchcaps, r.outcomecount, r.outcomenodes, r.outcomeidentities, r.outcomearms, r.outcomedenotations, r.dargcount, r.dargdispatch, r.dargfieldrows, r.dargkinds, r.dargdenotations, r.dargaccessbasedenotations, r.dargaccessfieldstarts, r.dargaccessfieldends, r.dargaccessfieldcounts, r.dargaccesssegmentcount, r.dargaccesssegmentarguments, r.dargaccesssegmentordinals, r.dargaccesssegmentstarts, r.dargaccesssegmentends, r.dargaccesssegmentoverflow, r.bindcount, r.bindnodes, r.bindnamestarts, r.bindnameends, r.binddenotations, r.failurecount, r.failurenodes, r.failureclasses }
