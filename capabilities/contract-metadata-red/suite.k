@@ -7,7 +7,8 @@
 // Red here is measured substrate absence: registered scope manifests flatten
 // terminal and effect branches without kind, terminal outcome ordinal, resume
 // shape, or contract-owned effect identity. Do not invent ordinals from flat
-// array positions.
+// array positions. The ordinal-registry compile gap measured in the first pin
+// is fixed in current substrate; the remaining red is manifest evidence absence.
 
 std/compiler:paths {
     koru: {{ ENTRY }}/../../../koru-libs

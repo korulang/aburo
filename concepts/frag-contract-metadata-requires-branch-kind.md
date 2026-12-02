@@ -22,7 +22,11 @@ rows. Resume shape and payload typing may matter later, but they do not
 substitute for those identities. A consumer may impose a narrower integer-only
 slice after reading that evidence; it may not widen the evidence by inference.
 
-Open questions: the public spellings of those manifest fields are unruled, and
-effectful registered tors currently fail ordinal-registry compilation before a
-manifest can even be served from a runnable probe. Those are substrate gaps to
-fix or pin in Koru, not reasons for Aburo to invent ordinals.
+Evolved 2026-12-02: ordinal-registry compilation of effectful registered tors
+was an additional blocker only at the first pin. The substrate then learned to
+carry effect deliveries through typed ordinal dispatch; a host-probe effect
+scope now compiles, runs, and serves a manifest. That advance sharpens rather
+than removes the contract-metadata gap: the runnable manifest still renders
+`tick` and `done` as adjacent flat rows with no kind or identity. The public
+spellings of the missing fields remain unruled, and they are substrate facts to
+expose, not names for Aburo to infer.

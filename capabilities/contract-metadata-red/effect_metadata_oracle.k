@@ -3,12 +3,10 @@
 // .kz host emission fixture: `ticks` emits `tick` and terminates `done`. The
 // minimum missing manifest facts are branch kind plus a contract-owned effect
 // identity. `kind`/`effectIdentity` are oracle evidence names for those facts,
-// not a final public spelling. Measured red occurs earlier than JSON parsing:
-// registered effectful tors do not compile through the ordinal registry because
-// the generated effect-capable handler requires the effect-handler type parameter
-// while both registry dispatch planes call it with only the input. That compile
-// failure is itself substrate evidence pinned by this case. If registration is
-// fixed without manifest metadata, this oracle still stays red in JSON parsing.
+// not a final public spelling. An earlier substrate made this oracle red at
+// ordinal-registry compile time; current substrate compiles and serves the
+// scope, so the measured red is exactly the flat manifest rows: `tick` and
+// `done` carry no kind or contract-owned identity.
 //~ run
 //~ expect: PASS CMEFF-001 effect identity metadata contract-derived
 
