@@ -25,3 +25,9 @@ koru/regressions:case(aoc0 execution driver oracle) {
   "category": ["execution", "driver", "receipt-feedback"],
   "tags": ["aoc0", "execution-driver", "complete-program", "plain-int", "surface-gap"]
 }
+
+koru/regressions:case(aoc0 driver literal oracle) {
+  "file": "driver_literal_oracle.k",
+  "category": ["execution", "driver", "literal-values"],
+  "tags": ["aoc0", "execution-driver", "plain-int", "literal", "receipt-feedback"]
+}

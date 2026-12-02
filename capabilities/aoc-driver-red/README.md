@@ -29,3 +29,7 @@ Measured tree: `/Users/larsde/src/aburo-aoc-driver-impl`, branch `aoc-driver-imp
 - `capabilities/bridge-seam-red`: **3/3 passed**.
 - `capabilities/execution-red`: **39/39 passed**.
 - repository root: **1/1 passed**.
+
+## Driver-integrated literal evidence 2026-12-02
+
+Measured tree after merging plain-integer literal arguments into main and rebuilding `/Users/larsde/src/koru-membrane-substrate/zig-out/bin/koruc` at substrate HEAD `06c8a9390`: `capabilities/aoc-driver-red` **3/3 passed**. The new `driver_literal_oracle.k` proves `consume(value: 777)` returns `778` and `combine(a: 1, b: 2)` returns `12` through the real `aburo/driver:run` loop, not through a hand-fed membrane oracle. Prior merged-board evidence after the literal merge: parse-api-red **18/18**, execution-red **40/40**, bridge-seam-red **4/4**, aoc-driver-red **2/2** before the new case, root **1/1**.
