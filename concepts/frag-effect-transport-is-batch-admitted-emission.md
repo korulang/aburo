@@ -62,3 +62,19 @@ a substrate invariant panic inside emission recording before admission, never
 truncation. The producer's spelling carries no capacity parameter: scaling or
 windowing batch, receipt, and schedule evidence belongs to transport, not to
 every resource producer.
+Sample scale is a width ruling, not a streaming ruling. The first public
+21-line AoC sample requires 21 delivery rows and 44 invocation/receipt rows
+in the canonical two-handler vertical. The honest fixed-width tracer therefore
+uses 32 delivery rows and 64 invocation/receipt rows: 32 is the narrow
+fixed transport width covering the sample, and 64 matches the existing
+evaluator instance schedule so receipts are not a second artificial
+bottleneck. Crossing a width is failure evidence — substrate panic, driver
+admission class 6, driver receipt class 2, or evaluator schedule-capacity
+failure according to the seam that owns the row — never clamping, dropping,
+or silent truncation. The evaluator's 64-row instance table is not widened by
+that arithmetic; the sample fits it at 44 rows. A conceptual scan over
+activation×node pairs must not be confused with a row-store index: clamping
+the pair scan at 63 measured as exactly 16 generations completing and five
+silently absent, which was a tracer defect rather than ordering evidence.
+Unbounded producers, paging, and incremental admission still require the
+separate reentrant/streaming design fork.

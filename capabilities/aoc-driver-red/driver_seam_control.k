@@ -45,6 +45,17 @@ zeros8-t -> [8]i64{ 0, 0, 0, 0, 0, 0, 0, 0 }
 tor negative8-t { } -> [8]i64
 negative8-t -> [8]i64{ -1, -1, -1, -1, -1, -1, -1, -1 }
 
+
+tor zeros64-t { } -> [64]i64
+zeros64-t -> [64]i64{ 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0 }
+
+tor negative64-t { } -> [64]i64
+negative64-t -> [64]i64{ -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1 }
+
+tor set064 { xs: [64]i64, x: i64 } -> [64]i64
+set064 = capture { xs, x }
+    ! as a |> captured { xs[0]: a.x }
+    | captured r -> r.xs
 tor armoutcomes-none-t { } -> [32]i64
 armoutcomes-none-t -> [32]i64{ -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1 }
 
@@ -63,12 +74,12 @@ aburo/lowering:lower(source: "produce(): p |> consume(value: p)", mode: 1): l
     | then |> std/io:print.ln("PASS A0DRV-CONTROL-002 lowering-execution-input two-nodes resolution-edge-exact")
     | else |> std/io:print.ln("RED A0DRV-CONTROL-002 lowering-execution-input-wrong")
 
-capnamestarts-t(): v0 |> capnameends-t(): v1 |> capfieldbase-t(): v2 |> capfieldcounts-t(): v3 |> fieldnamestarts-t(): v4 |> fieldnameends-t(): v5 |> zeros8-t(): rn0 |> zeros8-t(): rd0 |> negative8-t(): ro0 |> armoutcomes-none-t(): ao |> acteval-deliveryzeros16-t(): dz1a |> acteval-armeffects-none-t(): an1a |> acteval-receiptactivations-none-t(): rn1a |> aburo/evaluator:evaluate(source: "produce(): p |> consume(value: p)", mode: 1, captext: "produceconsume", capcount: 2, capnamestarts: v0, capnameends: v1, capfieldbase: v2, capfieldcounts: v3, capfieldtext: "value", fieldnamestarts: v4, fieldnameends: v5, receiptcount: 0, receiptnodes: rn0, receiptdenotations: rd0, receiptoutcomes: ro0, armoutcomes: ao, deliverycount: 0, deliverynodes: dz1a, deliveryeffects: dz1a, deliveryordinals: dz1a, deliverydenotations: dz1a, deliverytags: dz1a, armeffects: an1a, receiptactivations: rn1a): e0
+capnamestarts-t(): v0 |> capnameends-t(): v1 |> capfieldbase-t(): v2 |> capfieldcounts-t(): v3 |> fieldnamestarts-t(): v4 |> fieldnameends-t(): v5 |> zeros64-t(): rn0 |> zeros64-t(): rd0 |> negative64-t(): ro0 |> armoutcomes-none-t(): ao |> acteval-deliveryzeros32-t(): dz1a |> acteval-armeffects-none-t(): an1a |> acteval-receiptactivations-none-t(): rn1a |> aburo/evaluator:evaluate(source: "produce(): p |> consume(value: p)", mode: 1, captext: "produceconsume", capcount: 2, capnamestarts: v0, capnameends: v1, capfieldbase: v2, capfieldcounts: v3, capfieldtext: "value", fieldnamestarts: v4, fieldnameends: v5, receiptcount: 0, receiptnodes: rn0, receiptdenotations: rd0, receiptoutcomes: ro0, armoutcomes: ao, deliverycount: 0, deliverynodes: dz1a, deliveryeffects: dz1a, deliveryordinals: dz1a, deliverydenotations: dz1a, deliverytags: dz1a, armeffects: an1a, receiptactivations: rn1a): e0
 |> if(e0.dispatchcount == 1 and e0.dispatchnodes[0] == 0 and e0.dispatchcaps[0] == 0 and e0.dargcount == 0 and e0.failurecount == 1 and e0.failurenodes[0] == 1 and e0.failureclasses[0] == 2)
     | then |> std/io:print.ln("PASS A0DRV-CONTROL-003 initial-evaluate-emits-producer-only consumer-waits-class2")
     | else |> std/io:print.ln("RED A0DRV-CONTROL-003 initial-dispatch-decision-wrong")
 
-capnamestarts-t(): v0 |> capnameends-t(): v1 |> capfieldbase-t(): v2 |> capfieldcounts-t(): v3 |> fieldnamestarts-t(): v4 |> fieldnameends-t(): v5 |> zeros8-t(): zrn |> set0(xs: zrn, x: 0): rn1 |> zeros8-t(): zrd |> set0(xs: zrd, x: 777): rd1 |> negative8-t(): ro0 |> armoutcomes-none-t(): ao |> acteval-deliveryzeros16-t(): dz2a |> acteval-armeffects-none-t(): an2a |> acteval-receiptactivations-none-t(): rn2a |> aburo/evaluator:evaluate(source: "produce(): p |> consume(value: p)", mode: 1, captext: "produceconsume", capcount: 2, capnamestarts: v0, capnameends: v1, capfieldbase: v2, capfieldcounts: v3, capfieldtext: "value", fieldnamestarts: v4, fieldnameends: v5, receiptcount: 1, receiptnodes: rn1, receiptdenotations: rd1, receiptoutcomes: ro0, armoutcomes: ao, deliverycount: 0, deliverynodes: dz2a, deliveryeffects: dz2a, deliveryordinals: dz2a, deliverydenotations: dz2a, deliverytags: dz2a, armeffects: an2a, receiptactivations: rn2a): e1
+capnamestarts-t(): v0 |> capnameends-t(): v1 |> capfieldbase-t(): v2 |> capfieldcounts-t(): v3 |> fieldnamestarts-t(): v4 |> fieldnameends-t(): v5 |> zeros64-t(): zrn |> set064(xs: zrn, x: 0): rn1 |> zeros64-t(): zrd |> set064(xs: zrd, x: 777): rd1 |> negative64-t(): ro0 |> armoutcomes-none-t(): ao |> acteval-deliveryzeros32-t(): dz2a |> acteval-armeffects-none-t(): an2a |> acteval-receiptactivations-none-t(): rn2a |> aburo/evaluator:evaluate(source: "produce(): p |> consume(value: p)", mode: 1, captext: "produceconsume", capcount: 2, capnamestarts: v0, capnameends: v1, capfieldbase: v2, capfieldcounts: v3, capfieldtext: "value", fieldnamestarts: v4, fieldnameends: v5, receiptcount: 1, receiptnodes: rn1, receiptdenotations: rd1, receiptoutcomes: ro0, armoutcomes: ao, deliverycount: 0, deliverynodes: dz2a, deliveryeffects: dz2a, deliveryordinals: dz2a, deliverydenotations: dz2a, deliverytags: dz2a, armeffects: an2a, receiptactivations: rn2a): e1
 |> if(e1.dispatchcount == 2 and e1.dispatchnodes[1] == 1 and e1.dispatchcaps[1] == 1 and e1.dargcount == 1 and e1.dargdispatch[0] == 1 and e1.dargfieldrows[0] == 0 and e1.dargdenotations[0] == 777 and e1.failurecount == 0)
     | then |> std/io:print.ln("PASS A0DRV-CONTROL-004 receipt-feedback-emits-consumer-envelope inline777-no-failure")
     | else |> std/io:print.ln("RED A0DRV-CONTROL-004 feedback-dispatch-decision-wrong")
@@ -79,11 +90,11 @@ capnamestarts-t(): v0 |> capnameends-t(): v1 |> capfieldbase-t(): v2 |> capfield
 // armeffects carries no joined contract identity, and every receipt is
 // activationless static or terminal work keyed -1. These are explicit empty
 // execution-context rows, not evaluator behavior.
-tor acteval-deliveryzeros16-t { } -> [16]i64
-acteval-deliveryzeros16-t -> [16]i64{ 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0 }
+tor acteval-deliveryzeros32-t { } -> [32]i64
+acteval-deliveryzeros32-t -> [32]i64{ 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0 }
 
 tor acteval-armeffects-none-t { } -> [32]i64
 acteval-armeffects-none-t -> [32]i64{ -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1 }
 
-tor acteval-receiptactivations-none-t { } -> [8]i64
-acteval-receiptactivations-none-t -> [8]i64{ -1, -1, -1, -1, -1, -1, -1, -1 }
+tor acteval-receiptactivations-none-t { } -> [64]i64
+acteval-receiptactivations-none-t -> [64]i64{ -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1 }
