@@ -5,11 +5,14 @@
 // dispatch decisions, membrane invocation, and tagged plain-int receipt
 // feedback. The evaluator remains decision-only; the membrane remains the
 // only invocation boundary. Receipt outcome identity is carried back as
-// evaluator context unchanged. Before the loop starts, evaluator outcome
-// and effect rows are derived from the served scope manifest; unsupported
-// contract evidence is a loud pre-invocation driver refusal, not positional
-// inference. No source scanning, verb meaning, file input, repeated-effect
-// delivery, custody, references, text, or AoC puzzle logic lives here.
+// evaluator context unchanged. Before the loop starts, evaluator vocabulary
+// rows (capability count, name spans, field bases/counts/spans) and outcome/
+// effect rows are derived from the served scope manifest — the manifest text
+// itself is the flat byte text every span indexes, so no probe-fed vocabulary
+// table participates anywhere in the lane. Unsupported contract evidence is
+// a loud pre-invocation driver refusal, not positional inference. No source
+// scanning, verb meaning, file input, repeated-effect delivery, custody,
+// references, text, or AoC puzzle logic lives here.
 //
 // Narrowness is explicit in the fixed rows: at most eight receipts are fed
 // back because the evaluator context itself is fixed at eight rows. Dispatch
@@ -26,6 +29,7 @@ import aburo/lowering
 import aburo/evaluator
 import aburo/membrane
 import aburo/contract
+import aburo/vocabulary
 import std/runtime
 
 tor at64 { t: [64]i64, i: i64 } -> i64
@@ -310,13 +314,23 @@ driver-loop = aburo/evaluator:evaluate(source, mode: 1, captext, capcount, capna
                     |> terminal(parseverdict, loweringnodecount, invocationcount, invocationnodes, invocationcaps, invocationactivations, receiptnodes: receiptnodesevidence, receiptkinds, receiptplainints, receiptactivations: receiptactivationsevidence, e.failurecount, selected, failurenodes64: e.failurenodes, failureclasses64: e.failureclasses, driverfailurecount: 1, driverfailurenode: capacitynode, driverfailureclass: 2, driverfailureactivation: capacitykey): capacitystop -> capacitystop
                 | else |> terminal(parseverdict, loweringnodecount, invocationcount, invocationnodes, invocationcaps, invocationactivations, receiptnodes: receiptnodesevidence, receiptkinds, receiptplainints, receiptactivations: receiptactivationsevidence, e.failurecount, selected, failurenodes64: e.failurenodes, failureclasses64: e.failureclasses, driverfailurecount: 0, driverfailurenode: 0, driverfailureclass: 0, driverfailureactivation: -1): done -> done
 
-pub tor run { source: string, scope: string, captext: string, capcount: i64, capnamestarts: [8]i64, capnameends: [8]i64, capfieldbase: [8]i64, capfieldcounts: [8]i64, capfieldtext: string, fieldnamestarts: [8]i64, fieldnameends: [8]i64 } -> { complete: i64, parseverdict: i64, loweringnodecount: i64, invocationcount: i64, invocationnodes: [8]i64, invocationcaps: [8]i64, invocationactivations: [8]i64, receiptnodes: [8]i64, receiptkinds: [8]i64, receiptplainints: [8]i64, receiptactivations: [8]i64, evalfailurecount: i64, evalfailurenodes: [8]i64, evalfailureclasses: [8]i64, driverfailurecount: i64, driverfailurenodes: [8]i64, driverfailureclasses: [8]i64, driverfailureactivations: [8]i64 }
+// Refusal-class join across the two derivation seams. Vocabulary scan or
+// capacity refusals precede contract-row refusals; either is a loud
+// pre-invocation driver refusal, never a repair.
+tor vocabulary-or-contract-failure { vocabfailure: i64, contractfailure: i64 } -> i64
+vocabulary-or-contract-failure = switch()
+| [vocabfailure != 0] -> vocabfailure
+| default -> contractfailure
+
+pub tor run { source: string, scope: string } -> { complete: i64, parseverdict: i64, loweringnodecount: i64, invocationcount: i64, invocationnodes: [8]i64, invocationcaps: [8]i64, invocationactivations: [8]i64, receiptnodes: [8]i64, receiptkinds: [8]i64, receiptplainints: [8]i64, receiptactivations: [8]i64, evalfailurecount: i64, evalfailurenodes: [8]i64, evalfailureclasses: [8]i64, driverfailurecount: i64, driverfailurenodes: [8]i64, driverfailureclasses: [8]i64, driverfailureactivations: [8]i64 }
 run = aburo/parse_api:parse(source, mode: 1): p
     |> if(p.verdict == 0)
         | then |> aburo/lowering:lower(source, mode: 1): l
             |> std/runtime:scope-manifest(name: scope)
-                | ok manifest |> aburo/contract:derive(manifest, source, capcount, l.armcount, l.armoverflow, l.armitems, l.armkinds, armnamestarts: l.namestarts, armnameends: l.nameends, l.nodecount, l.nodeitems, l.nodearms, l.nodeverbstarts, l.nodeverbends): derived
-                    |> if(derived.failureclass == 0)
+                | ok manifest |> aburo/vocabulary:derive(manifest): vocab
+                    |> aburo/contract:derive(manifest, source, vocab.capcount, l.armcount, l.armoverflow, l.armitems, l.armkinds, armnamestarts: l.namestarts, armnameends: l.nameends, l.nodecount, l.nodeitems, l.nodearms, l.nodeverbstarts, l.nodeverbends): derived
+                    |> vocabulary-or-contract-failure(vocabfailure: vocab.failureclass, contractfailure: derived.failureclass): contractfailure
+                    |> if(contractfailure == 0)
                         | then |> zero8(): receiptnodescontext0
                             |> zero8(): receiptdenotations0
                             |> negative8(): receiptoutcomes0
@@ -333,8 +347,8 @@ run = aburo/parse_api:parse(source, mode: 1): p
                             |> zero16(): deliveryordinals0
                             |> zero16(): deliverydenotations0
                             |> zero16(): deliverytags0
-                            |> driver-loop(source, scope, captext, capcount, capnamestarts, capnameends, capfieldbase, capfieldcounts, capfieldtext, fieldnamestarts, fieldnameends, derived.armoutcomes, deliverycount: 0, deliverynodes: deliverynodes0, deliveryeffects: deliveryeffects0, deliveryordinals: deliveryordinals0, deliverydenotations: deliverydenotations0, deliverytags: deliverytags0, derived.armeffects, parseverdict: p.verdict, loweringnodecount: l.nodecount, receiptcount: 0, receiptnodescontext: receiptnodescontext0, receiptdenotations: receiptdenotations0, receiptoutcomes: receiptoutcomes0, receiptactivationscontext: receiptactivationscontext0, invocationcount: 0, invocationnodes: invocationnodes0, invocationcaps: invocationcaps0, invocationactivations: invocationactivations0, receiptnodesevidence: receiptnodesevidence0, receiptkinds: receiptkinds0, receiptplainints: receiptplainints0, receiptactivationsevidence: receiptactivationsevidence0): executed -> executed
-                        | else |> contract-refusal(parseverdict: p.verdict, loweringnodecount: l.nodecount, derived.failureclass): refused -> refused
+                            |> driver-loop(source, scope, captext: manifest, vocab.capcount, vocab.capnamestarts, vocab.capnameends, vocab.capfieldbase, vocab.capfieldcounts, capfieldtext: manifest, vocab.fieldnamestarts, vocab.fieldnameends, derived.armoutcomes, deliverycount: 0, deliverynodes: deliverynodes0, deliveryeffects: deliveryeffects0, deliveryordinals: deliveryordinals0, deliverydenotations: deliverydenotations0, deliverytags: deliverytags0, derived.armeffects, parseverdict: p.verdict, loweringnodecount: l.nodecount, receiptcount: 0, receiptnodescontext: receiptnodescontext0, receiptdenotations: receiptdenotations0, receiptoutcomes: receiptoutcomes0, receiptactivationscontext: receiptactivationscontext0, invocationcount: 0, invocationnodes: invocationnodes0, invocationcaps: invocationcaps0, invocationactivations: invocationactivations0, receiptnodesevidence: receiptnodesevidence0, receiptkinds: receiptkinds0, receiptplainints: receiptplainints0, receiptactivationsevidence: receiptactivationsevidence0): executed -> executed
+                        | else |> contract-refusal(parseverdict: p.verdict, loweringnodecount: l.nodecount, failureclass: contractfailure): refused -> refused
                 | not-found |> contract-refusal(parseverdict: p.verdict, loweringnodecount: l.nodecount, failureclass: 20): missing -> missing
         | else |> zero8(): zn0
             |> zero8(): zn1

@@ -48,32 +48,8 @@ std/runtime:register(scope: "effect-transport-empty-probe") {
     finish-lines
 }
 
-tor capnamestarts-t { } -> [8]i64
-capnamestarts-t -> [8]i64{ 0, 11, 23, 33, 0, 0, 0, 0 }
-
-tor capnameends-t { } -> [8]i64
-capnameends-t -> [8]i64{ 11, 23, 33, 45, 0, 0, 0, 0 }
-
-tor capfieldbase-t { } -> [8]i64
-capfieldbase-t -> [8]i64{ 0, 0, 0, 0, 0, 0, 0, 0 }
-
-tor capfieldcounts-t { } -> [8]i64
-capfieldcounts-t -> [8]i64{ 0, 1, 1, 1, 0, 0, 0, 0 }
-
-tor fieldnamestarts-t { } -> [8]i64
-fieldnamestarts-t -> [8]i64{ 0, 0, 0, 0, 0, 0, 0, 0 }
-
-tor fieldnameends-t { } -> [8]i64
-fieldnameends-t -> [8]i64{ 5, 0, 0, 0, 0, 0, 0, 0 }
-
 tor run-probe { } -> { complete: i64, parseverdict: i64, loweringnodecount: i64, invocationcount: i64, invocationnodes: [8]i64, invocationcaps: [8]i64, invocationactivations: [8]i64, receiptnodes: [8]i64, receiptkinds: [8]i64, receiptplainints: [8]i64, receiptactivations: [8]i64, evalfailurecount: i64, evalfailurenodes: [8]i64, evalfailureclasses: [8]i64, driverfailurecount: i64, driverfailurenodes: [8]i64, driverfailureclasses: [8]i64, driverfailureactivations: [8]i64 }
-run-probe = capnamestarts-t(): v0
-    |> capnameends-t(): v1
-    |> capfieldbase-t(): v2
-    |> capfieldcounts-t(): v3
-    |> fieldnamestarts-t(): v4
-    |> fieldnameends-t(): v5
-    |> aburo/driver:run(source: "input-lines()\n! line l |> consume-line(value: l): c |> count-line(value: c)\n| done n |> finish-lines(value: n)", scope: "effect-transport-empty-probe", captext: "input-linesconsume-linecount-linefinish-lines", capcount: 4, capnamestarts: v0, capnameends: v1, capfieldbase: v2, capfieldcounts: v3, capfieldtext: "value", fieldnamestarts: v4, fieldnameends: v5): r -> r
+run-probe = aburo/driver:run(source: "input-lines()\n! line l |> consume-line(value: l): c |> count-line(value: c)\n| done n |> finish-lines(value: n)", scope: "effect-transport-empty-probe"): r -> r
 
 run-probe(): r
 |> if(r.invocationcount == 2 and r.invocationnodes[0] == 0 and r.invocationnodes[1] == 3 and r.invocationcaps[0] == 0 and r.invocationcaps[1] == 3 and r.invocationactivations[0] == -1 and r.invocationactivations[1] == -1)

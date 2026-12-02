@@ -14,10 +14,7 @@
 //
 // Proposed minimal driver surface, documented in driver-surface-proposal.md:
 //
-//   aburo/driver:run(source: string, scope: string, captext: string,
-//       capcount: i64, capnamestarts: [8]i64, capnameends: [8]i64,
-//       capfieldbase: [8]i64, capfieldcounts: [8]i64, capfieldtext: string,
-//       fieldnamestarts: [8]i64, fieldnameends: [8]i64)
+//   aburo/driver:run(source: string, scope: string)
 //     -> { complete: i64, parseverdict: i64, loweringnodecount: i64,
 //          invocationcount: i64, invocationnodes: [8]i64,
 //          invocationcaps: [8]i64, receiptnodes: [8]i64,
@@ -30,8 +27,8 @@
 // not needed to measure the execution loop. `run` is complete-program mode by
 // contract, so there is no mode parameter and partial tails are never admitted
 // silently. `scope` names registered membrane capabilities. Vocabulary rows
-// are the existing evaluator execution-context input; this oracle deliberately
-// invents no final registration/introspection API.
+// are derived by the driver from the served scope manifest; no hand-fed
+// capability or field table participates anywhere in this oracle.
 //
 // The evidence schema is deliberately origin-split instead of inventing SPEC's
 // open public failure vocabulary: parseverdict reuses itemizer/parse verdict
@@ -93,74 +90,47 @@ std/runtime:register(scope: "driver-composite-probe") {
     pair-produce
 }
 
-tor onecapnamestarts-t { } -> [8]i64
-onecapnamestarts-t -> [8]i64{ 0, 0, 0, 0, 0, 0, 0, 0 }
-
-tor onecapnameends-t { } -> [8]i64
-onecapnameends-t -> [8]i64{ 12, 0, 0, 0, 0, 0, 0, 0 }
-
-tor zeros8-t { } -> [8]i64
-zeros8-t -> [8]i64{ 0, 0, 0, 0, 0, 0, 0, 0 }
-
-tor capnamestarts-t { } -> [8]i64
-capnamestarts-t -> [8]i64{ 0, 7, 0, 0, 0, 0, 0, 0 }
-
-tor capnameends-t { } -> [8]i64
-capnameends-t -> [8]i64{ 7, 14, 0, 0, 0, 0, 0, 0 }
-
-tor capfieldbase-t { } -> [8]i64
-capfieldbase-t -> [8]i64{ 0, 0, 0, 0, 0, 0, 0, 0 }
-
-tor capfieldcounts-t { } -> [8]i64
-capfieldcounts-t -> [8]i64{ 0, 1, 0, 0, 0, 0, 0, 0 }
-
-tor fieldnamestarts-t { } -> [8]i64
-fieldnamestarts-t -> [8]i64{ 0, 0, 0, 0, 0, 0, 0, 0 }
-
-tor fieldnameends-t { } -> [8]i64
-fieldnameends-t -> [8]i64{ 5, 0, 0, 0, 0, 0, 0, 0 }
-
-capnamestarts-t(): v0 |> capnameends-t(): v1 |> capfieldbase-t(): v2 |> capfieldcounts-t(): v3 |> fieldnamestarts-t(): v4 |> fieldnameends-t(): v5 |> aburo/driver:run(source: "produce(): p |> consume(value: p)", scope: "aoc0-driver-red", captext: "produceconsume", capcount: 2, capnamestarts: v0, capnameends: v1, capfieldbase: v2, capfieldcounts: v3, capfieldtext: "value", fieldnamestarts: v4, fieldnameends: v5): r
+aburo/driver:run(source: "produce(): p |> consume(value: p)", scope: "aoc0-driver-red"): r
 |> if(r.parseverdict == 0 and r.loweringnodecount == 2)
     | then |> std/io:print.ln("PASS A0DRV-001 complete-source-parse-lowered verdict0 schedule2")
     | else |> std/io:print.ln("RED A0DRV-001 parse-or-lowering-evidence-wrong")
 
-capnamestarts-t(): v0 |> capnameends-t(): v1 |> capfieldbase-t(): v2 |> capfieldcounts-t(): v3 |> fieldnamestarts-t(): v4 |> fieldnameends-t(): v5 |> aburo/driver:run(source: "produce(): p |> consume(value: p)", scope: "aoc0-driver-red", captext: "produceconsume", capcount: 2, capnamestarts: v0, capnameends: v1, capfieldbase: v2, capfieldcounts: v3, capfieldtext: "value", fieldnamestarts: v4, fieldnameends: v5): r
+aburo/driver:run(source: "produce(): p |> consume(value: p)", scope: "aoc0-driver-red"): r
 |> if(r.invocationcount == 2 and r.invocationnodes[0] == 0 and r.invocationcaps[0] == 0 and r.invocationnodes[1] == 1 and r.invocationcaps[1] == 1)
     | then |> std/io:print.ln("PASS A0DRV-002 driver-invoked-exactly-two-new-envelopes node0cap0-then-node1cap1")
     | else |> std/io:print.ln("RED A0DRV-002 invocation-order-or-new-row-selection-wrong")
 
-capnamestarts-t(): v0 |> capnameends-t(): v1 |> capfieldbase-t(): v2 |> capfieldcounts-t(): v3 |> fieldnamestarts-t(): v4 |> fieldnameends-t(): v5 |> aburo/driver:run(source: "produce(): p |> consume(value: p)", scope: "aoc0-driver-red", captext: "produceconsume", capcount: 2, capnamestarts: v0, capnameends: v1, capfieldbase: v2, capfieldcounts: v3, capfieldtext: "value", fieldnamestarts: v4, fieldnameends: v5): r
+aburo/driver:run(source: "produce(): p |> consume(value: p)", scope: "aoc0-driver-red"): r
 |> if(r.receiptnodes[0] == 0 and r.receiptkinds[0] == 1 and r.receiptplainints[0] == 777 and r.receiptnodes[1] == 1 and r.receiptkinds[1] == 1 and r.receiptplainints[1] == 778)
     | then |> std/io:print.ln("PASS A0DRV-003 tagged-receipt-feedback-plain-int inline777-then-inline778")
     | else |> std/io:print.ln("RED A0DRV-003 tagged-receipt-feedback-wrong")
 
-capnamestarts-t(): v0 |> capnameends-t(): v1 |> capfieldbase-t(): v2 |> capfieldcounts-t(): v3 |> fieldnamestarts-t(): v4 |> fieldnameends-t(): v5 |> aburo/driver:run(source: "produce(): p |> consume(value: p)", scope: "aoc0-driver-red", captext: "produceconsume", capcount: 2, capnamestarts: v0, capnameends: v1, capfieldbase: v2, capfieldcounts: v3, capfieldtext: "value", fieldnamestarts: v4, fieldnameends: v5): r
+aburo/driver:run(source: "produce(): p |> consume(value: p)", scope: "aoc0-driver-red"): r
 |> if(r.complete == 1 and r.invocationcount == 2)
     | then |> std/io:print.ln("PASS A0DRV-004 driver-continued-after-receipt-and-stopped-complete no-extra-dispatch")
     | else |> std/io:print.ln("RED A0DRV-004 continue-or-stop-evidence-wrong")
 
-capnamestarts-t(): v0 |> capnameends-t(): v1 |> capfieldbase-t(): v2 |> capfieldcounts-t(): v3 |> fieldnamestarts-t(): v4 |> fieldnameends-t(): v5 |> aburo/driver:run(source: "produce(): p |> consume(value: p)", scope: "aoc0-driver-red", captext: "produceconsume", capcount: 2, capnamestarts: v0, capnameends: v1, capfieldbase: v2, capfieldcounts: v3, capfieldtext: "value", fieldnamestarts: v4, fieldnameends: v5): r
+aburo/driver:run(source: "produce(): p |> consume(value: p)", scope: "aoc0-driver-red"): r
 |> if(r.evalfailurecount == 0)
     | then |> std/io:print.ln("PASS A0DRV-005 successful-loop-has-no-evaluation-failure")
     | else |> std/io:print.ln("RED A0DRV-005 successful-loop-reported-failure")
 
-capnamestarts-t(): v0 |> capnameends-t(): v1 |> capfieldbase-t(): v2 |> capfieldcounts-t(): v3 |> fieldnamestarts-t(): v4 |> fieldnameends-t(): v5 |> aburo/driver:run(source: "missing-verb()", scope: "aoc0-driver-red", captext: "produceconsume", capcount: 2, capnamestarts: v0, capnameends: v1, capfieldbase: v2, capfieldcounts: v3, capfieldtext: "value", fieldnamestarts: v4, fieldnameends: v5): r
+aburo/driver:run(source: "missing-verb()", scope: "aoc0-driver-red"): r
 |> if(r.parseverdict == 0 and r.complete == 0 and r.invocationcount == 0 and r.evalfailurecount == 1 and r.evalfailurenodes[0] == 0 and r.evalfailureclasses[0] == 1)
     | then |> std/io:print.ln("PASS A0DRV-006 unknown-verb-stops-before-membrane machine-readable-evalfailure-node0class1")
     | else |> std/io:print.ln("RED A0DRV-006 machine-readable-failure-or-stop-wrong")
 
-capnamestarts-t(): v0 |> capnameends-t(): v1 |> capfieldbase-t(): v2 |> capfieldcounts-t(): v3 |> fieldnamestarts-t(): v4 |> fieldnameends-t(): v5 |> aburo/driver:run(source: "produce()\n| ok x |> consume(value: x)", scope: "aoc0-driver-red", captext: "produceconsume", capcount: 2, capnamestarts: v0, capnameends: v1, capfieldbase: v2, capfieldcounts: v3, capfieldtext: "value", fieldnamestarts: v4, fieldnameends: v5): r
+aburo/driver:run(source: "produce()\n| ok x |> consume(value: x)", scope: "aoc0-driver-red"): r
 |> if(r.parseverdict == 0 and r.complete == 0 and r.invocationcount == 0 and r.evalfailurecount == 0 and r.driverfailurecount == 1 and r.driverfailureclasses[0] == 24)
     | then |> std/io:print.ln("PASS A0DRV-007 anonymous-direct-outcome-arm-refuses-before-membrane class24")
     | else |> std/io:print.ln("RED A0DRV-007 anonymous-direct-outcome-arm-refusal-wrong")
 
-onecapnamestarts-t(): w0 |> onecapnameends-t(): w1 |> zeros8-t(): w2 |> zeros8-t(): w3 |> zeros8-t(): w4 |> zeros8-t(): w5 |> aburo/driver:run(source: "bool-produce()", scope: "driver-unsupported-probe", captext: "bool-produce", capcount: 1, capnamestarts: w0, capnameends: w1, capfieldbase: w2, capfieldcounts: w3, capfieldtext: "", fieldnamestarts: w4, fieldnameends: w5): r
+aburo/driver:run(source: "bool-produce()", scope: "driver-unsupported-probe"): r
 |> if(r.parseverdict == 0 and r.complete == 0 and r.invocationcount == 0 and r.evalfailurecount == 0 and r.driverfailurecount == 1 and r.driverfailureclasses[0] == 25)
     | then |> std/io:print.ln("PASS A0DRV-008 unsupported-noninteger-contract-payload-refuses-before-membrane class25")
     | else |> std/io:print.ln("RED A0DRV-008 unsupported-contract-payload-refusal-wrong")
 
-onecapnamestarts-t(): c0 |> onecapnameends-t(): c1 |> zeros8-t(): c2 |> zeros8-t(): c3 |> zeros8-t(): c4 |> zeros8-t(): c5 |> aburo/driver:run(source: "pair-produce()", scope: "driver-composite-probe", captext: "pair-produce", capcount: 1, capnamestarts: c0, capnameends: c1, capfieldbase: c2, capfieldcounts: c3, capfieldtext: "", fieldnamestarts: c4, fieldnameends: c5): r
+aburo/driver:run(source: "pair-produce()", scope: "driver-composite-probe"): r
 |> if(r.parseverdict == 0 and r.complete == 0 and r.invocationcount == 0 and r.evalfailurecount == 0 and r.driverfailurecount == 1 and r.driverfailureclasses[0] == 25)
     | then |> std/io:print.ln("PASS A0DRV-009 unsupported-composite-contract-payload-refuses-before-membrane class25")
     | else |> std/io:print.ln("RED A0DRV-009 unsupported-composite-contract-payload-refusal-wrong")
