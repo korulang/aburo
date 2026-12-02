@@ -61,36 +61,12 @@ std/runtime:register(scope: "effect-transport-probe") {
     finish-lines
 }
 
-tor capnamestarts-t { } -> [8]i64
-capnamestarts-t -> [8]i64{ 0, 11, 23, 33, 0, 0, 0, 0 }
-
-tor capnameends-t { } -> [8]i64
-capnameends-t -> [8]i64{ 11, 23, 33, 45, 0, 0, 0, 0 }
-
-tor capfieldbase-t { } -> [8]i64
-capfieldbase-t -> [8]i64{ 0, 0, 0, 0, 0, 0, 0, 0 }
-
-tor capfieldcounts-t { } -> [8]i64
-capfieldcounts-t -> [8]i64{ 0, 1, 1, 1, 0, 0, 0, 0 }
-
-tor fieldnamestarts-t { } -> [8]i64
-fieldnamestarts-t -> [8]i64{ 0, 0, 0, 0, 0, 0, 0, 0 }
-
-tor fieldnameends-t { } -> [8]i64
-fieldnameends-t -> [8]i64{ 5, 0, 0, 0, 0, 0, 0, 0 }
-
 // The driver surface pinned here has NO delivery inputs: deliveries are not
 // execution-context input anymore, they are membrane transport output. The
 // contract-validation rows are derived by the driver from the served scope
 // manifest; no arm-position or hand-fed ordinal table participates here.
 tor run-probe { } -> { complete: i64, parseverdict: i64, loweringnodecount: i64, invocationcount: i64, invocationnodes: [8]i64, invocationcaps: [8]i64, invocationactivations: [8]i64, receiptnodes: [8]i64, receiptkinds: [8]i64, receiptplainints: [8]i64, receiptactivations: [8]i64, evalfailurecount: i64, evalfailurenodes: [8]i64, evalfailureclasses: [8]i64, driverfailurecount: i64, driverfailurenodes: [8]i64, driverfailureclasses: [8]i64, driverfailureactivations: [8]i64 }
-run-probe = capnamestarts-t(): v0
-    |> capnameends-t(): v1
-    |> capfieldbase-t(): v2
-    |> capfieldcounts-t(): v3
-    |> fieldnamestarts-t(): v4
-    |> fieldnameends-t(): v5
-    |> aburo/driver:run(source: "input-lines()\n! line l |> consume-line(value: l): c |> count-line(value: c)\n| done n |> finish-lines(value: n)", scope: "effect-transport-probe", captext: "input-linesconsume-linecount-linefinish-lines", capcount: 4, capnamestarts: v0, capnameends: v1, capfieldbase: v2, capfieldcounts: v3, capfieldtext: "value", fieldnamestarts: v4, fieldnameends: v5): r -> r
+run-probe = aburo/driver:run(source: "input-lines()\n! line l |> consume-line(value: l): c |> count-line(value: c)\n| done n |> finish-lines(value: n)", scope: "effect-transport-probe"): r -> r
 
 run-probe(): r
 |> if(r.invocationcount == 6 and r.invocationnodes[0] == 0 and r.invocationnodes[1] == 1 and r.invocationnodes[2] == 2 and r.invocationnodes[3] == 1 and r.invocationnodes[4] == 2 and r.invocationnodes[5] == 3 and r.invocationcaps[0] == 0 and r.invocationcaps[1] == 1 and r.invocationcaps[2] == 2 and r.invocationcaps[3] == 1 and r.invocationcaps[4] == 2 and r.invocationcaps[5] == 3 and r.invocationactivations[0] == -1 and r.invocationactivations[1] == 0 and r.invocationactivations[2] == 0 and r.invocationactivations[3] == 1 and r.invocationactivations[4] == 1 and r.invocationactivations[5] == -1)
