@@ -25,8 +25,10 @@ slice after reading that evidence; it may not widen the evidence by inference.
 Evolved 2026-12-02: ordinal-registry compilation of effectful registered tors
 was an additional blocker only at the first pin. The substrate then learned to
 carry effect deliveries through typed ordinal dispatch; a host-probe effect
-scope now compiles, runs, and serves a manifest. That advance sharpens rather
-than removes the contract-metadata gap: the runnable manifest still renders
-`tick` and `done` as adjacent flat rows with no kind or identity. The public
-spellings of the missing fields remain unruled, and they are substrate facts to
-expose, not names for Aburo to infer.
+scope now compiles, runs, and serves a manifest. Koru commit `1a383b5ef`
+closes the metadata absence by serving branch `kind`, `outcome_ordinal`, and
+`effect_ordinal` in scope manifests. Terminal ordinals count terminal branches
+only, effect ordinals count effect declarations only, and `-1` is the existing
+non-identity/anonymous sentinel. Those are now the served public spellings;
+the remaining Aburo work is derivation over this evidence and loud refusal of
+unsupported shapes, never positional inference.
