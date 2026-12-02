@@ -264,3 +264,21 @@ koru/regressions:case(exec red lowering effect arm carriage oracle) {
   "category": ["execution", "lowering", "execution-input"],
   "tags": ["execution-red", "effect", "mixed-protocol", "lowering", "arm-metadata", "schema-gap"]
 }
+
+koru/regressions:case(exec red evaluator effect activation shape control) {
+  "file": "evaluator_effect_activation_shape_control.k",
+  "category": ["execution", "evaluator", "substrate-control"],
+  "tags": ["execution-red", "effect", "activation", "evaluator", "shape", "control"]
+}
+
+koru/regressions:case(exec red evaluator effect activation lowering control) {
+  "file": "evaluator_effect_activation_lowering_control.k",
+  "category": ["execution", "evaluator", "seam-attribution-control"],
+  "tags": ["execution-red", "effect", "activation", "lowering", "control"]
+}
+
+koru/regressions:case(exec red evaluator effect activation oracle) {
+  "file": "evaluator_effect_activation_oracle.k",
+  "category": ["execution", "evaluator", "effect-activation"],
+  "tags": ["execution-red", "effect", "activation", "evaluator", "structural-gap"]
+}

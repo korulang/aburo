@@ -87,3 +87,17 @@ needed no evaluator effect mechanism. Remaining open pressure is narrower —
 effect/yield delivery, real receipt representation, value-model meaning,
 contract typing/coverage, resource custody, and public unhandled-branch
 vocabulary — all still outside evaluation's decision evidence seam.
+
+Effect-activation pressure measured 2026-12-02: the repeated `! line` oracle
+sharpens the same ruling rather than breaking it. Evaluation still must not
+invoke effects, but its decision evidence cannot remain a static-node-only
+record when one lowered handler node activates once per delivery. The measured
+structural fork is generation-keyed evaluation evidence: activation rows keyed
+separately from producer sequence ordinals, receipt and binding lookups keyed
+by activation generation, ordered per-delivery handler-chain dispatch rows,
+and failure rows carrying the activation key. That is evaluator-owned semantic
+evidence even though delivery truth, dispatch, transport, cancellation, and
+external effects remain bridge/runtime-owned. The belief is strengthened in
+ownership and narrowed in shape: no invocation enters evaluation, yet static
+node identity is no longer sufficient as the sole correlation key for effect
+activations.
