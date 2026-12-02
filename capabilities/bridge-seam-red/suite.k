@@ -30,3 +30,9 @@ koru/regressions:case(bridge seam membrane envelope oracle) {
   "category": ["bridge", "membrane", "oracle"],
   "tags": ["bridge-seam-red", "membrane", "envelope-dispatch", "vertical-003", "red"]
 }
+
+koru/regressions:case(bridge seam plain integer literal membrane oracle) {
+  "file": "plain_integer_literal_membrane_oracle.k",
+  "category": ["bridge", "membrane", "oracle"],
+  "tags": ["bridge-seam-red", "membrane", "plain-int", "literal"]
+}

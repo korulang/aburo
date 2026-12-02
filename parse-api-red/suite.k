@@ -113,3 +113,9 @@ koru/regressions:case(parse api deep field access rows) {
   "category": ["parser", "parse-api", "arguments"],
   "tags": ["parse-api-red", "arguments", "field-access", "deep-access", "schema-gap"]
 }
+
+koru/regressions:case(parse api plain integer argument rows) {
+  "file": "plain_integer_argument_rows.k",
+  "category": ["parser", "parse-api", "arguments"],
+  "tags": ["parse-api-red", "arguments", "plain-int", "literal"]
+}

@@ -1,0 +1,6 @@
+name: value-plane
+kind: inferred
+shape: categorical
+face: in
+membrane: true
+note: evidence localized which values cross as copied inline data rather than bridge-custodied references, sharpening the boundary of the membrane value plane

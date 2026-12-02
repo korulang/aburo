@@ -246,3 +246,9 @@ koru/regressions:case(exec red multi argument evaluator oracle) {
   "category": ["execution", "evaluator", "dispatch-decisions"],
   "tags": ["execution-red", "multi-argument", "evaluator", "dispatch-arguments"]
 }
+
+koru/regressions:case(exec red plain integer evaluator oracle) {
+  "file": "plain_integer_evaluator_oracle.k",
+  "category": ["execution", "evaluator", "arguments"],
+  "tags": ["execution-red", "plain-int", "literal", "evaluator"]
+}
