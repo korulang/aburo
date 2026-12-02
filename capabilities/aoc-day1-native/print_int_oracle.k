@@ -52,28 +52,10 @@ std/runtime:register(scope: "print-int-probe") {
     hostcap.print_int:print-int -> print-int
 }
 
-tor capnamestarts-t { } -> [8]i64
-capnamestarts-t -> [8]i64{ 0, 0, 0, 0, 0, 0, 0, 0 }
-
-tor capnameends-t { } -> [8]i64
-capnameends-t -> [8]i64{ 9, 0, 0, 0, 0, 0, 0, 0 }
-
-tor capfieldbase-t { } -> [8]i64
-capfieldbase-t -> [8]i64{ 0, 0, 0, 0, 0, 0, 0, 0 }
-
-tor capfieldcounts-t { } -> [8]i64
-capfieldcounts-t -> [8]i64{ 1, 0, 0, 0, 0, 0, 0, 0 }
-
-tor fieldnamestarts-t { } -> [8]i64
-fieldnamestarts-t -> [8]i64{ 0, 0, 0, 0, 0, 0, 0, 0 }
-
-tor fieldnameends-t { } -> [8]i64
-fieldnameends-t -> [8]i64{ 5, 0, 0, 0, 0, 0, 0, 0 }
-
 // One driver run only: print-int writes one host-visible decimal line per
 // invocation, so repeating the probe would itself multiply the effect under
 // measurement. Every in-band pin rides this single composite.
-capnamestarts-t(): v0 |> capnameends-t(): v1 |> capfieldbase-t(): v2 |> capfieldcounts-t(): v3 |> fieldnamestarts-t(): v4 |> fieldnameends-t(): v5 |> aburo/driver:run(source: "print-int(value: 42)", scope: "print-int-probe", captext: "print-int", capcount: 1, capnamestarts: v0, capnameends: v1, capfieldbase: v2, capfieldcounts: v3, capfieldtext: "value", fieldnamestarts: v4, fieldnameends: v5): r
+aburo/driver:run(source: "print-int(value: 42)", scope: "print-int-probe"): r
 |> if(r.complete == 1 and r.parseverdict == 0 and r.invocationcount == 1 and r.receiptplainints[0] == 42 and r.evalfailurecount == 0 and r.driverfailurecount == 0)
     | then |> std/io:print.ln("PASS PINT-001 host-decimal-output completion-single-invocation-echo-no-failure")
     | else |> std/io:print.ln("RED PINT-001 driver-completion-invocation-echo-or-failure-evidence-wrong")
