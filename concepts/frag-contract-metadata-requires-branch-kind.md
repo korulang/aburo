@@ -32,3 +32,16 @@ only, effect ordinals count effect declarations only, and `-1` is the existing
 non-identity/anonymous sentinel. Those are now the served public spellings;
 the remaining Aburo work is derivation over this evidence and loud refusal of
 unsupported shapes, never positional inference.
+Implementation confirmation, contract-derivation lane: Aburo now consumes
+the served manifest inside the driver before evaluation. Derivation joins
+lowering arm ownership/producer spelling and exact arm spelling to manifest
+branch `kind` plus the capability-local ordinal planes; branch-array position
+remains iteration order only. The measured reversed-arm vertical routes
+payloadless ordinal 0 and integer ordinal 1 by identity, while effect
+transport derives effect ordinal 0 and terminal ordinal 0 through the same
+mechanism. Armed anonymous/direct `-1` outcome rows refuse before membrane
+invocation, and non-integer or composite branch payloads refuse in the narrow
+integer lane; neither is repaired by positional inference. Capability/field
+vocabulary tables remain host execution-context input, and evaluator-level
+seam controls still feed evaluator rows directly because derivation belongs
+to the driver seam, not evaluation itself.
