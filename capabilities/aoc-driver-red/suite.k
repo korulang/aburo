@@ -37,3 +37,9 @@ koru/regressions:case(aoc0 driver outcome oracle) {
   "category": ["execution", "driver", "outcome-routing"],
   "tags": ["aoc0", "execution-driver", "outcome", "terminal", "receipt-feedback"]
 }
+
+koru/regressions:case(driver activation oracle) {
+  "file": "driver_activation_oracle.k",
+  "category": ["execution", "driver", "activation-scheduling"],
+  "tags": ["execution-driver", "activation", "generation-key", "dynamic-row-selection", "receipt-feedback"]
+}

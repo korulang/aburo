@@ -46,12 +46,23 @@ the driver owns correlation and loop state, while verb meaning, value
 semantics, custody, repeated-effect delivery, outcome spelling/coverage
 validation, source acquisition, and failure vocabulary remain outside it.
 
-The confirmation also sharpens one implementation boundary. The present loop
-is narrow because evaluator receipt context is fixed-width and because its
-new-row coverage relies on evaluation re-emitting dispatch rows cumulatively
-in stable lowering schedule order. A future scheduler that can reorder,
-retract, or insert earlier rows invalidates prefix-count coverage; row
-identity/correlation selection then becomes explicit driver evidence rather
-than an emergent invariant. That is pressure on scheduler evidence, not a
-reason to move receipt ownership into evaluation or invocation ownership out
-of the membrane.
+The confirmation also sharpens one implementation boundary. The first loop
+was narrow because evaluator receipt context is fixed-width and because its
+new-row coverage relied on evaluation re-emitting dispatch rows cumulatively
+in stable lowering schedule order. Activation instance rows invalidated that
+prefix-count coverage: one static node can recur under distinct generation
+keys, and dependency-driven rows can appear inside the previous static prefix.
+
+Implementation confirmation, activation-aware driver lane: row position is
+scan evidence only, never instance identity. The driver re-evaluates after
+each receipt, scans the evaluator-owned ordered dispatch schedule, selects the
+first row unanswered under the composite `(static node, generation)` key, and
+copies that dispatch row's generation into `receiptactivations` when appending
+the membrane receipt. Repeated rows for one static node therefore remain
+distinct invocation instances without moving invocation into evaluation or
+schedule knowledge into the membrane. Duplicate composite dispatch keys are
+unruly schedule evidence and fixed receipt-capacity exhaustion is explicit
+fixed-width driver evidence; neither is silently reordered or guessed around.
+Membrane effect transport, delivery admission, stream closure, cancellation,
+and durable/public activation key format remain outside the driver and outside
+this confirmation.
