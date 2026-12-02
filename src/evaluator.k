@@ -50,6 +50,12 @@
 // chain-local introducing denotation fail honestly with class 2 rather than
 // dispatching.
 //
+// Activation columns are explicit absence keys in the current static
+// scheduler: dispatch, binding, and failure rows write generation -1 because
+// every instance this evaluator can represent is activationless. This is key
+// shape preparation only; no delivery input, activation minting, or repeated
+// activation semantics exists here yet.
+//
 // mode is threaded into lowering unchanged; evaluation behavior here does
 // not yet diverge by mode because the oracle pins only mode-0 evidence.
 
@@ -402,11 +408,11 @@ zero-eval -> { dispatchnodes: [64]i64{ 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0,
 // Evaluate one source turn into the flat dispatch-decision record. The
 // schedule is lowering's node order exactly — evaluation owns schedule
 // order, resolution, value flow, and item-local stopping, never effects.
-pub tor evaluate { source: string, mode: i64, captext: string, capcount: i64, capnamestarts: [8]i64, capnameends: [8]i64, capfieldbase: [8]i64, capfieldcounts: [8]i64, capfieldtext: string, fieldnamestarts: [8]i64, fieldnameends: [8]i64, receiptcount: i64, receiptnodes: [8]i64, receiptdenotations: [8]i64, receiptoutcomes: [8]i64, armoutcomes: [32]i64 } -> { dispatchcount: i64, dispatchnodes: [64]i64, dispatchcaps: [64]i64, outcomecount: i64, outcomenodes: [64]i64, outcomeidentities: [64]i64, outcomearms: [64]i64, outcomedenotations: [64]i64, dargcount: i64, dargdispatch: [64]i64, dargfieldrows: [64]i64, dargkinds: [64]i64, dargdenotations: [64]i64, dargaccessbasedenotations: [64]i64, dargaccessfieldstarts: [64]i64, dargaccessfieldends: [64]i64, dargaccessfieldcounts: [64]i64, dargaccesssegmentcount: i64, dargaccesssegmentarguments: [64]i64, dargaccesssegmentordinals: [64]i64, dargaccesssegmentstarts: [64]i64, dargaccesssegmentends: [64]i64, dargaccesssegmentoverflow: i64, bindcount: i64, bindnodes: [64]i64, bindnamestarts: [64]i64, bindnameends: [64]i64, binddenotations: [64]i64, failurecount: i64, failurenodes: [64]i64, failureclasses: [64]i64 }
+pub tor evaluate { source: string, mode: i64, captext: string, capcount: i64, capnamestarts: [8]i64, capnameends: [8]i64, capfieldbase: [8]i64, capfieldcounts: [8]i64, capfieldtext: string, fieldnamestarts: [8]i64, fieldnameends: [8]i64, receiptcount: i64, receiptnodes: [8]i64, receiptdenotations: [8]i64, receiptoutcomes: [8]i64, armoutcomes: [32]i64 } -> { dispatchcount: i64, dispatchnodes: [64]i64, dispatchcaps: [64]i64, dispatchactivations: [64]i64, outcomecount: i64, outcomenodes: [64]i64, outcomeidentities: [64]i64, outcomearms: [64]i64, outcomedenotations: [64]i64, dargcount: i64, dargdispatch: [64]i64, dargfieldrows: [64]i64, dargkinds: [64]i64, dargdenotations: [64]i64, dargaccessbasedenotations: [64]i64, dargaccessfieldstarts: [64]i64, dargaccessfieldends: [64]i64, dargaccessfieldcounts: [64]i64, dargaccesssegmentcount: i64, dargaccesssegmentarguments: [64]i64, dargaccesssegmentordinals: [64]i64, dargaccesssegmentstarts: [64]i64, dargaccesssegmentends: [64]i64, dargaccesssegmentoverflow: i64, bindcount: i64, bindnodes: [64]i64, bindnamestarts: [64]i64, bindnameends: [64]i64, binddenotations: [64]i64, bindactivations: [64]i64, failurecount: i64, failurenodes: [64]i64, failureclasses: [64]i64, failureactivations: [64]i64 }
 
 evaluate = aburo/lowering:lower(source, mode): l
     |> zero-eval(): z
-    |> capture { dispatchcount: 0[i64], outcomecount: 0[i64], dargcount: 0[i64], bindcount: 0[i64], failurecount: 0[i64], argcursor: 0[i64], dargaccesssegmentcount: 0[i64], dargaccesssegmentoverflow: 0[i64], dargaccesssegmentarguments: z.dargaccessfieldcounts, dargaccesssegmentordinals: z.dargaccessfieldcounts, dargaccesssegmentstarts: z.dargaccessfieldcounts, dargaccesssegmentends: z.dargaccessfieldcounts, outcomenodes: z.dispatchnodes, outcomeidentities: z.dispatchnodes, outcomearms: z.dispatchnodes, outcomedenotations: z.dispatchnodes, nodeselected: z.dispatchnodes, producerarmplus: z.dispatchnodes, z.dispatchnodes, z.dispatchcaps, z.dargdispatch, z.dargfieldrows, dargkinds: z.dargdenotations, z.dargdenotations, z.dargaccessbasedenotations, z.dargaccessfieldstarts, z.dargaccessfieldends, z.dargaccessfieldcounts, z.bindnodes, z.bindnamestarts, z.bindnameends, z.binddenotations, z.failurenodes, z.failureclasses, z.faileditems }
+    |> capture { dispatchcount: 0[i64], outcomecount: 0[i64], dargcount: 0[i64], bindcount: 0[i64], failurecount: 0[i64], argcursor: 0[i64], dargaccesssegmentcount: 0[i64], dargaccesssegmentoverflow: 0[i64], dargaccesssegmentarguments: z.dargaccessfieldcounts, dargaccesssegmentordinals: z.dargaccessfieldcounts, dargaccesssegmentstarts: z.dargaccessfieldcounts, dargaccesssegmentends: z.dargaccessfieldcounts, outcomenodes: z.dispatchnodes, outcomeidentities: z.dispatchnodes, outcomearms: z.dispatchnodes, outcomedenotations: z.dispatchnodes, nodeselected: z.dispatchnodes, producerarmplus: z.dispatchnodes, z.dispatchnodes, z.dispatchcaps, dispatchactivations: z.dispatchnodes, z.dargdispatch, z.dargfieldrows, dargkinds: z.dargdenotations, z.dargdenotations, z.dargaccessbasedenotations, z.dargaccessfieldstarts, z.dargaccessfieldends, z.dargaccessfieldcounts, z.bindnodes, z.bindnamestarts, z.bindnameends, z.binddenotations, bindactivations: z.dispatchnodes, z.failurenodes, z.failureclasses, failureactivations: z.dispatchnodes, z.faileditems }
     ! as a |> for(0..@as(usize, @intCast(l.nodecount)))
         ! each iu |> cap64(n: @as(i64, @intCast(iu))): ri
             |> at64(t: l.nodeitems, i: ri): itemraw
@@ -497,6 +503,7 @@ evaluate = aburo/lowering:lower(source, mode): l
                 failurecount: a.failurecount + fail,
                 dispatchnodes[@as(usize, @intCast(di))]: a.dispatchnodes[@as(usize, @intCast(di))] * (1 - dispfit) + ri * dispfit,
                 dispatchcaps[@as(usize, @intCast(di))]: a.dispatchcaps[@as(usize, @intCast(di))] * (1 - dispfit) + caprow * dispfit,
+                dispatchactivations[@as(usize, @intCast(di))]: a.dispatchactivations[@as(usize, @intCast(di))] * (1 - dispfit) + -1 * dispfit,
                 outcomenodes[@as(usize, @intCast(oc))]: a.outcomenodes[@as(usize, @intCast(oc))] * (1 - outcomefit) + ri * outcomefit,
                 outcomeidentities[@as(usize, @intCast(oc))]: a.outcomeidentities[@as(usize, @intCast(oc))] * (1 - outcomefit) + outcomeidentity * outcomefit,
                 outcomearms[@as(usize, @intCast(oc))]: a.outcomearms[@as(usize, @intCast(oc))] * (1 - outcomefit) + outcomearm * outcomefit,
@@ -507,8 +514,10 @@ evaluate = aburo/lowering:lower(source, mode): l
                 bindnamestarts[@as(usize, @intCast(bi))]: a.bindnamestarts[@as(usize, @intCast(bi))] * (1 - bindfit) + alstart * bindfit,
                 bindnameends[@as(usize, @intCast(bi))]: a.bindnameends[@as(usize, @intCast(bi))] * (1 - bindfit) + alend * bindfit,
                 binddenotations[@as(usize, @intCast(bi))]: a.binddenotations[@as(usize, @intCast(bi))] * (1 - bindfit) + rdenot * bindfit,
+                bindactivations[@as(usize, @intCast(bi))]: a.bindactivations[@as(usize, @intCast(bi))] * (1 - bindfit) + -1 * bindfit,
                 failurenodes[@as(usize, @intCast(fr))]: a.failurenodes[@as(usize, @intCast(fr))] * (1 - fail) + ri * fail,
                 failureclasses[@as(usize, @intCast(fr))]: a.failureclasses[@as(usize, @intCast(fr))] * (1 - fail) + failclass * fail,
+                failureactivations[@as(usize, @intCast(fr))]: a.failureactivations[@as(usize, @intCast(fr))] * (1 - fail) + -1 * fail,
                 faileditems[@as(usize, @intCast(itemcap))]: a.faileditems[@as(usize, @intCast(itemcap))] * (1 - fail) + fail
             }
-    | captured r -> { r.dispatchcount, r.dispatchnodes, r.dispatchcaps, r.outcomecount, r.outcomenodes, r.outcomeidentities, r.outcomearms, r.outcomedenotations, r.dargcount, r.dargdispatch, r.dargfieldrows, r.dargkinds, r.dargdenotations, r.dargaccessbasedenotations, r.dargaccessfieldstarts, r.dargaccessfieldends, r.dargaccessfieldcounts, r.dargaccesssegmentcount, r.dargaccesssegmentarguments, r.dargaccesssegmentordinals, r.dargaccesssegmentstarts, r.dargaccesssegmentends, r.dargaccesssegmentoverflow, r.bindcount, r.bindnodes, r.bindnamestarts, r.bindnameends, r.binddenotations, r.failurecount, r.failurenodes, r.failureclasses }
+    | captured r -> { r.dispatchcount, r.dispatchnodes, r.dispatchcaps, r.dispatchactivations, r.outcomecount, r.outcomenodes, r.outcomeidentities, r.outcomearms, r.outcomedenotations, r.dargcount, r.dargdispatch, r.dargfieldrows, r.dargkinds, r.dargdenotations, r.dargaccessbasedenotations, r.dargaccessfieldstarts, r.dargaccessfieldends, r.dargaccessfieldcounts, r.dargaccesssegmentcount, r.dargaccesssegmentarguments, r.dargaccesssegmentordinals, r.dargaccesssegmentstarts, r.dargaccesssegmentends, r.dargaccesssegmentoverflow, r.bindcount, r.bindnodes, r.bindnamestarts, r.bindnameends, r.binddenotations, r.bindactivations, r.failurecount, r.failurenodes, r.failureclasses, r.failureactivations }

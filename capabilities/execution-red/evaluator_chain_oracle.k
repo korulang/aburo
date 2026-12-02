@@ -91,7 +91,7 @@ tor armoutcomes-none-t { } -> [32]i64
 armoutcomes-none-t -> [32]i64{ -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1 }
 
 capnamestarts-t(): v0 |> capnameends-t(): v1 |> capfieldbase-t(): v2 |> capfieldcounts-t(): v3 |> fieldnamestarts-t(): v4 |> fieldnameends-t(): v5 |> receiptnodes-t(): v6 |> receiptdenotations-t(): v7 |> receiptoutcomes-direct-t(): v8 |> armoutcomes-none-t(): v9 |> aburo/evaluator:evaluate(source: "produce(): p |> consume(value: p)", mode: 0, captext: "produceconsume", capcount: 2, capnamestarts: v0, capnameends: v1, capfieldbase: v2, capfieldcounts: v3, capfieldtext: "value", fieldnamestarts: v4, fieldnameends: v5, receiptcount: 1, receiptnodes: v6, receiptdenotations: v7, receiptoutcomes: v8, armoutcomes: v9): e
-|> if(e.dispatchcount == 2 and e.dispatchnodes[0] == 0 and e.dispatchnodes[1] == 1 and e.dispatchcaps[0] == 0 and e.dispatchcaps[1] == 1)
+|> if(e.dispatchcount == 2 and e.dispatchnodes[0] == 0 and e.dispatchnodes[1] == 1 and e.dispatchcaps[0] == 0 and e.dispatchcaps[1] == 1 and e.dispatchactivations[0] == -1 and e.dispatchactivations[1] == -1)
     | then |> std/io:print.ln("PASS EVAL-001 dispatch-order=2-envelopes capability-resolution=spelling-join produce=cap0 consume=cap1")
     | else |> std/io:print.ln("RED EVAL-001 wrong-dispatch-order-or-resolution")
 
@@ -101,7 +101,7 @@ capnamestarts-t(): v0 |> capnameends-t(): v1 |> capfieldbase-t(): v2 |> capfield
     | else |> std/io:print.ln("RED EVAL-002 producer-envelope-not-empty")
 
 capnamestarts-t(): v0 |> capnameends-t(): v1 |> capfieldbase-t(): v2 |> capfieldcounts-t(): v3 |> fieldnamestarts-t(): v4 |> fieldnameends-t(): v5 |> receiptnodes-t(): v6 |> receiptdenotations-t(): v7 |> receiptoutcomes-direct-t(): v8 |> armoutcomes-none-t(): v9 |> aburo/evaluator:evaluate(source: "produce(): p |> consume(value: p)", mode: 0, captext: "produceconsume", capcount: 2, capnamestarts: v0, capnameends: v1, capfieldbase: v2, capfieldcounts: v3, capfieldtext: "value", fieldnamestarts: v4, fieldnameends: v5, receiptcount: 1, receiptnodes: v6, receiptdenotations: v7, receiptoutcomes: v8, armoutcomes: v9): e
-|> if(e.bindcount == 1 and e.bindnodes[0] == 0 and e.bindnamestarts[0] == 11 and e.bindnameends[0] == 12 and e.binddenotations[0] == 777)
+|> if(e.bindcount == 1 and e.bindnodes[0] == 0 and e.bindnamestarts[0] == 11 and e.bindnameends[0] == 12 and e.binddenotations[0] == 777 and e.bindactivations[0] == -1)
     | then |> std/io:print.ln("PASS EVAL-003 binding-introduction=p@11..12 denotation=opaque-passthrough-777")
     | else |> std/io:print.ln("RED EVAL-003 binding-introduction-or-passthrough-wrong")
 
@@ -116,7 +116,7 @@ capnamestarts-t(): v0 |> capnameends-t(): v1 |> capfieldbase-t(): v2 |> capfield
     | else |> std/io:print.ln("RED EVAL-005 legal-tracer-failed")
 
 capnamestarts-t(): v0 |> capnameends-t(): v1 |> capfieldbase-t(): v2 |> capfieldcounts-t(): v3 |> fieldnamestarts-t(): v4 |> fieldnameends-t(): v5 |> receiptnodes-t(): v6 |> receiptdenotations-t(): v7 |> receiptoutcomes-direct-t(): v8 |> armoutcomes-none-t(): v9 |> aburo/evaluator:evaluate(source: "produce(): p |> bogosity(value: p)", mode: 0, captext: "produceconsume", capcount: 2, capnamestarts: v0, capnameends: v1, capfieldbase: v2, capfieldcounts: v3, capfieldtext: "value", fieldnamestarts: v4, fieldnameends: v5, receiptcount: 1, receiptnodes: v6, receiptdenotations: v7, receiptoutcomes: v8, armoutcomes: v9): e
-|> if(e.dispatchcount == 1 and e.dispatchnodes[0] == 0 and e.failurecount == 1 and e.failurenodes[0] == 1 and e.failureclasses[0] == 1)
+|> if(e.dispatchcount == 1 and e.dispatchnodes[0] == 0 and e.failurecount == 1 and e.failurenodes[0] == 1 and e.failureclasses[0] == 1 and e.failureactivations[0] == -1)
     | then |> std/io:print.ln("PASS EVAL-006 unknown-verb-evaluation-failure node1-class1 dispatchcount=1 item-local")
     | else |> std/io:print.ln("RED EVAL-006 unknown-verb-not-failed-honestly")
 

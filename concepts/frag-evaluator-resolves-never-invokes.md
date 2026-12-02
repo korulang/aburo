@@ -101,3 +101,19 @@ external effects remain bridge/runtime-owned. The belief is strengthened in
 ownership and narrowed in shape: no invocation enters evaluation, yet static
 node identity is no longer sufficient as the sole correlation key for effect
 activations.
+
+Activation-design sharpening, 2026-12-02: the generation-keyed fork now has an
+explicit ownership boundary. Evaluation owns activation-instance identity — the
+pair of static lowering node plus evaluator-local generation — and therefore
+generation-keyed matching, binding, dispatch, and failure evidence. It still
+owns neither delivery truth nor invocation. The driver can correlate receipts
+without circularity because it copies the generation key from the evaluator
+dispatch row it is invoking into the receipt context it feeds back. The newly
+exposed blocker is ordering ownership, not invocation: static-node expansion at
+an arm body cannot represent global delivery order across multiple effect arms,
+while batch regrouping would invent ordering for independent sibling work. That
+ordering must either become an explicit evaluator-owned language ruling, arrive
+as driver-owned causal ordering evidence, or bound the evaluator to loud-fail
+unsupported effect topologies. Until one of those is chosen, a general activation
+implementation would be invented semantics even if the narrow oracle could be
+made green.
