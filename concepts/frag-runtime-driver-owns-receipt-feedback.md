@@ -31,3 +31,24 @@ runtime/session evidence and must instead live inside evaluation or the
 membrane, but the existing seam map predicts the opposite: receipts are
 execution context, evaluation consumes them as data, and the membrane merely
 produces them at the bridge boundary.
+
+Implementation confirmation, 2026-12-02: the narrow complete-program driver
+landed without moving invocation into evaluation or schedule/source knowledge
+into the membrane. The vertical witness crossed the seams in the predicted
+order — parse acceptance, lowering evidence, evaluation decision rows,
+membrane invocation, tagged plain-int receipt feedback, continued evaluation,
+and terminal machine-readable evidence — with the oracle expectations
+unchanged. This strengthens the ownership ruling rather than widening it:
+the driver owns correlation and loop state, while verb meaning, value
+semantics, custody, outcome delivery, source acquisition, and failure
+vocabulary remain outside it.
+
+The confirmation also sharpens one implementation boundary. The present loop
+is narrow because evaluator receipt context is fixed-width and because its
+new-row coverage relies on evaluation re-emitting dispatch rows cumulatively
+in stable lowering schedule order. A future scheduler that can reorder,
+retract, or insert earlier rows invalidates prefix-count coverage; row
+identity/correlation selection then becomes explicit driver evidence rather
+than an emergent invariant. That is pressure on scheduler evidence, not a
+reason to move receipt ownership into evaluation or invocation ownership out
+of the membrane.

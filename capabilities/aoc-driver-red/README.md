@@ -20,3 +20,12 @@ Measured tree: `/Users/larsde/src/aburo-aoc-driver-red`, branch `aoc-driver-red`
 - repository root: **1/1 passed** — structural itemizer conformance remains green.
 
 `capabilities/execution-red`: **39/39 passed** — the existing lowering/evaluator oracle board remains green.
+
+## Measured implementation 2026-12-02
+
+Measured tree: `/Users/larsde/src/aburo-aoc-driver-impl`, branch `aoc-driver-impl`, base HEAD `d667000ecbeebdc1b3cd41d22604afaeb472356d` plus the lane's `src/driver.k` implementation diff. Compiler: `/Users/larsde/src/koru-membrane-substrate/zig-out/bin/koruc` (`koruc 0.1.7`, substrate HEAD `846cdb14b7a785d5bbf01f844731b7eaf13690b7`), with that directory first in `PATH` because nested regression runs spawn bare `koruc`.
+
+- `capabilities/aoc-driver-red`: **2/2 passed** — control and execution-driver oracle green with oracle expectations unchanged.
+- `capabilities/bridge-seam-red`: **3/3 passed**.
+- `capabilities/execution-red`: **39/39 passed**.
+- repository root: **1/1 passed**.
