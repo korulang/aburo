@@ -50,3 +50,15 @@ malformed ordinal evidence, duplicate ordinals, uncorrelated envelope
 evidence, and delivery-capacity exhaustion into lane-internal driver failure
 classes before evaluation. It never repairs, reorders, synthesizes, or drops
 rows to make a batch admissible.
+
+Measured extension from the file-lines host spike, same day: a resource-backed
+producer does not change the protocol shape. A target-native host capability
+can read a cwd-relative file line by line and emit plain-int deliveries through
+the same invocation-local batch, but those deliveries still become visible to
+handlers only after the producer terminates. A malformed line after a valid
+line therefore leaves the valid prefix in the batch beside a terminal failure
+outcome; failure does not retroactively erase deliveries. Capacity overflow is
+a substrate invariant panic inside emission recording before admission, never
+truncation. The producer's spelling carries no capacity parameter: scaling or
+windowing batch, receipt, and schedule evidence belongs to transport, not to
+every resource producer.
