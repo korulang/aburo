@@ -35,3 +35,34 @@ is therefore the only currently-derivable shape for build-then-consume
 in one activation, and it is exactly the shape the first two gaps
 corrupt. The day3 vertical is blocked on the conjunction, not on any
 one seam.
+
+RESOLVED 2026-12-05 (lane count-in-index-fix): the count-in-index gap was
+never control-machine semantics — it was one lowering scan. `path-dot-walk`
+in src/lowering.k scanned for the FIRST dot in a leaf span; for an indexed
+read whose index expression nests a dotted leaf (`powers[powers.count - 1]`
+in `powers[powers.count - 1].value`) the first dot is the index-interior
+one, so the field segment resolved as the garbage span `count - 1].value`
+to slot -1. The evaluator's indexed-read cell arithmetic
+`base + idx * rowfields + slot` then read exactly one cell behind the
+honest row — a one-row-lagged read that reproduces the measured 1,0,2,0,4
+doubling exactly (k=2 reads row 0 → writes 2; k=3 reads row 1 → writes 0;
+k=4 reads row 2 → writes 4). `powers[k - 1]` carries no dot inside the
+brackets, which is why the payload-binding shape was exact. Fix: the dot
+scan carries bracket depth and only accepts dots at depth zero
+(`path-dot-depth-walk`); bracket-free spans scan exactly as before, so
+capture paths and write paths are unchanged. Pin oracle
+count_in_index_pin.k flipped green unweakened: prints 24, PASS
+COUNTIDX-001 complete=1 evalf=0 driverf=0.
+
+The in-wide-loop writeback gap did NOT share this root and remains open.
+Post-fix scan evidence (scan_probe.k, v1/v2): at iteration k=6 the k==6
+guard fires (ev.k6 reads back 6) but powers row values already read zero
+while count still reads 5 in some shapes; by k=30 guards no longer fire
+or their writes do not persist (k30=0), and the per-iteration capture
+accumulator forest.count reads back zero at done despite default-arm
+traffic — capture/store state written inside the wide loop degrades as
+iteration count grows, with zero eval failures (evalf=0 throughout).
+T22 post-fix still reads p1=2 p4=0 pc=0. The mechanism is unlocalized;
+leading suspicion is per-iteration state threading in exec-control-loop
+or write-block persistence across chained blocks, both of which narrow
+loops survive. The gap is iteration-count-dependent, not shape-dependent.

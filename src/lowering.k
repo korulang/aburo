@@ -299,13 +299,24 @@ spell-eq = switch()
 | [aend - astart != bend - bstart] -> 0
 | default |> spell-eq-walk(source, ai: astart, aend, bi: bstart, bend): r -> r
 
-// First dot byte inside a write target path span, or -1. The path is already
-// grammar-accepted structure; this only re-slices the root segment boundary.
+// First dot byte at bracket depth zero inside a path span, or -1. The path
+// is already grammar-accepted structure; this only re-slices the root/field
+// segment boundary. Indexed segments carry expressions inside the brackets,
+// and those expressions can nest dotted leaves of their own —
+// powers[powers.count - 1].value — whose dots belong to the index interior,
+// never to the path structure. A first-dot scan mistook the index-interior
+// dot for the field separator, resolving the field segment as the garbage
+// span count - 1].value to slot -1; the evaluator then read one cell behind
+// the honest row. Bracket-free spans scan exactly as a first-dot scan did.
 tor path-dot-walk { source: string, i: i64, end: i64 } -> i64
-path-dot-walk = switch()
+path-dot-walk = path-dot-depth-walk(source, i, end, depth: 0): r -> r
+
+tor path-dot-depth-walk { source: string, i: i64, end: i64, depth: i64 } -> i64
+path-dot-depth-walk = switch()
 | [i >= end] -> -1
-| [source[@intCast(i)] == 46] -> i
-| default |> path-dot-walk(source, i: i + 1, end): r -> r
+| [source[@intCast(i)] == 46 and depth == 0] -> i
+| default |> pass64(n: if(source[@intCast(i)] == 91) 1 else if(source[@intCast(i)] == 93) -1 else 0): dd
+    |> path-dot-depth-walk(source, i: i + 1, end, depth: depth + dd): r -> r
 
 // Resolve the root segment of one qualified write path against the capture
 // root rows by exact spelling. Returns the capture row or -1.
