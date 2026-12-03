@@ -1,0 +1,128 @@
+// Byte-stream host fixture for the AoC 2015 Day 1 native lane. Target-native
+// because file input and initial effect production are host/resource surfaces
+// in this slice. The fixture owns only cwd file reading, byte framing, and
+// plain-int delivery: every puzzle parenthesis byte crosses as its byte value
+// (40 or 41); CR/LF are input-file framing and are not delivered. Any other
+// byte fails loudly with fixture failure class 3. No parenthesis meaning,
+// floor arithmetic, position accounting, or puzzle logic lives here.
+//
+// Failure classes: 1 open failure, 2 read/allocation failure, 3 non-input byte.
+const std = @import("std");
+
+~pub tor input-bytes-part1 { }
+! byte i64
+| done i64
+| failed i64
+
+~proc input-bytes-part1|zig {
+    const path = "input/part1.txt";
+    const file = std.fs.cwd().openFile(path, .{}) catch |err| {
+        std.debug.print("input-bytes: cannot open {s}: {s}\n", .{ path, @errorName(err) });
+        return .{ .failed = 1 };
+    };
+    defer file.close();
+
+    var count: i64 = 0;
+    var chunk: [4096]u8 = undefined;
+    while (true) {
+        const n = file.read(&chunk) catch |err| {
+            std.debug.print("input-bytes: cannot read {s}: {s}\n", .{ path, @errorName(err) });
+            return .{ .failed = 2 };
+        };
+        if (n == 0) break;
+
+        for (chunk[0..n]) |ch| {
+            if (ch == 40 or ch == 41) {
+                byte(ch);
+                count += 1;
+            } else if (ch == '\n' or ch == '\r') {
+                // Line-ending bytes are file framing for this oracle input,
+                // not puzzle moves.
+            } else {
+                std.debug.print("input-bytes: non-input byte {d} in {s}\n", .{ ch, path });
+                return .{ .failed = 3 };
+            }
+        }
+    }
+
+    return .{ .done = count };
+}
+
+~pub tor input-bytes-part2 { }
+! byte i64
+| done i64
+| failed i64
+
+~proc input-bytes-part2|zig {
+    const path = "input/part2.txt";
+    const file = std.fs.cwd().openFile(path, .{}) catch |err| {
+        std.debug.print("input-bytes: cannot open {s}: {s}\n", .{ path, @errorName(err) });
+        return .{ .failed = 1 };
+    };
+    defer file.close();
+
+    var count: i64 = 0;
+    var chunk: [4096]u8 = undefined;
+    while (true) {
+        const n = file.read(&chunk) catch |err| {
+            std.debug.print("input-bytes: cannot read {s}: {s}\n", .{ path, @errorName(err) });
+            return .{ .failed = 2 };
+        };
+        if (n == 0) break;
+
+        for (chunk[0..n]) |ch| {
+            if (ch == 40 or ch == 41) {
+                byte(ch);
+                count += 1;
+            } else if (ch == '\n' or ch == '\r') {
+                // Line-ending bytes are file framing for this oracle input,
+                // not puzzle moves.
+            } else {
+                std.debug.print("input-bytes: non-input byte {d} in {s}\n", .{ ch, path });
+                return .{ .failed = 3 };
+            }
+        }
+    }
+
+    return .{ .done = count };
+}
+~pub tor input-bytes-part2-second { }
+! byte i64
+| done i64
+| failed i64
+
+~proc input-bytes-part2-second|zig {
+    const path = "input/part2.txt";
+    const file = std.fs.cwd().openFile(path, .{}) catch |err| {
+        std.debug.print("input-bytes: cannot open {s}: {s}\n", .{ path, @errorName(err) });
+        return .{ .failed = 1 };
+    };
+    defer file.close();
+
+    var count: i64 = 0;
+    var line_index: i64 = 0;
+    var chunk: [4096]u8 = undefined;
+    while (true) {
+        const n = file.read(&chunk) catch |err| {
+            std.debug.print("input-bytes: cannot read {s}: {s}\n", .{ path, @errorName(err) });
+            return .{ .failed = 2 };
+        };
+        if (n == 0) break;
+
+        for (chunk[0..n]) |ch| {
+            if (ch == '\n' or ch == '\r') {
+                if (ch == '\n') line_index += 1;
+            } else if (line_index == 1 and (ch == 40 or ch == 41)) {
+                byte(ch);
+                count += 1;
+            } else if (ch == 40 or ch == 41) {
+                // Other sample-record framing rows are not part of this selected stream.
+            } else {
+                std.debug.print("input-bytes: non-input byte {d} in {s}\n", .{ ch, path });
+                return .{ .failed = 3 };
+            }
+        }
+    }
+
+    return .{ .done = count };
+}
