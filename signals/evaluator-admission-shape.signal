@@ -1,0 +1,6 @@
+name: evaluator-admission-shape
+kind: inferred
+shape: categorical
+face: in
+membrane: false
+note: evaluator admission is stream-cursor-windowed, not batch-only — generation keys stable across windows, ordinal continuity validated per window
