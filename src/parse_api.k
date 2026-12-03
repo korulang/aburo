@@ -655,7 +655,9 @@ armbody-block-kind = std/parser:parse(text, grammar: aburo-line)
 | armbody b |> if(b.kids.len == 2 and b.kids[1].tag == "armblock")
     | then |> if(b.kids[1].text.len > 0 and b.kids[1].text[0] == 99)
         | then -> 2
-        | else -> 5
+        | else |> if(b.kids[1].text.len > 0 and b.kids[1].text[0] == 105)
+            | then -> 8
+            | else -> 5
     | else -> 0
 | parse-error _ -> 0
 
@@ -669,6 +671,28 @@ armblock-open-kind = std/parser:parse(line, grammar: aburo-line)
             | then |> armbody-block-kind(text: v.kids[0].kids[5].text): r -> r
             | else -> 0
 | parse-error _ -> 0
+
+// Arm-opened insert-block root-name evidence. An arm body `|> insert(root) {`
+// opens the same insertion block a line-initial inserthead opens; the root
+// name span is re-sliced here line-locally from the already strict grammar
+// acceptance. isinsert 1 only for the insert armblock shape.
+tor armbody-insert-name { text: string } -> { isinsert: i64, namestart: i64, nameend: i64 }
+armbody-insert-name = std/parser:parse(text, grammar: aburo-line)
+| armbody b |> if(b.kids.len == 2 and b.kids[1].tag == "armblock" and b.kids[1].kids.len == 3)
+    | then -> { isinsert: 1, namestart: @as(i64, @intCast(b.kids[1].kids[1].start)), nameend: @as(i64, @intCast(b.kids[1].kids[1].end)) }
+    | else -> { isinsert: 0, namestart: -1, nameend: -1 }
+| parse-error _ -> { isinsert: 0, namestart: -1, nameend: -1 }
+
+tor armblock-insert-shape { line: string } -> { isinsert: i64, namestart: i64, nameend: i64 }
+armblock-insert-shape = std/parser:parse(line, grammar: aburo-line)
+| value v |> if(v.kids.len == 1 and v.kids[0].tag == "arm" and v.kids[0].kids.len == 4 and v.kids[0].kids[3].tag == "armbody")
+    | then |> armbody-insert-name(text: v.kids[0].kids[3].text): n -> { n.isinsert, namestart: @as(i64, @intCast(v.kids[0].kids[3].start)) + n.namestart, nameend: @as(i64, @intCast(v.kids[0].kids[3].start)) + n.nameend }
+    | else |> if(v.kids.len == 1 and v.kids[0].tag == "arm" and v.kids[0].kids.len == 2 and v.kids[0].kids[1].tag == "armbody")
+        | then |> armbody-insert-name(text: v.kids[0].kids[1].text): n -> { n.isinsert, namestart: @as(i64, @intCast(v.kids[0].kids[1].start)) + n.namestart, nameend: @as(i64, @intCast(v.kids[0].kids[1].start)) + n.nameend }
+        | else |> if(v.kids.len == 1 and v.kids[0].tag == "guardarm" and v.kids[0].kids.len == 6 and v.kids[0].kids[5].tag == "armbody")
+            | then |> armbody-insert-name(text: v.kids[0].kids[5].text): n -> { n.isinsert, namestart: @as(i64, @intCast(v.kids[0].kids[5].start)) + n.namestart, nameend: @as(i64, @intCast(v.kids[0].kids[5].start)) + n.nameend }
+            | else -> { isinsert: 0, namestart: -1, nameend: -1 }
+| parse-error _ -> { isinsert: 0, namestart: -1, nameend: -1 }
 
 // Guard arm structure. Reparse transport over an already strict line. cmpoper
 // 1 `==`, 2 `>`; spans line-local end-exclusive.
@@ -995,6 +1019,7 @@ ctl-second-pass = capture {
 ! as a |> std/string:split(s: source, sep: "\n")
     ! piece line |> capline-kind(line): lk
         |> armblock-open-kind(line): abk
+        |> armblock-insert-shape(line): abi
         |> guard-shape(line): gs
         |> cap16(n: a.nextitem): itemcap
         |> item-hit(a.pos, next: a.nextitem, count: itemcount, start: itemstarts[@as(usize, @intCast(itemcap))]): itemhit
@@ -1032,19 +1057,19 @@ ctl-second-pass = capture {
             pos: a.pos + @as(i64, @intCast(line.len)) + 1,
             curitem: owneritem,
             nextitem: a.nextitem + itemhit,
-            storekind: if(lk.kind == 7) 3 else if(lk.kind == 8) 4 else if(lk.kind == 9 or abk == 5) 5 else if(lk.kind == 3) 0 else a.storekind,
+            storekind: if(lk.kind == 7) 3 else if(lk.kind == 8 or abi.isinsert == 1) 4 else if(lk.kind == 9 or abk == 5) 5 else if(lk.kind == 3) 0 else a.storekind,
             storerow: if(lk.kind == 7) a.storecount else if(lk.kind == 8 or lk.kind == 9 or lk.kind == 3) -1 else a.storerow,
-            insertrow: if(lk.kind == 8) a.insertcount else if(lk.kind == 9 or lk.kind == 3) -1 else a.insertrow,
+            insertrow: if(lk.kind == 8 or abi.isinsert == 1) a.insertcount else if(lk.kind == 9 or lk.kind == 3) -1 else a.insertrow,
             storeseq: if(lk.kind == 7) 0 else a.storeseq + storefieldpresent,
-            insertseq: if(lk.kind == 8) 0 else a.insertseq + insertfieldpresent,
+            insertseq: if(lk.kind == 8 or abi.isinsert == 1) 0 else a.insertseq + insertfieldpresent,
             storewriteseq: if(lk.kind == 9 or abk == 5) 0 else a.storewriteseq + storewritepresent,
             swblockid: a.swblockid + isstoredhead + @as(i64, @intFromBool(abk == 5)),
             storecount: a.storecount + isstorehead,
             storeoverflow: a.storeoverflow + isstorehead * (1 - storefit),
             storefieldcount: a.storefieldcount + storefieldpresent,
             storefieldoverflow: a.storefieldoverflow + storefieldpresent * (1 - storefieldfit),
-            insertcount: a.insertcount + isinserthead,
-            insertoverflow: a.insertoverflow + isinserthead * (1 - insertfit),
+            insertcount: a.insertcount + isinserthead + abi.isinsert,
+            insertoverflow: a.insertoverflow + (isinserthead + abi.isinsert) * (1 - insertfit),
             insertfieldcount: a.insertfieldcount + insertfieldpresent,
             insertfieldoverflow: a.insertfieldoverflow + insertfieldpresent * (1 - insertfieldfit),
             storewritecount: a.storewritecount + storewritepresent,
@@ -1071,9 +1096,9 @@ ctl-second-pass = capture {
             storefieldordinals[@as(usize, @intCast(storefieldslot))]: a.storefieldordinals[@as(usize, @intCast(storefieldslot))] * (1 - storefieldpresent * storefieldfit) + (a.storeseq) * storefieldpresent * storefieldfit,
             storefieldstarts[@as(usize, @intCast(storefieldslot))]: a.storefieldstarts[@as(usize, @intCast(storefieldslot))] * (1 - storefieldpresent * storefieldfit) + (a.pos + lk.pathstart) * storefieldpresent * storefieldfit,
             storefieldends[@as(usize, @intCast(storefieldslot))]: a.storefieldends[@as(usize, @intCast(storefieldslot))] * (1 - storefieldpresent * storefieldfit) + (a.pos + lk.pathend) * storefieldpresent * storefieldfit,
-            insertitems[@as(usize, @intCast(insertslot))]: a.insertitems[@as(usize, @intCast(insertslot))] * (1 - isinserthead * insertfit) + (owneritem) * isinserthead * insertfit,
-            insertnamestarts[@as(usize, @intCast(insertslot))]: a.insertnamestarts[@as(usize, @intCast(insertslot))] * (1 - isinserthead * insertfit) + (a.pos + lk.namestart) * isinserthead * insertfit,
-            insertnameends[@as(usize, @intCast(insertslot))]: a.insertnameends[@as(usize, @intCast(insertslot))] * (1 - isinserthead * insertfit) + (a.pos + lk.nameend) * isinserthead * insertfit,
+            insertitems[@as(usize, @intCast(insertslot))]: a.insertitems[@as(usize, @intCast(insertslot))] * (1 - (isinserthead + abi.isinsert) * insertfit) + (owneritem) * (isinserthead + abi.isinsert) * insertfit,
+            insertnamestarts[@as(usize, @intCast(insertslot))]: a.insertnamestarts[@as(usize, @intCast(insertslot))] * (1 - (isinserthead + abi.isinsert) * insertfit) + (a.pos + (if(isinserthead == 1) lk.namestart else abi.namestart)) * (isinserthead + abi.isinsert) * insertfit,
+            insertnameends[@as(usize, @intCast(insertslot))]: a.insertnameends[@as(usize, @intCast(insertslot))] * (1 - (isinserthead + abi.isinsert) * insertfit) + (a.pos + (if(isinserthead == 1) lk.nameend else abi.nameend)) * (isinserthead + abi.isinsert) * insertfit,
             insertfieldinserts[@as(usize, @intCast(insertfieldslot))]: a.insertfieldinserts[@as(usize, @intCast(insertfieldslot))] * (1 - insertfieldpresent * insertfieldfit) + (a.insertrow) * insertfieldpresent * insertfieldfit,
             insertfieldordinals[@as(usize, @intCast(insertfieldslot))]: a.insertfieldordinals[@as(usize, @intCast(insertfieldslot))] * (1 - insertfieldpresent * insertfieldfit) + (a.insertseq) * insertfieldpresent * insertfieldfit,
             insertfieldstarts[@as(usize, @intCast(insertfieldslot))]: a.insertfieldstarts[@as(usize, @intCast(insertfieldslot))] * (1 - insertfieldpresent * insertfieldfit) + (a.pos + lk.pathstart) * insertfieldpresent * insertfieldfit,
@@ -1113,6 +1138,7 @@ parse = aburo/itemizer:itemize(source, mode): items
             |> arm-line(line): isarmline
             |> nested-invocation(line): nestedline
             |> capline-kind(line): lk0
+            |> armblock-open-kind(line): abkopen
             |> scan-ok(shape, cls, nested: nestedline, capkind: lk0.kind): scanokline
             |> cap16(n: a.nextitem): itemcap
             |> cap32(n: a.nextarm): armcap
@@ -1130,7 +1156,7 @@ parse = aburo/itemizer:itemize(source, mode): items
                 armhit,
                 armindex: if(armhit == 1) a.nextarm else a.armindex,
                 isarm: isarmline,
-                scanok: scanokline,
+                scanok: if(abkopen == 0) scanokline else 0,
                 step: 0,
                 tokstart: -1,
                 tokactive: 0,

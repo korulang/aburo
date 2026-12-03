@@ -898,7 +898,7 @@ maxwriteblock-walk = switch()
 // rows stay contiguous. Block ids are re-based into one global namespace:
 // capture blocks first, then one block per insertion item, then stored-write
 // blocks. Roots are unified state roots (captures first, stores after).
-tor merge-write-rows { source: string, capcount: i64, capturewritecount: i64, capturewriteordinals: [64]i64, capturewriteroots: [64]i64, capturewritepathstarts: [64]i64, capturewritepathslots: [64]i64, capturewriterhsexprs: [64]i64, capturewriteblocks: [64]i64, insertcount: i64, insertfieldcount: i64, insertfieldinserts: [64]i64, insertfieldordinals: [64]i64, insertfieldstarts: [64]i64, insertfieldexprs: [64]i64, insertstores: [16]i64, storewritecount: i64, storewriteordinals: [64]i64, storewriteroots: [64]i64, storewritepathstarts: [64]i64, storewritepathends: [64]i64, storewriteindexexprs: [64]i64, storewriterhsexprs: [64]i64, storewriteblocks: [64]i64, storefieldcount: i64, storefieldstores: [64]i64, storefieldordinals: [64]i64, storefieldstarts: [64]i64, storefieldends: [64]i64 } -> { writecount: i64, writenodes: [64]i64, writeordinals: [64]i64, writeroots: [64]i64, writepathkinds: [64]i64, writepathslots: [64]i64, writeindexexprs: [64]i64, writerhsexprs: [64]i64, writeblocks: [64]i64 }
+tor merge-write-rows { source: string, capcount: i64, capturewritecount: i64, capturewriteordinals: [64]i64, capturewriteroots: [64]i64, capturewritepathstarts: [64]i64, capturewritepathslots: [64]i64, capturewriterhsexprs: [64]i64, capturewriteblocks: [64]i64, insertcount: i64, insertfieldcount: i64, insertfieldinserts: [64]i64, insertfieldordinals: [64]i64, insertfieldstarts: [64]i64, insertfieldexprs: [64]i64, insertstores: [16]i64, storewritecount: i64, storewriteordinals: [64]i64, storewriteroots: [64]i64, storewritepathstarts: [64]i64, storewritepathends: [64]i64, storewriteindexexprs: [64]i64, storewriterhsexprs: [64]i64, storewriteblocks: [64]i64, storefieldcount: i64, storefieldstores: [64]i64, storefieldordinals: [64]i64, storefieldstarts: [64]i64, storefieldends: [64]i64, capturewriteitems: [64]i64, insertitems: [16]i64, storewriteitems: [64]i64 } -> { writecount: i64, writenodes: [64]i64, writeordinals: [64]i64, writeroots: [64]i64, writepathkinds: [64]i64, writepathslots: [64]i64, writeindexexprs: [64]i64, writerhsexprs: [64]i64, writeblocks: [64]i64, writeitems: [64]i64, writepathstarts: [64]i64 }
 merge-write-rows = maxwriteblock-walk(i: 0, writecount: capturewritecount, writeblocks: capturewriteblocks, acc: -1): maxcapblock
     |> pass64(n: maxcapblock + 1): insertbase
     |> pass64(n: insertbase + insertcount): storebase
@@ -910,7 +910,9 @@ merge-write-rows = maxwriteblock-walk(i: 0, writecount: capturewritecount, write
     |> neg64j(): wi0
     |> zero64j(): wrhs0
     |> zero64j(): wb0
-    |> capture { writecount: 0[i64], ccur: 0[i64], icur: 0[i64], scur: 0[i64], writenodes: wn0, writeordinals: wo0, writeroots: wr0, writepathkinds: wpk0, writepathslots: wps0, writeindexexprs: wi0, writerhsexprs: wrhs0, writeblocks: wb0 }
+    |> zero64j(): wit0
+    |> zero64j(): wpt0
+    |> capture { writecount: 0[i64], ccur: 0[i64], icur: 0[i64], scur: 0[i64], writenodes: wn0, writeordinals: wo0, writeroots: wr0, writepathkinds: wpk0, writepathslots: wps0, writeindexexprs: wi0, writerhsexprs: wrhs0, writeblocks: wb0, writeitems: wit0, writepathstarts: wpt0 }
     ! as a |> for(0..64)
         ! each mu |> cap64(n: a.ccur): cc
             |> cap64(n: a.icur): ic
@@ -940,6 +942,9 @@ merge-write-rows = maxwriteblock-walk(i: 0, writecount: capturewritecount, write
             |> at64(t: storewriteindexexprs, i: sc): sidx
             |> at64(t: storewriterhsexprs, i: sc): srhs
             |> at64(t: storewriteblocks, i: sc): sblock
+            |> at64(t: capturewriteitems, i: cc): citem
+            |> at64(t: storewriteitems, i: sc): sitem
+            |> at16(t: insertitems, i: iinsert): iitem
             |> path-dot-walk(source, i: spos, end: spend): sdot
             |> storefieldslot-walk(source, fstart: sdot + 1, fend: spend, store: sroot, s: 0, storefieldcount, storefieldstores, storefieldordinals, storefieldstarts, storefieldends): sslot
             |> pass64(n: if(choosec == 1) cord else if(choosei == 1) iord else sord): ordv
@@ -949,6 +954,8 @@ merge-write-rows = maxwriteblock-walk(i: 0, writecount: capturewritecount, write
             |> pass64(n: if(chooses == 1) sidx else -1): indexv
             |> pass64(n: if(choosec == 1) crhs else if(choosei == 1) irhs else srhs): rhsv
             |> pass64(n: if(choosec == 1) cblock else if(choosei == 1) insertbase + iinsert else storebase + sblock): blockv
+            |> pass64(n: if(choosec == 1) citem else if(choosei == 1) iitem else sitem): itemv
+            |> pass64(n: if(choosec == 1) cpos else if(choosei == 1) ipos else spos): pathv
             |> cap64(n: a.writecount): row
             |> pass64(n: if(chosen == 1 and a.writecount < 64) 1 else 0): fit
             |> set64j(xs: a.writeordinals, index: row, value: a.writeordinals[@as(usize, @intCast(row))] * (1 - fit) + ordv * fit): ordinals2
@@ -958,6 +965,8 @@ merge-write-rows = maxwriteblock-walk(i: 0, writecount: capturewritecount, write
             |> set64j(xs: a.writeindexexprs, index: row, value: a.writeindexexprs[@as(usize, @intCast(row))] * (1 - fit) + indexv * fit): indexes2
             |> set64j(xs: a.writerhsexprs, index: row, value: a.writerhsexprs[@as(usize, @intCast(row))] * (1 - fit) + rhsv * fit): rhss2
             |> set64j(xs: a.writeblocks, index: row, value: a.writeblocks[@as(usize, @intCast(row))] * (1 - fit) + blockv * fit): blocks2
+            |> set64j(xs: a.writeitems, index: row, value: a.writeitems[@as(usize, @intCast(row))] * (1 - fit) + itemv * fit): items2
+            |> set64j(xs: a.writepathstarts, index: row, value: a.writepathstarts[@as(usize, @intCast(row))] * (1 - fit) + pathv * fit): paths2
             |> captured {
                 writecount: a.writecount + chosen,
                 ccur: a.ccur + choosec,
@@ -970,16 +979,18 @@ merge-write-rows = maxwriteblock-walk(i: 0, writecount: capturewritecount, write
                 writepathslots: slots2,
                 writeindexexprs: indexes2,
                 writerhsexprs: rhss2,
-                writeblocks: blocks2
+                writeblocks: blocks2,
+                writeitems: items2,
+                writepathstarts: paths2
             }
-    | captured r -> { r.writecount, r.writenodes, r.writeordinals, r.writeroots, r.writepathkinds, r.writepathslots, r.writeindexexprs, r.writerhsexprs, r.writeblocks }
+    | captured r -> { r.writecount, r.writenodes, r.writeordinals, r.writeroots, r.writepathkinds, r.writepathslots, r.writeindexexprs, r.writerhsexprs, r.writeblocks, r.writeitems, r.writepathstarts }
 
-pub tor lowerexecution { source: string, mode: i64 } -> { staterootcount: i64, staterootnodes: [32]i64, staterootkinds: [32]i64, storecapacities: [32]i64, staterootfieldcounts: [32]i64, staterootseedexprs: [32]i64, exprcount: i64, expropers: [64]i64, exprlefts: [64]i64, exprrights: [64]i64, exprleafkinds: [64]i64, exprleafstarts: [64]i64, exprleafends: [64]i64, exprleafroots: [64]i64, exprleafslots: [64]i64, exprleafindexexprs: [64]i64, writecount: i64, writenodes: [64]i64, writeordinals: [64]i64, writeroots: [64]i64, writepathkinds: [64]i64, writepathslots: [64]i64, writeindexexprs: [64]i64, writerhsexprs: [64]i64, writeblocks: [64]i64 }
+pub tor lowerexecution { source: string, mode: i64 } -> { staterootcount: i64, staterootnodes: [32]i64, staterootkinds: [32]i64, storecapacities: [32]i64, staterootfieldcounts: [32]i64, staterootseedexprs: [32]i64, exprcount: i64, expropers: [64]i64, exprlefts: [64]i64, exprrights: [64]i64, exprleafkinds: [64]i64, exprleafstarts: [64]i64, exprleafends: [64]i64, exprleafroots: [64]i64, exprleafslots: [64]i64, exprleafindexexprs: [64]i64, writecount: i64, writenodes: [64]i64, writeordinals: [64]i64, writeroots: [64]i64, writepathkinds: [64]i64, writepathslots: [64]i64, writeindexexprs: [64]i64, writerhsexprs: [64]i64, writeblocks: [64]i64, writeitems: [64]i64, writepathstarts: [64]i64 }
 lowerexecution = lower(source, mode): l
     |> append-arg-capture-leaves(source, l.argcount, l.argvaluekinds, l.argvaluestarts, l.argvalueends, l.exprcount, l.expropers, l.exprlefts, l.exprrights, l.exprleafkinds, l.exprleafstarts, l.exprleafends): ax
     |> leafresolve-all(source, ax.exprcount, ax.expropers, ax.exprlefts, ax.exprleafkinds, ax.exprleafstarts, ax.exprleafends, l.capcount, l.capnamestarts, l.capnameends, l.seedcount, l.seedcaptures, l.seedordinals, l.seedfieldstarts, l.seedfieldends, l.storecount, l.storenamestarts, l.storenameends, l.storefieldcount, l.storefieldstores, l.storefieldordinals, l.storefieldstarts, l.storefieldends): leaves
     |> writeslot-all(source, l.writecount, l.writepathstarts, l.writepathends, l.writeroots, l.seedcount, l.seedcaptures, l.seedordinals, l.seedfieldstarts, l.seedfieldends): wslots
-    |> merge-write-rows(source, l.capcount, capturewritecount: l.writecount, capturewriteordinals: l.writeordinals, capturewriteroots: l.writeroots, capturewritepathstarts: l.writepathstarts, capturewritepathslots: wslots, capturewriterhsexprs: l.writerhsexprs, capturewriteblocks: l.writeblocks, l.insertcount, l.insertfieldcount, l.insertfieldinserts, l.insertfieldordinals, l.insertfieldstarts, l.insertfieldexprs, l.insertstores, l.storewritecount, l.storewriteordinals, l.storewriteroots, l.storewritepathstarts, l.storewritepathends, l.storewriteindexexprs, l.storewriterhsexprs, l.storewriteblocks, l.storefieldcount, l.storefieldstores, l.storefieldordinals, l.storefieldstarts, l.storefieldends): mw
+    |> merge-write-rows(source, l.capcount, capturewritecount: l.writecount, capturewriteordinals: l.writeordinals, capturewriteroots: l.writeroots, capturewritepathstarts: l.writepathstarts, capturewritepathslots: wslots, capturewriterhsexprs: l.writerhsexprs, capturewriteblocks: l.writeblocks, l.insertcount, l.insertfieldcount, l.insertfieldinserts, l.insertfieldordinals, l.insertfieldstarts, l.insertfieldexprs, l.insertstores, l.storewritecount, l.storewriteordinals, l.storewriteroots, l.storewritepathstarts, l.storewritepathends, l.storewriteindexexprs, l.storewriterhsexprs, l.storewriteblocks, l.storefieldcount, l.storefieldstores, l.storefieldordinals, l.storefieldstarts, l.storefieldends, capturewriteitems: l.writeitems, l.insertitems, l.storewriteitems): mw
     |> stateroot-assemble(l.capcount, l.seedcount, l.seedcaptures, l.seedordinals, l.seedexprs): roots
     |> store-root-overlay(source, l.capcount, capfieldcounts: roots.fieldcounts, capseedexprs: roots.seedexprrows, l.storecount, l.storecapstarts, l.storecapends, l.storefieldcount, l.storefieldstores): sr
-    |> pass64(n: sr.staterootcount): rootcount -> { staterootcount: rootcount, sr.staterootnodes, sr.staterootkinds, sr.storecapacities, sr.staterootfieldcounts, sr.staterootseedexprs, ax.exprcount, ax.expropers, ax.exprlefts, ax.exprrights, exprleafkinds: leaves.kinds, ax.exprleafstarts, ax.exprleafends, exprleafroots: leaves.roots, exprleafslots: leaves.slots, exprleafindexexprs: leaves.indexexprs, mw.writecount, mw.writenodes, mw.writeordinals, mw.writeroots, mw.writepathkinds, mw.writepathslots, mw.writeindexexprs, mw.writerhsexprs, mw.writeblocks }
+    |> pass64(n: sr.staterootcount): rootcount -> { staterootcount: rootcount, sr.staterootnodes, sr.staterootkinds, sr.storecapacities, sr.staterootfieldcounts, sr.staterootseedexprs, ax.exprcount, ax.expropers, ax.exprlefts, ax.exprrights, exprleafkinds: leaves.kinds, ax.exprleafstarts, ax.exprleafends, exprleafroots: leaves.roots, exprleafslots: leaves.slots, exprleafindexexprs: leaves.indexexprs, mw.writecount, mw.writenodes, mw.writeordinals, mw.writeroots, mw.writepathkinds, mw.writepathslots, mw.writeindexexprs, mw.writerhsexprs, mw.writeblocks, mw.writeitems, mw.writepathstarts }

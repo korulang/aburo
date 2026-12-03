@@ -120,6 +120,7 @@ std/parser:grammar(aburo-line)
 ! armblock k |> std/parser:match(k)
     | `captured[ \t]*\{[ \t]*` x -> x
     | `stored[ \t]*\{[ \t]*` x -> x
+    | `insert[ \t]*\([ \t]*` h |> std/parser:sub(capturename): r |> std/parser:sub(storeopen): o
 ! fieldline f |> std/parser:match(f)
     | `[ \t]*` w |> std/parser:sub(exprpath): p |> std/parser:sub(argsep): s |> std/parser:sub(expr): e
 ! expr e |> std/parser:match(e)

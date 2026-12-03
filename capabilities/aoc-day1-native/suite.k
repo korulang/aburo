@@ -78,6 +78,12 @@ koru/regressions:case(l08 store lowering evidence oracle) {
 }
 
 
+koru/regressions:case(l08 driver store stream insertion oracle) {
+  "file": "l08_store_stream_oracle.k",
+  "category": ["execution", "driver", "host-output", "oracle"],
+  "tags": ["aoc-day1-native", "l08", "integer-row-store", "arm-insertion-scheduling", "stream-state-persistence", "count-metadata"]
+}
+
 koru/regressions:case(l05 driver capture stream oracle) {
   "file": "l05_driver_capture_stream_oracle.k",
   "category": ["execution", "driver", "host-output", "oracle"],

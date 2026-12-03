@@ -30,3 +30,18 @@ implementation detail. The belief would be wrong if a future concurrent or
 interleaved activation model makes scan-order visibility underdetermined —
 at that point ordering needs its own ruling before state semantics can be
 derived.
+
+Evolved 2026-12-09 by the driver-stream insertion oracle (L08S-001): insertion
+across streaming admissions is exactly the generation-independence shape —
+each delivery generation inserts into the same static-rooted store, and the
+terminal body reads `.count` metadata accumulated across every generation,
+never a per-generation cell. The oracle's live count 2 after two admissions
+is the measured evidence. The same measurement sharpens block atomicity for
+insertions: one insertion block is one atomic ROW, not one atomic write. All
+field writes of one insertion share a single target row — the live count at
+the pre-update snapshot — and the count advances exactly once per block, at
+application. An implementation that lets write-target computation consume
+per-write staging order scatters one row's fields across consecutive rows
+(measured: count 4 where 2 was true), which is the same class of error as
+reading post-update RHS values would be for capture writes — the block is
+the unit, and nothing inside it may observe its own partial application.
