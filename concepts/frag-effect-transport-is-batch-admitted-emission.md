@@ -125,3 +125,19 @@ still needs a substrate/compiler entry-point projection that represents
 driver-owned admission state and reentrant logic explicitly, or an explicit
 architecture ruling that delegates a narrowed, non-evaluative mechanical
 slice without interpreting evaluator topology in Zig.
+
+Evolved 2026-12-03 (ST03 admission-projection design): the entry-point ruling
+is compiler-owned projection, not userland first-class functions and not host
+orchestration. A pure-Koru admission tor should carry all driver state
+explicitly as input and next-state output; the compiler validates that shape,
+emits the invocation-local mutable context cell required by the native sink
+ABI, emits the callback adapter and strongly typed streaming wrapper, and
+keeps raw `*anyopaque`/function-pointer construction outside user Koru. The
+registered-capability plane is precedent for compile-time lifting of named
+tors into native dispatchers, not a sufficient mechanism because its narrow
+typed-row ABI and public capability registration do not represent driver
+state. The retired deferred/deref mechanism remains repudiated: the substrate
+needs exactly one compiler-resolved admission entry point, not runtime tor
+values. Reentrant safety is a projection contract — invocation-local context,
+single-active-callback guard, and ordinary non-stream nested handler dispatch
+— not a claim that the word "pure" alone proves ABI reentrancy.
