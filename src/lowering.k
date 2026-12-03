@@ -625,3 +625,151 @@ lower = aburo/parse_api:parse(source, mode): p
         |> nonfinal-walk(source, i: 0, p.armcount, p.armitems, p.namestarts, p.nameends): nonfinal
         |> storecollision-walk(source, i: 0, j: 1, cp.storecount, cp.storenamestarts, cp.storenameends): storecoll
         |> crosscollision-walk(source, i: 0, j: 0, p.capcount, cp.storecount, p.capnamestarts, p.capnameends, cp.storenamestarts, cp.storenameends): crosscoll -> { r.nodecount, r.nodeitems, r.nodearms, r.nodesteps, r.nodeverbstarts, r.nodeverbends, r.nodecallstarts, r.nodecallends, r.nodealiasstarts, r.nodealiasends, r.nodebindingkinds, r.nodepipes, r.nodeedgefrom, r.argcount, r.argnodes, r.arglabelstarts, r.arglabelends, r.argsepstarts, r.argsepends, r.argvaluekinds, r.argvaluestarts, r.argvalueends, r.argcommastarts, r.argcommaends, r.argresolveinvocations, r.argresolvearms, r.argresolvestarts, r.argresolveends, r.argfieldstarts, r.argfieldends, r.argfieldcounts, r.argfieldsegmentcount, r.argfieldsegmentarguments, r.argfieldsegmentordinals, r.argfieldsegmentstarts, r.argfieldsegmentends, r.argfieldsegmentoverflow, p.armcount, p.armitems, p.armkinds, p.armstarts, p.armends, p.kindstarts, p.kindends, p.namestarts, p.nameends, p.payloadstarts, p.payloadends, p.bodystarts, p.bodyends, p.armoverflow, refusalcount: r.refusalcount + cc.refusals + swc.refusals + nonfinal + storecoll + crosscoll + cp.forblockcount, nodeoverflow: p.invocationoverflow, argoverflow: p.argumentoverflow, p.capcount, p.capitems, p.capnamestarts, p.capnameends, p.seedcount, p.seedcaptures, p.seedordinals, p.seedfieldstarts, p.seedfieldends, p.seedexprs, cc.writecount, cc.writeitems, cc.writeblocks, cc.writeordinals, cc.writepathkinds, cc.writepathstarts, cc.writepathends, cc.writeroots, cc.writerhsexprs, cp.exprcount, cp.expropers, cp.exprlefts, cp.exprrights, cp.exprleafkinds, cp.exprleafstarts, cp.exprleafends, cp.guardcount, cp.guardlinestarts, cp.guardlineends, cp.guardcmpopers, cp.guardlefts, cp.guardrights, guardarms: gar, cp.forcount, cp.foritems, cp.forlinestarts, cp.forlineends, cp.forloexprs, cp.forhiexprs, cp.forblockcount, cp.storecount, cp.storeitems, cp.storenamestarts, cp.storenameends, cp.storecapstarts, cp.storecapends, cp.storefieldcount, cp.storefieldstores, cp.storefieldordinals, cp.storefieldstarts, cp.storefieldends, cp.insertcount, cp.insertitems, cp.insertnamestarts, cp.insertnameends, insertstores: insr, cp.insertfieldcount, cp.insertfieldinserts, cp.insertfieldordinals, cp.insertfieldstarts, cp.insertfieldends, cp.insertfieldexprs, storewritecount: swc.writecount, storewriteitems: swc.writeitems, storewriteblocks: swc.writeblocks, storewriteordinals: swc.writeordinals, storewritepathstarts: swc.writepathstarts, storewritepathends: swc.writepathends, storewriteindexexprs: swc.writeindexexprs, storewriterhsexprs: swc.writerhsexprs, storewriteroots: swc.writeroots }
+
+// ===== Lowering→evaluator join projection (L05 lane) =====
+// lowerexecution reprojects the lowering record into the exact state/expr/
+// write input-row shape the evaluator consumes, so real Aburo source text
+// drives real evaluator mutations through parse→lower→evaluate with no
+// hand-constructed rows anywhere in the lane. Everything here is structural
+// reprojection plus spelling joins over exact provenance spans — the same
+// discipline as writeroot resolution; no value is computed.
+//
+// Slice boundaries (documented pressure, never silent correctness):
+// - staterootnodes is -2 for every capture root: capture items are
+//   program-static introductions with no schedule node (CAPL-004), so the
+//   evaluator seeds them before the instance scan. Node-attached
+//   introductions do not exist in source yet.
+// - Only the FIRST seed field of each capture carries staterootseedexprs;
+//   the evaluator's seed slice evaluates one seed expression per root.
+//   Multi-field capture seeding is evaluator-surface pressure.
+// - writenodes is -1 for every write row: arm-introduced write blocks have
+//   no owning invocation node. The evaluator derives arm ownership from
+//   lowering scan order internally and executes them per activation
+//   generation / terminal outcome routing. Freestanding captured blocks
+//   (no enclosing arm) do not execute in this slice.
+// - leaf resolution joins kind-3 dotted capture reads to (root, slot) by
+//   exact spelling: root segment before the first dot against capture root
+//   spellings, field segment after it against that capture's seed field
+//   spellings in written order. Unresolvable leaves carry -1 and fail as
+//   operand-legibility at evaluation — never a silent default.
+// - Store state (kinds 2/3) and kind-4/5 leaves are not projected here;
+//   the store lanes land their own join surface.
+
+tor zero64j { } -> [64]i64
+zero64j -> [64]i64{ 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0 }
+
+tor neg64j { } -> [64]i64
+neg64j -> [64]i64{ -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1 }
+
+tor zero32j { } -> [32]i64
+zero32j -> [32]i64{ 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0 }
+
+tor neg32j { } -> [32]i64
+neg32j -> [32]i64{ -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1 }
+
+tor set64j { xs: [64]i64, index: i64, value: i64 } -> [64]i64
+set64j = capture { xs, index, value }
+    ! as a |> captured { xs[@as(usize, @intCast(a.index))]: a.value }
+    | captured r -> r.xs
+
+tor set32j { xs: [32]i64, index: i64, value: i64 } -> [32]i64
+set32j = capture { xs, index, value }
+    ! as a |> captured { xs[@as(usize, @intCast(a.index))]: a.value }
+    | captured r -> r.xs
+
+// Field-slot resolution: the written-order ordinal of the seed field of
+// capture `cap` whose spelling matches fstart..fend exactly, or -1.
+tor fieldslot-walk { source: string, fstart: i64, fend: i64, cap: i64, s: i64, seedcount: i64, seedcaptures: [64]i64, seedordinals: [64]i64, seedfieldstarts: [64]i64, seedfieldends: [64]i64 } -> i64
+fieldslot-walk = switch()
+| [s >= seedcount or s >= 64] -> -1
+| default |> cap64(n: s): sc
+    |> at64(t: seedcaptures, i: sc): owner
+    |> at64(t: seedfieldstarts, i: sc): fs
+    |> at64(t: seedfieldends, i: sc): fe
+    |> spell-eq(source, astart: fstart, aend: fend, bstart: fs, bend: fe): hit
+    |> at64(t: seedordinals, i: sc): ord
+    |> if(owner == cap and hit == 1)
+        | then -> ord
+        | else |> fieldslot-walk(source, fstart, fend, cap, s: s + 1, seedcount, seedcaptures, seedordinals, seedfieldstarts, seedfieldends): r -> r
+
+// Resolve one dotted capture path span to (root, slot). Root segment is the
+// bytes before the first dot, field segment the bytes after it.
+tor path-resolve { source: string, pstart: i64, pend: i64, capcount: i64, capnamestarts: [32]i64, capnameends: [32]i64, seedcount: i64, seedcaptures: [64]i64, seedordinals: [64]i64, seedfieldstarts: [64]i64, seedfieldends: [64]i64 } -> { root: i64, slot: i64 }
+path-resolve = path-dot-walk(source, i: pstart, end: pend): dot
+    |> if(dot < 0)
+        | then -> { root: -1, slot: -1 }
+        | else |> writeroot-walk(source, rootstart: pstart, rootend: dot, j: 0, capcount, capnamestarts, capnameends): root
+            |> fieldslot-walk(source, fstart: dot + 1, fend: pend, cap: root, s: 0, seedcount, seedcaptures, seedordinals, seedfieldstarts, seedfieldends): slot
+            |> pass64(n: if(root < 0) -1 else slot): slotout -> { root, slot: slotout }
+
+// Leaf-resolution walk over the expression table: kind-3 leaves gain their
+// (root, slot) resolution edge; every other row carries explicit absence.
+tor leafresolve-all { source: string, exprcount: i64, exprleafkinds: [64]i64, exprleafstarts: [64]i64, exprleafends: [64]i64, capcount: i64, capnamestarts: [32]i64, capnameends: [32]i64, seedcount: i64, seedcaptures: [64]i64, seedordinals: [64]i64, seedfieldstarts: [64]i64, seedfieldends: [64]i64 } -> { roots: [64]i64, slots: [64]i64 }
+leafresolve-all = neg64j(): zr
+    |> neg64j(): zs
+    |> capture { roots: zr, slots: zs }
+    ! as a |> for(0..64)
+        ! each eu |> pass64(n: @as(i64, @intCast(eu))): e
+            |> at64(t: exprleafkinds, i: e): lk
+            |> at64(t: exprleafstarts, i: e): ls
+            |> at64(t: exprleafends, i: e): le
+            |> path-resolve(source, pstart: ls, pend: le, capcount, capnamestarts, capnameends, seedcount, seedcaptures, seedordinals, seedfieldstarts, seedfieldends): pr
+            |> pass64(n: if(lk == 3 and ls >= 0 and e < exprcount) 1 else 0): fit
+            |> set64j(xs: a.roots, index: e, value: if(fit == 1) pr.root else -1): roots2
+            |> set64j(xs: a.slots, index: e, value: if(fit == 1) pr.slot else -1): slots2
+            |> captured { roots: roots2, slots: slots2 }
+    | captured r -> { r.roots, r.slots }
+
+// Write-path slot walk: every write row's field segment resolves to its
+// written-order slot inside the already-resolved root capture.
+tor writeslot-all { source: string, writecount: i64, writepathstarts: [64]i64, writepathends: [64]i64, writeroots: [64]i64, seedcount: i64, seedcaptures: [64]i64, seedordinals: [64]i64, seedfieldstarts: [64]i64, seedfieldends: [64]i64 } -> [64]i64
+writeslot-all = zero64j(): z0
+    |> capture { slots: z0 }
+    ! as a |> for(0..64)
+        ! each wu |> pass64(n: @as(i64, @intCast(wu))): w
+            |> at64(t: writepathstarts, i: w): ps
+            |> at64(t: writepathends, i: w): pe
+            |> at64(t: writeroots, i: w): root
+            |> path-dot-walk(source, i: ps, end: pe): dot
+            |> fieldslot-walk(source, fstart: dot + 1, fend: pe, cap: root, s: 0, seedcount, seedcaptures, seedordinals, seedfieldstarts, seedfieldends): slot
+            |> pass64(n: if(w < writecount and root >= 0 and dot >= 0) slot else -1): slotout
+            |> set64j(xs: a.slots, index: w, value: slotout): slots2
+            |> captured { slots: slots2 }
+    | captured r -> r.slots
+
+// Per-capture field counts and first-seed expression rows, in capture row
+// order. seedexprs carries the ordinal-0 seed row's expression tree root.
+tor stateroot-assemble { capcount: i64, seedcount: i64, seedcaptures: [64]i64, seedordinals: [64]i64, seedexprs: [64]i64 } -> { fieldcounts: [32]i64, seedexprrows: [32]i64 }
+stateroot-assemble = zero32j(): zf
+    |> neg32j(): n32
+    |> capture { fieldcounts: zf, seedexprrows: n32, seen: zf }
+    ! as a |> for(0..64)
+        ! each su |> pass64(n: @as(i64, @intCast(su))): s
+            |> at64(t: seedcaptures, i: s): cap
+            |> at64(t: seedexprs, i: s): xpr
+            |> cap32(n: cap): capc
+            |> at32(t: a.fieldcounts, i: capc): cur
+            |> at32(t: a.seen, i: capc): saw
+            |> pass64(n: if(s < seedcount and cap >= 0 and cap < 32) 1 else 0): fit
+            |> set32j(xs: a.fieldcounts, index: cap, value: cur + fit): fc2
+            |> pass64(n: if(fit == 1 and saw == 0) xpr else a.seedexprrows[@as(usize, @intCast(capc))]): keepx
+            |> set32j(xs: a.seedexprrows, index: cap, value: keepx): se2
+            |> set32j(xs: a.seen, index: cap, value: saw + fit): seen2
+            |> captured { fieldcounts: fc2, seedexprrows: se2, seen: seen2 }
+    | captured r -> { r.fieldcounts, r.seedexprrows }
+
+pub tor lowerexecution { source: string, mode: i64 } -> { staterootcount: i64, staterootnodes: [32]i64, staterootkinds: [32]i64, storecapacities: [32]i64, staterootfieldcounts: [32]i64, staterootseedexprs: [32]i64, exprcount: i64, expropers: [64]i64, exprlefts: [64]i64, exprrights: [64]i64, exprleafkinds: [64]i64, exprleafstarts: [64]i64, exprleafends: [64]i64, exprleafroots: [64]i64, exprleafslots: [64]i64, exprleafindexexprs: [64]i64, writecount: i64, writenodes: [64]i64, writeordinals: [64]i64, writeroots: [64]i64, writepathkinds: [64]i64, writepathslots: [64]i64, writeindexexprs: [64]i64, writerhsexprs: [64]i64, writeblocks: [64]i64 }
+lowerexecution = lower(source, mode): l
+    |> zero32j(): z32
+    |> neg64j(): n64
+    |> leafresolve-all(source, l.exprcount, l.exprleafkinds, l.exprleafstarts, l.exprleafends, l.capcount, l.capnamestarts, l.capnameends, l.seedcount, l.seedcaptures, l.seedordinals, l.seedfieldstarts, l.seedfieldends): leaves
+    |> writeslot-all(source, l.writecount, l.writepathstarts, l.writepathends, l.writeroots, l.seedcount, l.seedcaptures, l.seedordinals, l.seedfieldstarts, l.seedfieldends): wslots
+    |> stateroot-assemble(l.capcount, l.seedcount, l.seedcaptures, l.seedordinals, l.seedexprs): roots
+    |> capture { staterootnodes: z32, staterootkinds: z32 }
+    ! as a |> for(0..32)
+        ! each ru |> pass64(n: @as(i64, @intCast(ru))): r
+            |> pass64(n: if(r < l.capcount) 1 else 0): fit
+            |> set32j(xs: a.staterootnodes, index: r, value: -2 * fit): nodes2
+            |> set32j(xs: a.staterootkinds, index: r, value: fit): kinds2
+            |> captured { staterootnodes: nodes2, staterootkinds: kinds2 }
+    | captured sr -> { staterootcount: l.capcount, sr.staterootnodes, sr.staterootkinds, storecapacities: z32, staterootfieldcounts: roots.fieldcounts, staterootseedexprs: roots.seedexprrows, l.exprcount, l.expropers, l.exprlefts, l.exprrights, l.exprleafkinds, l.exprleafstarts, l.exprleafends, exprleafroots: leaves.roots, exprleafslots: leaves.slots, exprleafindexexprs: n64, l.writecount, writenodes: n64, l.writeordinals, l.writeroots, l.writepathkinds, writepathslots: wslots, writeindexexprs: n64, l.writerhsexprs, l.writeblocks }
