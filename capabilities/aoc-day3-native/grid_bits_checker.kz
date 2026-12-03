@@ -1,0 +1,60 @@
+// Generic host producer fixture for the Day 3 native lane, all-trees vector.
+// Input mechanics only: read a rectangular #/. text grid, emit the width once
+// as its negative, then emit each row bitmap as a nonnegative integer.
+// Bit c means a tree at column c. The tag multiplexes width and rows over the
+// one effect branch because the current evaluator honestly refuses mixed
+// effect-arm activation topology; it is positional representation, not square
+// logic. Width above 62 fails loudly because the bitmap rides in one i64.
+
+const std = @import("std");
+
+~pub tor grid-ints-checker { }
+! cell i64
+| done i64
+| failed i64
+
+~proc grid-ints-checker|zig {
+    const path = "input/day03-checker.txt";
+    const file = std.fs.cwd().openFile(path, .{}) catch |err| {
+        std.debug.print("grid-ints-checker: cannot open {s}: {s}\n", .{ path, @errorName(err) });
+        return .{ .failed = 1 };
+    };
+    defer file.close();
+
+    const content = file.readToEndAlloc(std.heap.page_allocator, std.math.maxInt(usize)) catch |err| {
+        std.debug.print("grid-ints-checker: cannot read {s}: {s}\n", .{ path, @errorName(err) });
+        return .{ .failed = 2 };
+    };
+    defer std.heap.page_allocator.free(content);
+
+    const text = std.mem.trim(u8, content, "\r\n");
+    if (text.len == 0) return .{ .failed = 3 };
+
+    var rows: i64 = 0;
+    var width: usize = 0;
+    var first = true;
+    var lines = std.mem.splitScalar(u8, text, '\n');
+    while (lines.next()) |raw_line| {
+        const line = std.mem.trimEnd(u8, raw_line, "\r");
+        if (line.len == 0) return .{ .failed = 4 };
+        if (first) {
+            width = line.len;
+            if (width == 0 or width > 62) return .{ .failed = 5 };
+            cell(0 - @as(i64, @intCast(width)));
+            first = false;
+        } else if (line.len != width) {
+            return .{ .failed = 6 };
+        }
+
+        var bitmap: i64 = 0;
+        for (line, 0..) |ch, c| {
+            if (ch != '#' and ch != '.') return .{ .failed = 7 };
+            if (ch == '#') bitmap |= @as(i64, 1) << @as(u6, @intCast(c));
+        }
+        cell(bitmap);
+        rows += 1;
+    }
+
+    if (rows == 0) return .{ .failed = 3 };
+    return .{ .done = rows };
+}

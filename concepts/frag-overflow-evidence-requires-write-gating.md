@@ -15,3 +15,17 @@ The same shape had a second head one indirection away: the uncapped total count,
 Evolved 2026-12-02 by the parse-API ownership follow-on: when overflow removes the boundary evidence needed for a join, the honest row value is explicit unknown, not the last in-capacity owner. Unknown is not dropped evidence and not a fallback owner; it is a distinct machine-readable ownership verdict that leaves the invocation's span, ordering, and count evidence intact. This does not invalidate exact evidence that crosses the boundary through another owned join: an arm whose owner ordinal is already itemization evidence may keep that ordinal even when the ordinal has no fixed item row. The ruling is therefore per-join, not a blanket erasure of every overflow ordinal. It would be wrong if downstream consumers could safely treat unknown ownership as item zero, the last row, or a shared anonymous item without reintroducing the same misattribution under a new name.
 
 This belief would be wrong if a fixed table could prove that no consumer ever reads or writes through a clamped index — in practice the clamp exists precisely because such indexing is demanded — or if overflow rows were ruled non-evidence entirely, making silent absorption the intended semantic rather than a defect.
+
+Evolved 2026-12-03 by the Day 3 foggy-forest vertical: the same write-gating
+defect appears in arithmetic-expression projection. The first honest bitmap
+program projected 91 expression rows into the fixed 64-row expression table,
+while lowering still reported `refusalcount=0`; execution then began and the
+first evaluator failure surfaced downstream as operand-legibility class 6.
+The scalar count truthfully said 91, but no overflow evidence crossed the
+lowering seam and the representable rows could not be treated as a complete
+expression semantics. This is the exact misattribution pattern this belief
+already rules out: mechanical table clamping or overwrite is not semantics,
+and a downstream class-6 symptom must not be mistaken for the primary input
+truth. Expression overflow therefore needs the same explicit evidence/write
+discipline as item, invocation, and argument tables before deep arithmetic
+verticals can be measured as language behavior rather than table corruption.
