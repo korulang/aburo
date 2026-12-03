@@ -1,0 +1,14 @@
+// Host producer fixture for the division/modulo arithmetic oracle: one
+// plain-int line delivery 13, then done 900. Generic transport machinery —
+// the value is oracle input data (the bit-extraction operand), not puzzle
+// logic.
+const std = @import("std");
+
+~pub tor input-lines { }
+! line i64
+| done i64
+
+~proc input-lines|zig {
+    line(13);
+    return .{ .done = 900 };
+}

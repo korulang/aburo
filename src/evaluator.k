@@ -429,7 +429,10 @@ copy-access-segments = capture { count, overflow, arguments, ordinals, starts, e
 // executes (the backend is a safety-checked Debug build — a wrapped
 // intermediate would panic, not evidence). Division is truncating host
 // semantics; division by zero is its own class 8. Operator identities are
-// lane-internal abstract integers: 1 add, 2 sub, 3 mul, 4 div.
+// lane-internal abstract integers: 1 add, 2 sub, 3 mul, 4 div, 5 rem.
+// Remainder follows the dividend's sign (host @rem, the C-parity choice),
+// so a == (a / b) * b + a % b holds for every nonzero b; a zero divisor
+// is class 8 in either operator, never silent.
 tor arith-add { a: i64, b: i64 } -> { value: i64, fail: i64 }
 arith-add = switch()
 | [b > 0 and a > 9223372036854775807 - b] -> { value: 0, fail: 7 }
@@ -469,6 +472,16 @@ arith-div = switch()
 | [a == -9223372036854775807 - 1 and b == -1] -> { value: 0, fail: 7 }
 | default -> { value: @divTrunc(a, b), fail: 0 }
 
+// Remainder with the dividend's sign, host @rem parity. MIN rem -1 is
+// exactly 0 — no overflow exists in remainder by -1 — but the host
+// operation would trap on that corner in a safety-checked build, so the
+// corner is answered before the operator ever executes.
+tor arith-rem { a: i64, b: i64 } -> { value: i64, fail: i64 }
+arith-rem = switch()
+| [b == 0] -> { value: 0, fail: 8 }
+| [a == -9223372036854775807 - 1 and b == -1] -> { value: 0, fail: 0 }
+| default -> { value: @rem(a, b), fail: 0 }
+
 tor arith-op { op: i64, a: i64, b: i64 } -> { value: i64, fail: i64 }
 arith-op = if(op == 1)
     | then |> arith-add(a, b): r -> r
@@ -478,7 +491,9 @@ arith-op = if(op == 1)
             | then |> arith-mul(a, b): r -> r
             | else |> if(op == 4)
                 | then |> arith-div(a, b): r -> r
-                | else -> { value: 0, fail: 6 }
+                | else |> if(op == 5)
+                    | then |> arith-rem(a, b): r -> r
+                    | else -> { value: 0, fail: 6 }
 
 tor set32c { xs: [32]i64, index: i64, value: i64 } -> [32]i64
 set32c = capture { xs, index, value }
@@ -559,7 +574,7 @@ eval-expr = cap64(n: row): rc
                                         | else |> if(idxev.value < 0 or idxev.value >= livecount)
                                             | then -> { value: 0, fail: 10 }
                                             | else -> { value: iv, fail: 0 }
-                            | else |> if(lk == 0 and op >= 1 and op <= 4)
+                            | else |> if(lk == 0 and op >= 1 and op <= 5)
                                 | then |> eval-expr(row: leftrow, depth: depth + 1, source, cells, cellbases, seeded, storecounts, staterootcount, staterootkinds, storecapacities, staterootfieldcounts, expropers, exprlefts, exprrights, exprleafkinds, exprleafstarts, exprleafends, exprleafroots, exprleafslots, exprleafindexexprs): lev
                                     |> if(lev.fail != 0)
                                         | then -> { value: 0, lev.fail }
@@ -640,7 +655,7 @@ eval-expr-bound = cap64(n: row): rc
                                             | else |> if(idxev.value < 0 or idxev.value >= livecount)
                                                 | then -> { value: 0, fail: 10 }
                                                 | else -> { value: iv, fail: 0 }
-                                | else |> if(lk == 0 and op >= 1 and op <= 4)
+                                | else |> if(lk == 0 and op >= 1 and op <= 5)
                                     | then |> eval-expr-bound(row: leftrow, depth: depth + 1, source, cells, cellbases, seeded, storecounts, staterootcount, staterootkinds, storecapacities, staterootfieldcounts, expropers, exprlefts, exprrights, exprleafkinds, exprleafstarts, exprleafends, exprleafroots, exprleafslots, exprleafindexexprs, bind1start, bind1end, bind1value, bind2start, bind2end, bind2value): lev
                                         |> if(lev.fail != 0)
                                             | then -> { value: 0, lev.fail }

@@ -339,6 +339,39 @@ reason plus one: it is not even the operation that was written.
 ruling, same status as the integer failure classes. Day 1's critical path
 (`+`, `*`, comparison) does not depend on it.
 
+**Division and remainder, evolved 2026-12-04** (lane: `divmod-arithmetic`,
+oracle `capabilities/aoc-day1-native/l03_division_modulo_oracle.k`):
+the pinning above is now measured end-to-end, not only lane-internal.
+Three semantic decisions pinned honestly, each the hardware/Zig-parity
+choice:
+
+- **Truncation direction: toward zero.** `/` is exact integer division
+  matching host `@divTrunc`: `(0 - 13) / 4` is `-3`, never the floored
+  `-4`. Toward-zero is what every hardware division instruction and every
+  C-family language does; a flooring division would silently disagree
+  with the host the evidence plane is compiled against.
+- **Remainder sign follows the dividend.** `%` is remainder matching host
+  `@rem` (the C-parity choice), not `@mod`: `(0 - 13) % 4` is `-1`, never
+  the divisor-signed `3`. The identity `a == (a / b) * b + a % b` holds
+  for every nonzero `b` exactly because both operators choose the same
+  truncating convention — mixing `@divTrunc` division with `@mod`
+  remainder would break it.
+- **A zero divisor is class 8 in either operator, always loud.** There is
+  no silent zero, no saturating result, no wraparound: `13 / 0` and
+  `13 % 0` both emit exactly one failure row, class 8, at the evaluating
+  instance, with the atomicity rule suppressing the enclosing update
+  block's writes. Class 8's table row below already read "division by
+  zero"; this evolution widens it to mean **zero divisor in `/` or `%`**
+  rather than multiplying a parallel class for the same failure fact.
+  One overflow corner is pinned with the same honesty as multiplication:
+  `MIN / -1` overflows (class 7, no result); `MIN % -1` is exactly `0`
+  and is not a failure — the remainder of any division by `-1` is zero.
+
+Precedence is parse-owned tree shape, unchanged in kind: `/` and `%` join
+the multiplicative stratum with `*`, above `+`/`-`, left-associative
+inside the stratum. By the time lowering rows exist the tree is the
+precedence ruling; the evaluator never knows precedence exists.
+
 **What the evidence row records**: the failure row's existing columns —
 static node, class, generation — are sufficient. The failing operator and
 operands are recoverable through the static node join into lowering's
@@ -470,7 +503,7 @@ lowering-originated unbound-chain refusal.
 | 1–5 | existing | unchanged from the activation design |
 | 6 | operand-legibility mismatch | arithmetic/comparison over an opaque or unknown-tagged denotation |
 | 7 | arithmetic overflow | i64 overflow in any operator; no result produced |
-| 8 | division by zero | lane-internal division semantics, see Q3 |
+| 8 | zero divisor | division or modulo with a zero divisor — lane-internal division/remainder semantics, see Q3 |
 | 9 | store capacity overflow | insertion at count == capacity |
 | 10 | store index out of range | indexed access at or above live count |
 | 11 | unseeded state read | read of a root whose seed never evaluated in this record — unresolved evidence, same family posture as class 2 |

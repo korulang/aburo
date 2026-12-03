@@ -887,6 +887,8 @@ op-of = switch()
 | [text[0] == 43] -> 1
 | [text[0] == 45] -> 2
 | [text[0] == 42] -> 3
+| [text[0] == 47] -> 4
+| [text[0] == 37] -> 5
 | default -> -1
 
 tor dot-walk { text: string, end: i64, i: i64 } -> i64

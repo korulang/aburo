@@ -53,6 +53,12 @@ koru/regressions:case(l03 arithmetic tree oracle) {
   "tags": ["aoc-day1-native", "l03", "integer-arithmetic", "precedence-tree-shape", "left-associativity"]
 }
 
+koru/regressions:case(l03 division modulo oracle) {
+  "file": "l03_division_modulo_oracle.k",
+  "category": ["execution", "driver", "lowering", "oracle"],
+  "tags": ["aoc-day1-native", "l03", "integer-arithmetic", "division", "modulo", "failure-class-8"]
+}
+
 koru/regressions:case(l04 switch lowering evidence oracle) {
   "file": "l04_switch_lowering_oracle.k",
   "category": ["execution", "driver", "lowering", "oracle"],

@@ -58,8 +58,9 @@ import std/string
 // the trailing ` {` distinguishes the capture-block head, and complete-input
 // matching makes that separation exact. `fieldline` recognizes both capture
 // seeds (`count: 0`) and structured writes (`acc.count: acc.count + 1`).
-// The expression productions are stratified right-recursive chains: `*`
-// binds tighter than binary `+`/`-`, parentheses override, unary negative is
+// The expression productions are stratified right-recursive chains: `*`,
+// `/`, and `%` share the multiplicative stratum and bind tighter than
+// binary `+`/`-`, parentheses override, unary negative is
 // literal spelling only. The chain shape is parse-owned acceptance evidence;
 // left-associative binary tree shape is projected structurally downstream.
 std/parser:grammar(aburo-line)
@@ -139,7 +140,7 @@ std/parser:grammar(aburo-line)
     | `[ \t]*` w |> std/parser:sub(mulop): o |> std/parser:sub(factor): f |> std/parser:sub(termrest): r2
     | `[ \t]*` w -> w
 ! mulop o |> std/parser:match(o)
-    | `\*[ \t]*` x -> x
+    | `[*/%][ \t]*` x -> x
 ! factor f |> std/parser:match(f)
     | `-?[0-9]+` n -> n
     | exprpath p -> p
