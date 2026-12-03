@@ -40,11 +40,11 @@ fieldnamestarts-t -> [8]i64{ 0, 0, 0, 0, 0, 0, 0, 0 }
 tor fieldnameends-t { } -> [8]i64
 fieldnameends-t -> [8]i64{ 5, 0, 0, 0, 0, 0, 0, 0 }
 
-tor receiptnodes-t { } -> [8]i64
-receiptnodes-t -> [8]i64{ 0, 0, 0, 0, 0, 0, 0, 0 }
+tor receiptnodes-t { } -> [64]i64
+receiptnodes-t -> [64]i64{ 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0 }
 
-tor receiptdenotations-t { } -> [8]i64
-receiptdenotations-t -> [8]i64{ 777, 0, 0, 0, 0, 0, 0, 0 }
+tor receiptdenotations-t { } -> [64]i64
+receiptdenotations-t -> [64]i64{ 777, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0 }
 
 aburo/lowering:lower(source: "produce(): p |> consume(value: p)", mode: 0): l
 |> receiptdenotations-t(): rd

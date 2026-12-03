@@ -79,44 +79,44 @@ fieldnamestarts-t -> [8]i64{ 0, 0, 0, 0, 0, 0, 0, 0 }
 tor fieldnameends-t { } -> [8]i64
 fieldnameends-t -> [8]i64{ 5, 0, 0, 0, 0, 0, 0, 0 }
 
-tor line-deliverynodes-t { } -> [16]i64
-line-deliverynodes-t -> [16]i64{ 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0 }
+tor line-deliverynodes-t { } -> [32]i64
+line-deliverynodes-t -> [32]i64{ 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0 }
 
-tor line-deliveryeffects-t { } -> [16]i64
-line-deliveryeffects-t -> [16]i64{ 42, 42, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0 }
+tor line-deliveryeffects-t { } -> [32]i64
+line-deliveryeffects-t -> [32]i64{ 42, 42, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0 }
 
-tor line-deliveryordinals-t { } -> [16]i64
-line-deliveryordinals-t -> [16]i64{ 10, 11, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0 }
+tor line-deliveryordinals-t { } -> [32]i64
+line-deliveryordinals-t -> [32]i64{ 10, 11, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0 }
 
-tor line-deliverydenotations-t { } -> [16]i64
-line-deliverydenotations-t -> [16]i64{ 701, 702, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0 }
+tor line-deliverydenotations-t { } -> [32]i64
+line-deliverydenotations-t -> [32]i64{ 701, 702, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0 }
 
-tor line-deliverytags-t { } -> [16]i64
-line-deliverytags-t -> [16]i64{ 61, 61, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0 }
+tor line-deliverytags-t { } -> [32]i64
+line-deliverytags-t -> [32]i64{ 61, 61, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0 }
 
-tor receiptnodes-chain-t { } -> [8]i64
-receiptnodes-chain-t -> [8]i64{ 1, 1, 0, 0, 0, 0, 0, 0 }
+tor receiptnodes-chain-t { } -> [64]i64
+receiptnodes-chain-t -> [64]i64{ 1, 1, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0 }
 
-tor receiptdenotations-chain-t { } -> [8]i64
-receiptdenotations-chain-t -> [8]i64{ 801, 802, 900, 0, 0, 0, 0, 0 }
+tor receiptdenotations-chain-t { } -> [64]i64
+receiptdenotations-chain-t -> [64]i64{ 801, 802, 900, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0 }
 
-tor receiptoutcomes-chain-t { } -> [8]i64
-receiptoutcomes-chain-t -> [8]i64{ -1, -1, 90, 0, 0, 0, 0, 0 }
+tor receiptoutcomes-chain-t { } -> [64]i64
+receiptoutcomes-chain-t -> [64]i64{ -1, -1, 90, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0 }
 
-tor receiptactivations-chain-t { } -> [8]i64
-receiptactivations-chain-t -> [8]i64{ 0, 1, -1, 0, 0, 0, 0, 0 }
+tor receiptactivations-chain-t { } -> [64]i64
+receiptactivations-chain-t -> [64]i64{ 0, 1, -1, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0 }
 
-tor receiptnodes-done-t { } -> [8]i64
-receiptnodes-done-t -> [8]i64{ 0, 0, 0, 0, 0, 0, 0, 0 }
+tor receiptnodes-done-t { } -> [64]i64
+receiptnodes-done-t -> [64]i64{ 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0 }
 
-tor receiptdenotations-done-t { } -> [8]i64
-receiptdenotations-done-t -> [8]i64{ 900, 0, 0, 0, 0, 0, 0, 0 }
+tor receiptdenotations-done-t { } -> [64]i64
+receiptdenotations-done-t -> [64]i64{ 900, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0 }
 
-tor receiptoutcomes-done-t { } -> [8]i64
-receiptoutcomes-done-t -> [8]i64{ 90, 0, 0, 0, 0, 0, 0, 0 }
+tor receiptoutcomes-done-t { } -> [64]i64
+receiptoutcomes-done-t -> [64]i64{ 90, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0 }
 
-tor receiptactivations-done-t { } -> [8]i64
-receiptactivations-done-t -> [8]i64{ -1, 0, 0, 0, 0, 0, 0, 0 }
+tor receiptactivations-done-t { } -> [64]i64
+receiptactivations-done-t -> [64]i64{ -1, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0 }
 
 tor armeffects-canonical-t { } -> [32]i64
 armeffects-canonical-t -> [32]i64{ 42, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1 }

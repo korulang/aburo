@@ -68,7 +68,18 @@ array2 = capture { xs: [8]i64{ 0, 0, 0, 0, 0, 0, 0, 0 }, a, b }
     ! as c |> captured { xs[0]: c.a, xs[1]: c.b }
     | captured r -> r.xs
 
-capnamestarts-t(): v0 |> capnameends-t(): v1 |> capfieldbase-t(): v2 |> onecapfieldcount-t(): v3 |> fieldnamestarts-t(): v4 |> fieldnameends-t(): v5 |> zeros8-t(): rn |> zeros8-t(): rd |> negative8-t(): ro |> armoutcomes-none-t(): ao |> acteval-deliveryzeros16-t(): dz1a |> acteval-armeffects-none-t(): an1a |> acteval-receiptactivations-none-t(): rn1a |> aburo/evaluator:evaluate(source: "consume(value: 777)", mode: 0, captext: "consume", capcount: 1, capnamestarts: v0, capnameends: v1, capfieldbase: v2, capfieldcounts: v3, capfieldtext: "value", fieldnamestarts: v4, fieldnameends: v5, receiptcount: 0, receiptnodes: rn, receiptdenotations: rd, receiptoutcomes: ro, armoutcomes: ao, deliverycount: 0, deliverynodes: dz1a, deliveryeffects: dz1a, deliveryordinals: dz1a, deliverydenotations: dz1a, deliverytags: dz1a, armeffects: an1a, receiptactivations: rn1a): e
+
+tor zeros64-t { } -> [64]i64
+zeros64-t -> [64]i64{ 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0 }
+
+tor negative64-t { } -> [64]i64
+negative64-t -> [64]i64{ -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1 }
+
+tor set064 { xs: [64]i64, x: i64 } -> [64]i64
+set064 = capture { xs, x }
+    ! as a |> captured { xs[0]: a.x }
+    | captured r -> r.xs
+capnamestarts-t(): v0 |> capnameends-t(): v1 |> capfieldbase-t(): v2 |> onecapfieldcount-t(): v3 |> fieldnamestarts-t(): v4 |> fieldnameends-t(): v5 |> zeros64-t(): rn |> zeros64-t(): rd |> negative64-t(): ro |> armoutcomes-none-t(): ao |> acteval-deliveryzeros32-t(): dz1a |> acteval-armeffects-none-t(): an1a |> acteval-receiptactivations-none-t(): rn1a |> aburo/evaluator:evaluate(source: "consume(value: 777)", mode: 0, captext: "consume", capcount: 1, capnamestarts: v0, capnameends: v1, capfieldbase: v2, capfieldcounts: v3, capfieldtext: "value", fieldnamestarts: v4, fieldnameends: v5, receiptcount: 0, receiptnodes: rn, receiptdenotations: rd, receiptoutcomes: ro, armoutcomes: ao, deliverycount: 0, deliverynodes: dz1a, deliveryeffects: dz1a, deliveryordinals: dz1a, deliverydenotations: dz1a, deliverytags: dz1a, armeffects: an1a, receiptactivations: rn1a): e
 |> zeros8-t(): zf |> set0(xs: zf, x: e.dargfieldrows[0]): f
 |> zeros8-t(): zk |> set0(xs: zk, x: e.dargkinds[0]): k
 |> zeros8-t(): zv |> set0(xs: zv, x: e.dargdenotations[0]): vals
@@ -77,7 +88,7 @@ capnamestarts-t(): v0 |> capnameends-t(): v1 |> capfieldbase-t(): v2 |> onecapfi
     | then |> std/io:print.ln("PASS MEMBRANE-INT-001 single-literal-envelope receipt-kind1-inline778")
     | else |> std/io:print.ln("RED MEMBRANE-INT-001 single-literal-envelope-wrong")
 
-capnamestarts-t(): v0 |> capnameends-t(): v1 |> capfieldbase-t(): v2 |> twocapfieldcounts-t(): v3 |> pairfieldstarts-t(): v4 |> pairfieldends-t(): v5 |> zeros8-t(): rn |> zeros8-t(): rd |> negative8-t(): ro |> armoutcomes-none-t(): ao |> acteval-deliveryzeros16-t(): dz2a |> acteval-armeffects-none-t(): an2a |> acteval-receiptactivations-none-t(): rn2a |> aburo/evaluator:evaluate(source: "combine(a: 1, b: 2)", mode: 0, captext: "combine", capcount: 1, capnamestarts: v0, capnameends: v1, capfieldbase: v2, capfieldcounts: v3, capfieldtext: "ab", fieldnamestarts: v4, fieldnameends: v5, receiptcount: 0, receiptnodes: rn, receiptdenotations: rd, receiptoutcomes: ro, armoutcomes: ao, deliverycount: 0, deliverynodes: dz2a, deliveryeffects: dz2a, deliveryordinals: dz2a, deliverydenotations: dz2a, deliverytags: dz2a, armeffects: an2a, receiptactivations: rn2a): e
+capnamestarts-t(): v0 |> capnameends-t(): v1 |> capfieldbase-t(): v2 |> twocapfieldcounts-t(): v3 |> pairfieldstarts-t(): v4 |> pairfieldends-t(): v5 |> zeros64-t(): rn |> zeros64-t(): rd |> negative64-t(): ro |> armoutcomes-none-t(): ao |> acteval-deliveryzeros32-t(): dz2a |> acteval-armeffects-none-t(): an2a |> acteval-receiptactivations-none-t(): rn2a |> aburo/evaluator:evaluate(source: "combine(a: 1, b: 2)", mode: 0, captext: "combine", capcount: 1, capnamestarts: v0, capnameends: v1, capfieldbase: v2, capfieldcounts: v3, capfieldtext: "ab", fieldnamestarts: v4, fieldnameends: v5, receiptcount: 0, receiptnodes: rn, receiptdenotations: rd, receiptoutcomes: ro, armoutcomes: ao, deliverycount: 0, deliverynodes: dz2a, deliveryeffects: dz2a, deliveryordinals: dz2a, deliverydenotations: dz2a, deliverytags: dz2a, armeffects: an2a, receiptactivations: rn2a): e
 |> array2(a: e.dargfieldrows[0], b: e.dargfieldrows[1]): f
 |> array2(a: e.dargkinds[0], b: e.dargkinds[1]): k
 |> array2(a: e.dargdenotations[0], b: e.dargdenotations[1]): vals
@@ -92,11 +103,11 @@ capnamestarts-t(): v0 |> capnameends-t(): v1 |> capfieldbase-t(): v2 |> twocapfi
 // armeffects carries no joined contract identity, and every receipt is
 // activationless static or terminal work keyed -1. These are explicit empty
 // execution-context rows, not evaluator behavior.
-tor acteval-deliveryzeros16-t { } -> [16]i64
-acteval-deliveryzeros16-t -> [16]i64{ 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0 }
+tor acteval-deliveryzeros32-t { } -> [32]i64
+acteval-deliveryzeros32-t -> [32]i64{ 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0 }
 
 tor acteval-armeffects-none-t { } -> [32]i64
 acteval-armeffects-none-t -> [32]i64{ -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1 }
 
-tor acteval-receiptactivations-none-t { } -> [8]i64
-acteval-receiptactivations-none-t -> [8]i64{ -1, -1, -1, -1, -1, -1, -1, -1 }
+tor acteval-receiptactivations-none-t { } -> [64]i64
+acteval-receiptactivations-none-t -> [64]i64{ -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1 }

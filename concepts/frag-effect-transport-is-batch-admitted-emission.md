@@ -94,3 +94,17 @@ unmeasured behind that first refusal and must not be guessed. Faking either
 half in Aburo-side Zig would violate the architecture: the smallest honest
 fix is a substrate/runtime entry-point or callback projection that lets pure
 `.k` register driver-owned admission state and logic explicitly.
+
+Evolved 2026-12-03 (ST02 lane): the evaluator is no longer batch-only.
+`evaluate-stream` admits one delivery window against a stream cursor:
+ordinal continuity is validated per window (row i must carry exactly
+ordinal watermark + i — dense, monotonic, continuous across windows),
+generation keys mint from one more than the maximum prior key rather than
+dense from each new window, and a duplicate/reordered ordinal refuses whole
+(lane-internal class 5, keyed -1, cursor not advanced, no reactivation).
+Window admission is atomic per window, an unpressured lane choice. Terminal
+receipt remains the sole closure evidence; watermark advancement is
+transport-order evidence only. The closed-batch `evaluate` remains as a
+control surface over the same shared evaluation core. Belief unchanged for
+the driver/membrane: transport there is still closed-batch — ST03 owns the
+sink trampoline, ST04 the evidence compaction the key base anticipates.

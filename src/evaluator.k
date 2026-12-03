@@ -619,9 +619,9 @@ arg-base-for = switch()
 // lane-internal integer encoding, not final SPEC vocabulary) keyed -1
 // because no activation was legitimately minted. Correlation failures are
 // input/protocol mismatch evidence only; they do not poison any item.
-tor match-deliveries { deliverycount: i64, deliverynodes: [32]i64, deliveryeffects: [32]i64, deliveryordinals: [32]i64, deliverydenotations: [32]i64, deliverytags: [32]i64, armeffects: [32]i64, armcount: i64, nodecount: i64, nodearms: [64]i64, nodeedgefrom: [64]i64 } -> { activationcount: i64, activationnodes: [64]i64, activationeffects: [64]i64, activationordinals: [64]i64, activationkeys: [64]i64, activationarms: [64]i64, activationdenotations: [64]i64, activationtags: [64]i64, correlcount: i64, correlnodes: [64]i64, correlclasses: [64]i64, firstarm: i64, multiarm: i64 }
+tor match-deliveries { deliverycount: i64, deliverynodes: [32]i64, deliveryeffects: [32]i64, deliveryordinals: [32]i64, deliverydenotations: [32]i64, deliverytags: [32]i64, armeffects: [32]i64, armcount: i64, nodecount: i64, nodearms: [64]i64, nodeedgefrom: [64]i64, keybase: i64, startcount: i64, startnodes: [64]i64, starteffects: [64]i64, startordinals: [64]i64, startkeys: [64]i64, startarms: [64]i64, startdenotations: [64]i64, starttags: [64]i64 } -> { activationcount: i64, activationnodes: [64]i64, activationeffects: [64]i64, activationordinals: [64]i64, activationkeys: [64]i64, activationarms: [64]i64, activationdenotations: [64]i64, activationtags: [64]i64, correlcount: i64, correlnodes: [64]i64, correlclasses: [64]i64, firstarm: i64, multiarm: i64 }
 match-deliveries = zero64(): z0
-    |> capture { activationcount: 0[i64], activationnodes: z0, activationeffects: z0, activationordinals: z0, activationkeys: z0, activationarms: z0, activationdenotations: z0, activationtags: z0, correlcount: 0[i64], correlnodes: z0, correlclasses: z0, firstarm: -1[i64], multiarm: 0[i64] }
+    |> capture { activationcount: startcount, activationnodes: startnodes, activationeffects: starteffects, activationordinals: startordinals, activationkeys: startkeys, activationarms: startarms, activationdenotations: startdenotations, activationtags: starttags, correlcount: 0[i64], correlnodes: z0, correlclasses: z0, firstarm: -1[i64], multiarm: 0[i64] }
     ! as a |> for(0..@as(usize, @intCast(deliverycount)))
         ! each du |> cap32d(n: @as(i64, @intCast(du))): drow
             |> at32d(t: deliverynodes, i: drow): dnode
@@ -638,7 +638,7 @@ match-deliveries = zero64(): z0
                 activationnodes[@as(usize, @intCast(arow))]: a.activationnodes[@as(usize, @intCast(arow))] * (1 - matchfit) + dnode * matchfit,
                 activationeffects[@as(usize, @intCast(arow))]: a.activationeffects[@as(usize, @intCast(arow))] * (1 - matchfit) + deff * matchfit,
                 activationordinals[@as(usize, @intCast(arow))]: a.activationordinals[@as(usize, @intCast(arow))] * (1 - matchfit) + dord * matchfit,
-                activationkeys[@as(usize, @intCast(arow))]: a.activationkeys[@as(usize, @intCast(arow))] * (1 - matchfit) + a.activationcount * matchfit,
+                activationkeys[@as(usize, @intCast(arow))]: a.activationkeys[@as(usize, @intCast(arow))] * (1 - matchfit) + (keybase + a.activationcount - startcount) * matchfit,
                 activationarms[@as(usize, @intCast(arow))]: a.activationarms[@as(usize, @intCast(arow))] * (1 - matchfit) + matcharm * matchfit,
                 activationdenotations[@as(usize, @intCast(arow))]: a.activationdenotations[@as(usize, @intCast(arow))] * (1 - matchfit) + dden * matchfit,
                 activationtags[@as(usize, @intCast(arow))]: a.activationtags[@as(usize, @intCast(arow))] * (1 - matchfit) + dtag * matchfit,
@@ -734,6 +734,59 @@ expand-instances = zero64(): z0
 tor zero-eval { } -> { dispatchnodes: [64]i64, dispatchcaps: [64]i64, dargdispatch: [64]i64, dargfieldrows: [64]i64, dargdenotations: [64]i64, dargaccessbasedenotations: [64]i64, dargaccessfieldstarts: [64]i64, dargaccessfieldends: [64]i64, dargaccessfieldcounts: [64]i64, bindnodes: [64]i64, bindnamestarts: [64]i64, bindnameends: [64]i64, binddenotations: [64]i64, failurenodes: [64]i64, failureclasses: [64]i64, faileditems: [16]i64 }
 zero-eval -> { dispatchnodes: [64]i64{ 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0 }, dispatchcaps: [64]i64{ 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0 }, dargdispatch: [64]i64{ 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0 }, dargfieldrows: [64]i64{ 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0 }, dargdenotations: [64]i64{ 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0 }, dargaccessbasedenotations: [64]i64{ 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0 }, dargaccessfieldstarts: [64]i64{ 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0 }, dargaccessfieldends: [64]i64{ 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0 }, dargaccessfieldcounts: [64]i64{ 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0 }, bindnodes: [64]i64{ 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0 }, bindnamestarts: [64]i64{ 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0 }, bindnameends: [64]i64{ 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0 }, binddenotations: [64]i64{ 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0 }, failurenodes: [64]i64{ 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0 }, failureclasses: [64]i64{ 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0 }, faileditems: [16]i64{ 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0 } }
 
+
+// Cumulative first matched arm: activation rows are exactly the matched
+// deliveries in input order, so the first row's arm is the first matched
+// arm and -1 is explicit no-activation evidence.
+tor activation-firstarm { activationcount: i64, activationarms: [64]i64 } -> i64
+activation-firstarm = switch()
+| [activationcount < 1] -> -1
+| default |> at64(t: activationarms, i: 0): v -> v
+
+// Multi-arm scan over cumulative activation rows: any row whose arm differs
+// from the first matched arm is unsupported-ordering topology evidence.
+tor activation-multiarm { firstarm: i64, i: i64, activationcount: i64, activationarms: [64]i64 } -> i64
+activation-multiarm = switch()
+| [firstarm < 0 or i >= activationcount or i >= 64] -> 0
+| default |> cap64(n: i): ic
+    |> at64(t: activationarms, i: ic): aarm
+    |> if(aarm != firstarm)
+        | then -> 1
+        | else |> activation-multiarm(firstarm, i: i + 1, activationcount, activationarms): r -> r
+
+// Stream-window ordinal continuity: row i of a delivery window must carry
+// exactly ordinal streamwatermark + i — dense, monotonic, no duplicates, no
+// reordering, continuous with the stream cursor. Returns the first violating
+// row index, or -1 when the window is continuous. The evaluator never
+// reorders or repairs transport rows; a violation is refusal evidence, not
+// a sort key.
+tor window-continuity-at { deliveryordinals: [32]i64, i: i64, deliverycount: i64, streamwatermark: i64 } -> i64
+window-continuity-at = switch()
+| [i >= deliverycount or i >= 32] -> -1
+| default |> cap32d(n: i): ic
+    |> at32d(t: deliveryordinals, i: ic): ord
+    |> if(ord == streamwatermark + i)
+        | then |> window-continuity-at(deliveryordinals, i: i + 1, deliverycount, streamwatermark): r -> r
+        | else -> i
+
+tor key-max { a: i64, b: i64 } -> i64
+key-max = switch()
+| [a > b] -> a
+| default -> b
+
+// Generation-key base of one logical stream: one more than the maximum key
+// the prior activation rows carry. Because completed generations retire
+// earliest, key continuity survives their compaction; row count would not.
+// Empty prior evidence yields base 0. Full retirement of every row is ST04
+// compaction evidence this slice does not represent.
+tor max-prior-key-walk { i: i64, priorcount: i64, keys: [64]i64, acc: i64 } -> i64
+max-prior-key-walk = switch()
+| [i >= priorcount or i >= 64] -> acc
+| default |> cap64(n: i): ic
+    |> at64(t: keys, i: ic): k
+    |> key-max(a: k, b: acc): m
+    |> max-prior-key-walk(i: i + 1, priorcount, keys, acc: m): r -> r
+
 // Evaluate one source turn into the flat dispatch-decision record. The scan
 // iterates the instance schedule — (static node, activation generation)
 // pairs in evaluator-owned dispatch-decision order — never the static
@@ -741,17 +794,21 @@ zero-eval -> { dispatchnodes: [64]i64{ 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0,
 // instance expansion/order under the ruled single-producer vertical,
 // generation-keyed resolution, dispatch/binding/failure evidence, and
 // terminal-outcome routing; it never owns transport, invocation, or effects.
-pub tor evaluate { source: string, mode: i64, captext: string, capcount: i64, capnamestarts: [8]i64, capnameends: [8]i64, capfieldbase: [8]i64, capfieldcounts: [8]i64, capfieldtext: string, fieldnamestarts: [8]i64, fieldnameends: [8]i64, receiptcount: i64, receiptnodes: [64]i64, receiptdenotations: [64]i64, receiptoutcomes: [64]i64, armoutcomes: [32]i64, deliverycount: i64, deliverynodes: [32]i64, deliveryeffects: [32]i64, deliveryordinals: [32]i64, deliverydenotations: [32]i64, deliverytags: [32]i64, armeffects: [32]i64, receiptactivations: [64]i64 } -> { dispatchcount: i64, dispatchnodes: [64]i64, dispatchcaps: [64]i64, dispatchactivations: [64]i64, activationcount: i64, activationnodes: [64]i64, activationeffects: [64]i64, activationordinals: [64]i64, activationkeys: [64]i64, activationarms: [64]i64, activationdenotations: [64]i64, activationtags: [64]i64, outcomecount: i64, outcomenodes: [64]i64, outcomeidentities: [64]i64, outcomearms: [64]i64, outcomedenotations: [64]i64, dargcount: i64, dargdispatch: [64]i64, dargfieldrows: [64]i64, dargkinds: [64]i64, dargdenotations: [64]i64, dargaccessbasedenotations: [64]i64, dargaccessfieldstarts: [64]i64, dargaccessfieldends: [64]i64, dargaccessfieldcounts: [64]i64, dargaccesssegmentcount: i64, dargaccesssegmentarguments: [64]i64, dargaccesssegmentordinals: [64]i64, dargaccesssegmentstarts: [64]i64, dargaccesssegmentends: [64]i64, dargaccesssegmentoverflow: i64, bindcount: i64, bindnodes: [64]i64, bindnamestarts: [64]i64, bindnameends: [64]i64, binddenotations: [64]i64, bindactivations: [64]i64, failurecount: i64, failurenodes: [64]i64, failureclasses: [64]i64, failureactivations: [64]i64 }
+tor evaluate-core { source: string, mode: i64, captext: string, capcount: i64, capnamestarts: [8]i64, capnameends: [8]i64, capfieldbase: [8]i64, capfieldcounts: [8]i64, capfieldtext: string, fieldnamestarts: [8]i64, fieldnameends: [8]i64, receiptcount: i64, receiptnodes: [64]i64, receiptdenotations: [64]i64, receiptoutcomes: [64]i64, armoutcomes: [32]i64, deliverycount: i64, deliverynodes: [32]i64, deliveryeffects: [32]i64, deliveryordinals: [32]i64, deliverydenotations: [32]i64, deliverytags: [32]i64, armeffects: [32]i64, receiptactivations: [64]i64, keybase: i64, startcount: i64, startnodes: [64]i64, starteffects: [64]i64, startordinals: [64]i64, startkeys: [64]i64, startarms: [64]i64, startdenotations: [64]i64, starttags: [64]i64, continuityfail: i64 } -> { dispatchcount: i64, dispatchnodes: [64]i64, dispatchcaps: [64]i64, dispatchactivations: [64]i64, activationcount: i64, activationnodes: [64]i64, activationeffects: [64]i64, activationordinals: [64]i64, activationkeys: [64]i64, activationarms: [64]i64, activationdenotations: [64]i64, activationtags: [64]i64, outcomecount: i64, outcomenodes: [64]i64, outcomeidentities: [64]i64, outcomearms: [64]i64, outcomedenotations: [64]i64, dargcount: i64, dargdispatch: [64]i64, dargfieldrows: [64]i64, dargkinds: [64]i64, dargdenotations: [64]i64, dargaccessbasedenotations: [64]i64, dargaccessfieldstarts: [64]i64, dargaccessfieldends: [64]i64, dargaccessfieldcounts: [64]i64, dargaccesssegmentcount: i64, dargaccesssegmentarguments: [64]i64, dargaccesssegmentordinals: [64]i64, dargaccesssegmentstarts: [64]i64, dargaccesssegmentends: [64]i64, dargaccesssegmentoverflow: i64, bindcount: i64, bindnodes: [64]i64, bindnamestarts: [64]i64, bindnameends: [64]i64, binddenotations: [64]i64, bindactivations: [64]i64, failurecount: i64, failurenodes: [64]i64, failureclasses: [64]i64, failureactivations: [64]i64 }
 
-evaluate = aburo/lowering:lower(source, mode): l
-    |> match-deliveries(deliverycount, deliverynodes, deliveryeffects, deliveryordinals, deliverydenotations, deliverytags, armeffects, l.armcount, l.nodecount, l.nodearms, l.nodeedgefrom): m
-    |> arm-producer(arm: m.firstarm, l.nodecount, l.nodearms, l.nodeedgefrom): topoproducer
-    |> topology-fail(m.multiarm, m.firstarm, l.armcount, l.armkinds, l.nodecount, l.nodearms, l.nodeedgefrom): topofail
+evaluate-core = aburo/lowering:lower(source, mode): l
+    |> pass64(n: deliverycount * (1 - continuityfail)): effectivedeliveries
+    |> match-deliveries(deliverycount: effectivedeliveries, deliverynodes, deliveryeffects, deliveryordinals, deliverydenotations, deliverytags, armeffects, l.armcount, l.nodecount, l.nodearms, l.nodeedgefrom, keybase, startcount, startnodes, starteffects, startordinals, startkeys, startarms, startdenotations, starttags): m
+    |> activation-firstarm(m.activationcount, m.activationarms): firstarm
+    |> activation-multiarm(firstarm, i: 0, m.activationcount, m.activationarms): multiarm
+    |> arm-producer(arm: firstarm, l.nodecount, l.nodearms, l.nodeedgefrom): topoproducer
+    |> topology-fail(multiarm, firstarm, l.armcount, l.armkinds, l.nodecount, l.nodearms, l.nodeedgefrom): topofail
     |> expand-instances(l.nodecount, l.nodearms, l.nodeedgefrom, l.armkinds, m.activationcount, m.activationarms, m.activationkeys, topologyfail: topofail): x
     |> over32(n: deliverycount): deliveryfail
     |> over64(n: x.instancecount): schedulecapfail
     |> either-fail(a: topofail, b: schedulecapfail): orderingfail
-    |> either-fail(a: orderingfail, b: deliveryfail): schedulefail
+    |> either-fail(a: orderingfail, b: deliveryfail): schedulefail0
+    |> either-fail(a: schedulefail0, b: continuityfail): schedulefail
     |> scanbound64(n: x.instancecount): scanboundraw
     |> pass64(n: scanboundraw * (1 - schedulefail)): scanbound
     |> zero-eval(): z
@@ -873,3 +930,38 @@ evaluate = aburo/lowering:lower(source, mode): l
                 faileditems[@as(usize, @intCast(itemcap))]: a.faileditems[@as(usize, @intCast(itemcap))] * (1 - fail) + fail
             }
     | captured r -> { r.dispatchcount, r.dispatchnodes, r.dispatchcaps, r.dispatchactivations, m.activationcount, m.activationnodes, m.activationeffects, m.activationordinals, m.activationkeys, m.activationarms, m.activationdenotations, m.activationtags, r.outcomecount, r.outcomenodes, r.outcomeidentities, r.outcomearms, r.outcomedenotations, r.dargcount, r.dargdispatch, r.dargfieldrows, r.dargkinds, r.dargdenotations, r.dargaccessbasedenotations, r.dargaccessfieldstarts, r.dargaccessfieldends, r.dargaccessfieldcounts, r.dargaccesssegmentcount, r.dargaccesssegmentarguments, r.dargaccesssegmentordinals, r.dargaccesssegmentstarts, r.dargaccesssegmentends, r.dargaccesssegmentoverflow, r.bindcount, r.bindnodes, r.bindnamestarts, r.bindnameends, r.binddenotations, r.bindactivations, r.failurecount, r.failurenodes, r.failureclasses, r.failureactivations }
+
+
+// Closed-batch evaluation: the whole delivery evidence record is admitted as
+// one window with generation keys minted dense from zero. This is the control
+// surface, not the streaming transport.
+pub tor evaluate { source: string, mode: i64, captext: string, capcount: i64, capnamestarts: [8]i64, capnameends: [8]i64, capfieldbase: [8]i64, capfieldcounts: [8]i64, capfieldtext: string, fieldnamestarts: [8]i64, fieldnameends: [8]i64, receiptcount: i64, receiptnodes: [64]i64, receiptdenotations: [64]i64, receiptoutcomes: [64]i64, armoutcomes: [32]i64, deliverycount: i64, deliverynodes: [32]i64, deliveryeffects: [32]i64, deliveryordinals: [32]i64, deliverydenotations: [32]i64, deliverytags: [32]i64, armeffects: [32]i64, receiptactivations: [64]i64 } -> { dispatchcount: i64, dispatchnodes: [64]i64, dispatchcaps: [64]i64, dispatchactivations: [64]i64, activationcount: i64, activationnodes: [64]i64, activationeffects: [64]i64, activationordinals: [64]i64, activationkeys: [64]i64, activationarms: [64]i64, activationdenotations: [64]i64, activationtags: [64]i64, outcomecount: i64, outcomenodes: [64]i64, outcomeidentities: [64]i64, outcomearms: [64]i64, outcomedenotations: [64]i64, dargcount: i64, dargdispatch: [64]i64, dargfieldrows: [64]i64, dargkinds: [64]i64, dargdenotations: [64]i64, dargaccessbasedenotations: [64]i64, dargaccessfieldstarts: [64]i64, dargaccessfieldends: [64]i64, dargaccessfieldcounts: [64]i64, dargaccesssegmentcount: i64, dargaccesssegmentarguments: [64]i64, dargaccesssegmentordinals: [64]i64, dargaccesssegmentstarts: [64]i64, dargaccesssegmentends: [64]i64, dargaccesssegmentoverflow: i64, bindcount: i64, bindnodes: [64]i64, bindnamestarts: [64]i64, bindnameends: [64]i64, binddenotations: [64]i64, bindactivations: [64]i64, failurecount: i64, failurenodes: [64]i64, failureclasses: [64]i64, failureactivations: [64]i64 }
+
+evaluate = zero64(): z0
+    |> evaluate-core(source, mode, captext, capcount, capnamestarts, capnameends, capfieldbase, capfieldcounts, capfieldtext, fieldnamestarts, fieldnameends, receiptcount, receiptnodes, receiptdenotations, receiptoutcomes, armoutcomes, deliverycount, deliverynodes, deliveryeffects, deliveryordinals, deliverydenotations, deliverytags, armeffects, receiptactivations, keybase: 0, startcount: 0, startnodes: z0, starteffects: z0, startordinals: z0, startkeys: z0, startarms: z0, startdenotations: z0, starttags: z0, continuityfail: 0): r -> r
+
+// Stream-cursor evaluation: one delivery window is admitted incrementally
+// against the stream watermark and the prior activation evidence of one
+// logical producer stream. Ordinal continuity is validated per window — every
+// row must carry exactly the ordinal streamwatermark + row index — dense,
+// monotonic, no duplicates, no reordering, continuous across window
+// boundaries. A violating window is refused whole: exactly one failure row
+// (lane-internal class 5, keyed -1, ordering evidence that cannot be
+// reconciled), no activation minted, cursor not advanced, no reactivation.
+// Generation keys mint from the stream-cursor base — one more than the
+// maximum key the prior rows carry — never dense from the new window, so
+// prior generations are never reminted. The terminal outcome receipt remains
+// the sole stream-closure evidence; watermark advancement is transport-order
+// evidence only and never routes closure. Activation rows in the output are
+// cumulative: prior rows preserved unchanged followed by this window's
+// minted rows.
+pub tor evaluate-stream { source: string, mode: i64, captext: string, capcount: i64, capnamestarts: [8]i64, capnameends: [8]i64, capfieldbase: [8]i64, capfieldcounts: [8]i64, capfieldtext: string, fieldnamestarts: [8]i64, fieldnameends: [8]i64, receiptcount: i64, receiptnodes: [64]i64, receiptdenotations: [64]i64, receiptoutcomes: [64]i64, armoutcomes: [32]i64, prioractivationcount: i64, prioractivationnodes: [64]i64, prioractivationeffects: [64]i64, prioractivationordinals: [64]i64, prioractivationkeys: [64]i64, prioractivationarms: [64]i64, prioractivationdenotations: [64]i64, prioractivationtags: [64]i64, streamwatermark: i64, deliverycount: i64, deliverynodes: [32]i64, deliveryeffects: [32]i64, deliveryordinals: [32]i64, deliverydenotations: [32]i64, deliverytags: [32]i64, armeffects: [32]i64, receiptactivations: [64]i64 } -> { dispatchcount: i64, dispatchnodes: [64]i64, dispatchcaps: [64]i64, dispatchactivations: [64]i64, activationcount: i64, activationnodes: [64]i64, activationeffects: [64]i64, activationordinals: [64]i64, activationkeys: [64]i64, activationarms: [64]i64, activationdenotations: [64]i64, activationtags: [64]i64, outcomecount: i64, outcomenodes: [64]i64, outcomeidentities: [64]i64, outcomearms: [64]i64, outcomedenotations: [64]i64, dargcount: i64, dargdispatch: [64]i64, dargfieldrows: [64]i64, dargkinds: [64]i64, dargdenotations: [64]i64, dargaccessbasedenotations: [64]i64, dargaccessfieldstarts: [64]i64, dargaccessfieldends: [64]i64, dargaccessfieldcounts: [64]i64, dargaccesssegmentcount: i64, dargaccesssegmentarguments: [64]i64, dargaccesssegmentordinals: [64]i64, dargaccesssegmentstarts: [64]i64, dargaccesssegmentends: [64]i64, dargaccesssegmentoverflow: i64, bindcount: i64, bindnodes: [64]i64, bindnamestarts: [64]i64, bindnameends: [64]i64, binddenotations: [64]i64, bindactivations: [64]i64, failurecount: i64, failurenodes: [64]i64, failureclasses: [64]i64, failureactivations: [64]i64, streamwatermark: i64, nextgeneration: i64 }
+
+evaluate-stream = window-continuity-at(deliveryordinals, i: 0, deliverycount, streamwatermark): viol
+    |> pos-fit(m: viol): continuityfail
+    |> pass64(n: 1 - continuityfail): admit
+    |> max-prior-key-walk(i: 0, priorcount: prioractivationcount, keys: prioractivationkeys, acc: -1): maxkey
+    |> pass64(n: maxkey + 1): keybase
+    |> evaluate-core(source, mode, captext, capcount, capnamestarts, capnameends, capfieldbase, capfieldcounts, capfieldtext, fieldnamestarts, fieldnameends, receiptcount, receiptnodes, receiptdenotations, receiptoutcomes, armoutcomes, deliverycount, deliverynodes, deliveryeffects, deliveryordinals, deliverydenotations, deliverytags, armeffects, receiptactivations, keybase, startcount: prioractivationcount, startnodes: prioractivationnodes, starteffects: prioractivationeffects, startordinals: prioractivationordinals, startkeys: prioractivationkeys, startarms: prioractivationarms, startdenotations: prioractivationdenotations, starttags: prioractivationtags, continuityfail): core
+    |> pass64(n: streamwatermark + deliverycount * admit): newwatermark
+    |> pass64(n: keybase + core.activationcount - prioractivationcount): nextgen -> { core.dispatchcount, core.dispatchnodes, core.dispatchcaps, core.dispatchactivations, core.activationcount, core.activationnodes, core.activationeffects, core.activationordinals, core.activationkeys, core.activationarms, core.activationdenotations, core.activationtags, core.outcomecount, core.outcomenodes, core.outcomeidentities, core.outcomearms, core.outcomedenotations, core.dargcount, core.dargdispatch, core.dargfieldrows, core.dargkinds, core.dargdenotations, core.dargaccessbasedenotations, core.dargaccessfieldstarts, core.dargaccessfieldends, core.dargaccessfieldcounts, core.dargaccesssegmentcount, core.dargaccesssegmentarguments, core.dargaccesssegmentordinals, core.dargaccesssegmentstarts, core.dargaccesssegmentends, core.dargaccesssegmentoverflow, core.bindcount, core.bindnodes, core.bindnamestarts, core.bindnameends, core.binddenotations, core.bindactivations, core.failurecount, core.failurenodes, core.failureclasses, core.failureactivations, streamwatermark: newwatermark, nextgeneration: nextgen }

@@ -68,6 +68,48 @@ std/runtime:register(scope: "streaming-transport-40-probe") {
 tor run-probe { } -> { complete: i64, parseverdict: i64, loweringnodecount: i64, invocationcount: i64, invocationnodes: [64]i64, invocationcaps: [64]i64, invocationactivations: [64]i64, receiptnodes: [64]i64, receiptkinds: [64]i64, receiptplainints: [64]i64, receiptactivations: [64]i64, evalfailurecount: i64, evalfailurenodes: [64]i64, evalfailureclasses: [64]i64, driverfailurecount: i64, driverfailurenodes: [64]i64, driverfailureclasses: [64]i64, driverfailureactivations: [64]i64 }
 run-probe = aburo/driver:run(source: "input-lines-40()\n! line l |> consume-line(value: l): c |> count-line(value: c)\n| done n |> finish-lines(value: n)", scope: "streaming-transport-40-probe"): r -> r
 
+
+// Diagnostic evidence rows — causal-order seam discrimination. These print
+// only when their evidence diverges, in seam order: parse, lowering, driver
+// admission, evaluator, invocation count, generation key, payload witness.
+// The first DIAG line in the output names the seam where the closed-batch
+// transport diverges first; when every row is silent the oracle evidence is
+// exact. Assertion rows below are unchanged.
+run-probe(): rdiag
+|> if(rdiag.parseverdict != 0)
+    | then |> std/io:print.ln("RED ST40-DIAG diverges-first=parse verdict-nonzero")
+    | else -> 0
+
+run-probe(): rdiag
+|> if(rdiag.parseverdict == 0 and rdiag.loweringnodecount != 4)
+    | then |> std/io:print.ln("RED ST40-DIAG diverges-first=lowering nodecount-not-4")
+    | else -> 0
+
+run-probe(): rdiag
+|> if(rdiag.driverfailurecount != 0)
+    | then |> std/io:print.ln("RED ST40-DIAG driver-admission-failure closed-batch-width class6-cumulative-over-32")
+    | else -> 0
+
+run-probe(): rdiag
+|> if(rdiag.evalfailurecount != 0)
+    | then |> std/io:print.ln("RED ST40-DIAG evaluator-failure schedule-or-topology-failure")
+    | else -> 0
+
+run-probe(): rdiag
+|> if(rdiag.parseverdict == 0 and rdiag.loweringnodecount == 4 and rdiag.driverfailurecount == 0 and rdiag.evalfailurecount == 0 and rdiag.invocationcount != 82)
+    | then |> std/io:print.ln("RED ST40-DIAG diverges-first=invocationcount not-82 rolling-count-evidence")
+    | else -> 0
+
+run-probe(): rdiag
+|> if(rdiag.parseverdict == 0 and rdiag.loweringnodecount == 4 and rdiag.driverfailurecount == 0 and rdiag.evalfailurecount == 0 and rdiag.invocationcount == 82 and rdiag.invocationactivations[1] != 0)
+    | then |> std/io:print.ln("RED ST40-DIAG diverges-first=generation-key first-generation-key-not-0")
+    | else -> 0
+
+run-probe(): rdiag
+|> if(rdiag.parseverdict == 0 and rdiag.loweringnodecount == 4 and rdiag.driverfailurecount == 0 and rdiag.evalfailurecount == 0 and rdiag.invocationcount == 82 and rdiag.invocationactivations[1] == 0 and rdiag.receiptplainints[1] != 701)
+    | then |> std/io:print.ln("RED ST40-DIAG diverges-first=payload first-generation-payload-not-701")
+    | else -> 0
+
 run-probe(): r
 |> if(r.complete == 1 and r.invocationcount == 82 and r.evalfailurecount == 0 and r.driverfailurecount == 0)
     | then |> std/io:print.ln("PASS ST40-001 streaming-forty-deliveries complete terminal-after-generation39")

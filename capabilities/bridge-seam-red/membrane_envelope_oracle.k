@@ -95,6 +95,17 @@ zeros8-t -> [8]i64{ 0, 0, 0, 0, 0, 0, 0, 0 }
 tor negative8-t { } -> [8]i64
 negative8-t -> [8]i64{ -1, -1, -1, -1, -1, -1, -1, -1 }
 
+
+tor zeros64-t { } -> [64]i64
+zeros64-t -> [64]i64{ 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0 }
+
+tor negative64-t { } -> [64]i64
+negative64-t -> [64]i64{ -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1 }
+
+tor set064 { xs: [64]i64, x: i64 } -> [64]i64
+set064 = capture { xs, x }
+    ! as a |> captured { xs[0]: a.x }
+    | captured r -> r.xs
 tor armoutcomes-none-t { } -> [32]i64
 armoutcomes-none-t -> [32]i64{ -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1 }
 
@@ -106,7 +117,7 @@ set0 = capture { xs, x }
 // MEMBRANE-001 — before any receipt exists, evaluation emits exactly the
 // producer envelope. The consumer remains honestly undispatched because its
 // reference has no denotation yet (class 2); it is not fabricated.
-capnamestarts-t(): v0 |> capnameends-t(): v1 |> capfieldbase-t(): v2 |> capfieldcounts-t(): v3 |> fieldnamestarts-t(): v4 |> fieldnameends-t(): v5 |> zeros8-t(): rn0 |> zeros8-t(): rd0 |> negative8-t(): ro0 |> armoutcomes-none-t(): ao |> acteval-deliveryzeros16-t(): dz1a |> acteval-armeffects-none-t(): an1a |> acteval-receiptactivations-none-t(): rn1a |> aburo/evaluator:evaluate(source: "produce(): p |> consume(value: p)", mode: 0, captext: "produceconsume", capcount: 2, capnamestarts: v0, capnameends: v1, capfieldbase: v2, capfieldcounts: v3, capfieldtext: "value", fieldnamestarts: v4, fieldnameends: v5, receiptcount: 0, receiptnodes: rn0, receiptdenotations: rd0, receiptoutcomes: ro0, armoutcomes: ao, deliverycount: 0, deliverynodes: dz1a, deliveryeffects: dz1a, deliveryordinals: dz1a, deliverydenotations: dz1a, deliverytags: dz1a, armeffects: an1a, receiptactivations: rn1a): e0
+capnamestarts-t(): v0 |> capnameends-t(): v1 |> capfieldbase-t(): v2 |> capfieldcounts-t(): v3 |> fieldnamestarts-t(): v4 |> fieldnameends-t(): v5 |> zeros64-t(): rn0 |> zeros64-t(): rd0 |> negative64-t(): ro0 |> armoutcomes-none-t(): ao |> acteval-deliveryzeros32-t(): dz1a |> acteval-armeffects-none-t(): an1a |> acteval-receiptactivations-none-t(): rn1a |> aburo/evaluator:evaluate(source: "produce(): p |> consume(value: p)", mode: 0, captext: "produceconsume", capcount: 2, capnamestarts: v0, capnameends: v1, capfieldbase: v2, capfieldcounts: v3, capfieldtext: "value", fieldnamestarts: v4, fieldnameends: v5, receiptcount: 0, receiptnodes: rn0, receiptdenotations: rd0, receiptoutcomes: ro0, armoutcomes: ao, deliverycount: 0, deliverynodes: dz1a, deliveryeffects: dz1a, deliveryordinals: dz1a, deliverydenotations: dz1a, deliverytags: dz1a, armeffects: an1a, receiptactivations: rn1a): e0
 |> if(e0.dispatchcount == 1 and e0.dispatchnodes[0] == 0 and e0.dispatchcaps[0] == 0 and e0.dargcount == 0 and e0.failurecount == 1 and e0.failurenodes[0] == 1 and e0.failureclasses[0] == 2)
     | then |> std/io:print.ln("PASS MEMBRANE-001 initial-evaluator-emits-producer-envelope node0-cap0-noargs consumer-waits-class2")
     | else |> std/io:print.ln("RED MEMBRANE-001 initial-envelope-evidence-wrong")
@@ -114,7 +125,7 @@ capnamestarts-t(): v0 |> capnameends-t(): v1 |> capfieldbase-t(): v2 |> capfield
 // MEMBRANE-002 — the membrane ingests the producer's structured envelope row
 // and returns correlated tagged receipt evidence. Zero argument rows are
 // explicit empty arrays; no source or session environment crosses.
-capnamestarts-t(): v0 |> capnameends-t(): v1 |> capfieldbase-t(): v2 |> capfieldcounts-t(): v3 |> fieldnamestarts-t(): v4 |> fieldnameends-t(): v5 |> zeros8-t(): rn0 |> zeros8-t(): rd0 |> negative8-t(): ro0 |> armoutcomes-none-t(): ao |> acteval-deliveryzeros16-t(): dz2a |> acteval-armeffects-none-t(): an2a |> acteval-receiptactivations-none-t(): rn2a |> aburo/evaluator:evaluate(source: "produce(): p |> consume(value: p)", mode: 0, captext: "produceconsume", capcount: 2, capnamestarts: v0, capnameends: v1, capfieldbase: v2, capfieldcounts: v3, capfieldtext: "value", fieldnamestarts: v4, fieldnameends: v5, receiptcount: 0, receiptnodes: rn0, receiptdenotations: rd0, receiptoutcomes: ro0, armoutcomes: ao, deliverycount: 0, deliverynodes: dz2a, deliveryeffects: dz2a, deliveryordinals: dz2a, deliverydenotations: dz2a, deliverytags: dz2a, armeffects: an2a, receiptactivations: rn2a): e0
+capnamestarts-t(): v0 |> capnameends-t(): v1 |> capfieldbase-t(): v2 |> capfieldcounts-t(): v3 |> fieldnamestarts-t(): v4 |> fieldnameends-t(): v5 |> zeros64-t(): rn0 |> zeros64-t(): rd0 |> negative64-t(): ro0 |> armoutcomes-none-t(): ao |> acteval-deliveryzeros32-t(): dz2a |> acteval-armeffects-none-t(): an2a |> acteval-receiptactivations-none-t(): rn2a |> aburo/evaluator:evaluate(source: "produce(): p |> consume(value: p)", mode: 0, captext: "produceconsume", capcount: 2, capnamestarts: v0, capnameends: v1, capfieldbase: v2, capfieldcounts: v3, capfieldtext: "value", fieldnamestarts: v4, fieldnameends: v5, receiptcount: 0, receiptnodes: rn0, receiptdenotations: rd0, receiptoutcomes: ro0, armoutcomes: ao, deliverycount: 0, deliverynodes: dz2a, deliveryeffects: dz2a, deliveryordinals: dz2a, deliverydenotations: dz2a, deliverytags: dz2a, armeffects: an2a, receiptactivations: rn2a): e0
 |> zeros8-t(): zf |> zeros8-t(): zk |> zeros8-t(): zv
 |> aburo/membrane:invoke(scope: "membrane-red-vertical-003", node: e0.dispatchnodes[0], capability: e0.dispatchcaps[0], argcount: 0, fieldrows: zf, kinds: zk, plainints: zv): r0
 |> if(r0.node == 0 and r0.kind == 1 and r0.plainint == 777 and r0.outcome == -1)
@@ -127,12 +138,12 @@ capnamestarts-t(): v0 |> capnameends-t(): v1 |> capfieldbase-t(): v2 |> capfield
 // re-applied at the membrane boundary when the consume envelope is built.
 // Evaluation then emits the exact consumer row: schedule node 1, capability
 // row 1, contract field row 0, denotation 777.
-capnamestarts-t(): v0 |> capnameends-t(): v1 |> capfieldbase-t(): v2 |> capfieldcounts-t(): v3 |> fieldnamestarts-t(): v4 |> fieldnameends-t(): v5 |> zeros8-t(): rn0 |> zeros8-t(): rd0 |> negative8-t(): ro0 |> armoutcomes-none-t(): ao |> acteval-deliveryzeros16-t(): dz3a |> acteval-armeffects-none-t(): an3a |> acteval-receiptactivations-none-t(): rn3a |> aburo/evaluator:evaluate(source: "produce(): p |> consume(value: p)", mode: 0, captext: "produceconsume", capcount: 2, capnamestarts: v0, capnameends: v1, capfieldbase: v2, capfieldcounts: v3, capfieldtext: "value", fieldnamestarts: v4, fieldnameends: v5, receiptcount: 0, receiptnodes: rn0, receiptdenotations: rd0, receiptoutcomes: ro0, armoutcomes: ao, deliverycount: 0, deliverynodes: dz3a, deliveryeffects: dz3a, deliveryordinals: dz3a, deliverydenotations: dz3a, deliverytags: dz3a, armeffects: an3a, receiptactivations: rn3a): e0
+capnamestarts-t(): v0 |> capnameends-t(): v1 |> capfieldbase-t(): v2 |> capfieldcounts-t(): v3 |> fieldnamestarts-t(): v4 |> fieldnameends-t(): v5 |> zeros64-t(): rn0 |> zeros64-t(): rd0 |> negative64-t(): ro0 |> armoutcomes-none-t(): ao |> acteval-deliveryzeros32-t(): dz3a |> acteval-armeffects-none-t(): an3a |> acteval-receiptactivations-none-t(): rn3a |> aburo/evaluator:evaluate(source: "produce(): p |> consume(value: p)", mode: 0, captext: "produceconsume", capcount: 2, capnamestarts: v0, capnameends: v1, capfieldbase: v2, capfieldcounts: v3, capfieldtext: "value", fieldnamestarts: v4, fieldnameends: v5, receiptcount: 0, receiptnodes: rn0, receiptdenotations: rd0, receiptoutcomes: ro0, armoutcomes: ao, deliverycount: 0, deliverynodes: dz3a, deliveryeffects: dz3a, deliveryordinals: dz3a, deliverydenotations: dz3a, deliverytags: dz3a, armeffects: an3a, receiptactivations: rn3a): e0
 |> zeros8-t(): zf |> zeros8-t(): zk |> zeros8-t(): zv
 |> aburo/membrane:invoke(scope: "membrane-red-vertical-003", node: e0.dispatchnodes[0], capability: e0.dispatchcaps[0], argcount: 0, fieldrows: zf, kinds: zk, plainints: zv): r0
-|> zeros8-t(): zrn |> set0(xs: zrn, x: r0.node): rn1
-|> zeros8-t(): zrd |> set0(xs: zrd, x: r0.plainint): rd1
-|> acteval-deliveryzeros16-t(): dz4a |> acteval-armeffects-none-t(): an4a |> acteval-receiptactivations-none-t(): rn4a |> aburo/evaluator:evaluate(source: "produce(): p |> consume(value: p)", mode: 0, captext: "produceconsume", capcount: 2, capnamestarts: v0, capnameends: v1, capfieldbase: v2, capfieldcounts: v3, capfieldtext: "value", fieldnamestarts: v4, fieldnameends: v5, receiptcount: 1, receiptnodes: rn1, receiptdenotations: rd1, receiptoutcomes: ro0, armoutcomes: ao, deliverycount: 0, deliverynodes: dz4a, deliveryeffects: dz4a, deliveryordinals: dz4a, deliverydenotations: dz4a, deliverytags: dz4a, armeffects: an4a, receiptactivations: rn4a): e1
+|> zeros64-t(): zrn |> set064(xs: zrn, x: r0.node): rn1
+|> zeros64-t(): zrd |> set064(xs: zrd, x: r0.plainint): rd1
+|> acteval-deliveryzeros32-t(): dz4a |> acteval-armeffects-none-t(): an4a |> acteval-receiptactivations-none-t(): rn4a |> aburo/evaluator:evaluate(source: "produce(): p |> consume(value: p)", mode: 0, captext: "produceconsume", capcount: 2, capnamestarts: v0, capnameends: v1, capfieldbase: v2, capfieldcounts: v3, capfieldtext: "value", fieldnamestarts: v4, fieldnameends: v5, receiptcount: 1, receiptnodes: rn1, receiptdenotations: rd1, receiptoutcomes: ro0, armoutcomes: ao, deliverycount: 0, deliverynodes: dz4a, deliveryeffects: dz4a, deliveryordinals: dz4a, deliverydenotations: dz4a, deliverytags: dz4a, armeffects: an4a, receiptactivations: rn4a): e1
 |> if(e1.dispatchcount == 2 and e1.dispatchnodes[1] == 1 and e1.dispatchcaps[1] == 1 and e1.dargcount == 1 and e1.dargdispatch[0] == 1 and e1.dargfieldrows[0] == 0 and e1.dargdenotations[0] == 777 and e1.failurecount == 0)
     | then |> std/io:print.ln("PASS MEMBRANE-003 receipt-fed-back-evaluator-emits-consumer-envelope node1-cap1-field0-inline777")
     | else |> std/io:print.ln("RED MEMBRANE-003 feedback-envelope-evidence-wrong")
@@ -142,12 +153,12 @@ capnamestarts-t(): v0 |> capnameends-t(): v1 |> capfieldbase-t(): v2 |> capfield
 // tags its one denotation as plain-int, and the membrane invokes the
 // registered consumer. consume's value+1 implementation returning 778 is the
 // exact-integer witness.
-capnamestarts-t(): v0 |> capnameends-t(): v1 |> capfieldbase-t(): v2 |> capfieldcounts-t(): v3 |> fieldnamestarts-t(): v4 |> fieldnameends-t(): v5 |> zeros8-t(): rn0 |> zeros8-t(): rd0 |> negative8-t(): ro0 |> armoutcomes-none-t(): ao |> acteval-deliveryzeros16-t(): dz5a |> acteval-armeffects-none-t(): an5a |> acteval-receiptactivations-none-t(): rn5a |> aburo/evaluator:evaluate(source: "produce(): p |> consume(value: p)", mode: 0, captext: "produceconsume", capcount: 2, capnamestarts: v0, capnameends: v1, capfieldbase: v2, capfieldcounts: v3, capfieldtext: "value", fieldnamestarts: v4, fieldnameends: v5, receiptcount: 0, receiptnodes: rn0, receiptdenotations: rd0, receiptoutcomes: ro0, armoutcomes: ao, deliverycount: 0, deliverynodes: dz5a, deliveryeffects: dz5a, deliveryordinals: dz5a, deliverydenotations: dz5a, deliverytags: dz5a, armeffects: an5a, receiptactivations: rn5a): e0
+capnamestarts-t(): v0 |> capnameends-t(): v1 |> capfieldbase-t(): v2 |> capfieldcounts-t(): v3 |> fieldnamestarts-t(): v4 |> fieldnameends-t(): v5 |> zeros64-t(): rn0 |> zeros64-t(): rd0 |> negative64-t(): ro0 |> armoutcomes-none-t(): ao |> acteval-deliveryzeros32-t(): dz5a |> acteval-armeffects-none-t(): an5a |> acteval-receiptactivations-none-t(): rn5a |> aburo/evaluator:evaluate(source: "produce(): p |> consume(value: p)", mode: 0, captext: "produceconsume", capcount: 2, capnamestarts: v0, capnameends: v1, capfieldbase: v2, capfieldcounts: v3, capfieldtext: "value", fieldnamestarts: v4, fieldnameends: v5, receiptcount: 0, receiptnodes: rn0, receiptdenotations: rd0, receiptoutcomes: ro0, armoutcomes: ao, deliverycount: 0, deliverynodes: dz5a, deliveryeffects: dz5a, deliveryordinals: dz5a, deliverydenotations: dz5a, deliverytags: dz5a, armeffects: an5a, receiptactivations: rn5a): e0
 |> zeros8-t(): zf |> zeros8-t(): zk |> zeros8-t(): zv
 |> aburo/membrane:invoke(scope: "membrane-red-vertical-003", node: e0.dispatchnodes[0], capability: e0.dispatchcaps[0], argcount: 0, fieldrows: zf, kinds: zk, plainints: zv): r0
-|> zeros8-t(): zrn |> set0(xs: zrn, x: r0.node): rn1
-|> zeros8-t(): zrd |> set0(xs: zrd, x: r0.plainint): rd1
-|> acteval-deliveryzeros16-t(): dz6a |> acteval-armeffects-none-t(): an6a |> acteval-receiptactivations-none-t(): rn6a |> aburo/evaluator:evaluate(source: "produce(): p |> consume(value: p)", mode: 0, captext: "produceconsume", capcount: 2, capnamestarts: v0, capnameends: v1, capfieldbase: v2, capfieldcounts: v3, capfieldtext: "value", fieldnamestarts: v4, fieldnameends: v5, receiptcount: 1, receiptnodes: rn1, receiptdenotations: rd1, receiptoutcomes: ro0, armoutcomes: ao, deliverycount: 0, deliverynodes: dz6a, deliveryeffects: dz6a, deliveryordinals: dz6a, deliverydenotations: dz6a, deliverytags: dz6a, armeffects: an6a, receiptactivations: rn6a): e1
+|> zeros64-t(): zrn |> set064(xs: zrn, x: r0.node): rn1
+|> zeros64-t(): zrd |> set064(xs: zrd, x: r0.plainint): rd1
+|> acteval-deliveryzeros32-t(): dz6a |> acteval-armeffects-none-t(): an6a |> acteval-receiptactivations-none-t(): rn6a |> aburo/evaluator:evaluate(source: "produce(): p |> consume(value: p)", mode: 0, captext: "produceconsume", capcount: 2, capnamestarts: v0, capnameends: v1, capfieldbase: v2, capfieldcounts: v3, capfieldtext: "value", fieldnamestarts: v4, fieldnameends: v5, receiptcount: 1, receiptnodes: rn1, receiptdenotations: rd1, receiptoutcomes: ro0, armoutcomes: ao, deliverycount: 0, deliverynodes: dz6a, deliveryeffects: dz6a, deliveryordinals: dz6a, deliverydenotations: dz6a, deliverytags: dz6a, armeffects: an6a, receiptactivations: rn6a): e1
 |> zeros8-t(): cf0 |> set0(xs: cf0, x: e1.dargfieldrows[0]): cf
 |> zeros8-t(): ck0 |> set0(xs: ck0, x: 1): ck
 |> zeros8-t(): cv0 |> set0(xs: cv0, x: e1.dargdenotations[0]): cv
@@ -170,11 +181,11 @@ std/io:print.ln("PASS MEMBRANE-005 no-legacy-binding-or-reparse-surface envelope
 // armeffects carries no joined contract identity, and every receipt is
 // activationless static or terminal work keyed -1. These are explicit empty
 // execution-context rows, not evaluator behavior.
-tor acteval-deliveryzeros16-t { } -> [16]i64
-acteval-deliveryzeros16-t -> [16]i64{ 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0 }
+tor acteval-deliveryzeros32-t { } -> [32]i64
+acteval-deliveryzeros32-t -> [32]i64{ 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0 }
 
 tor acteval-armeffects-none-t { } -> [32]i64
 acteval-armeffects-none-t -> [32]i64{ -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1 }
 
-tor acteval-receiptactivations-none-t { } -> [8]i64
-acteval-receiptactivations-none-t -> [8]i64{ -1, -1, -1, -1, -1, -1, -1, -1 }
+tor acteval-receiptactivations-none-t { } -> [64]i64
+acteval-receiptactivations-none-t -> [64]i64{ -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1 }
