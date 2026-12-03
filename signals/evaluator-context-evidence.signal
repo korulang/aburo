@@ -1,0 +1,6 @@
+name: evaluator-context-evidence
+kind: inferred
+shape: categorical
+face: in
+membrane: true
+note: evaluator behavior depends on carrying existing lexical-binding and activation evidence across the scheduling seam; missing carriage is a context defect, not absent language semantics

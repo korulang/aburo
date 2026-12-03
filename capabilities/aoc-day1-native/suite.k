@@ -96,6 +96,12 @@ koru/regressions:case(l05 driver capture stream oracle) {
   "tags": ["aoc-day1-native", "l05", "driver-lowerexecution-join", "stream-state-persistence", "capture"]
 }
 
+koru/regressions:case(payload binding arithmetic oracle) {
+  "file": "payload_binding_arithmetic_oracle.k",
+  "category": ["execution", "driver", "mutable-state", "oracle"],
+  "tags": ["aoc-day1-native", "payload-binding", "capture-write", "arithmetic", "stream-state-persistence", "print-int"]
+}
+
 koru/regressions:case(l14 day1 end-to-end native oracle) {
   "file": "l14_day1_end_to_end_oracle.k",
   "category": ["execution", "driver", "host-output", "oracle"],
