@@ -1,0 +1,9 @@
+# Execution trace lane
+
+Measured tree: `/Users/larsde/src/aburo/.lanes/execution-trace`, branch `execution-trace-demo`, base `d5847707dc34ef0885542bb5c7fcb4138fe15b32`. Compiler: `/Users/larsde/src/koru-membrane-substrate/zig-out/bin/koruc`, first in `PATH`.
+
+`mutation_trace_oracle.k` is the honest evidence-renderer control. It lowers and evaluates real Aburo capture source, then interpolates only evaluator mutation evidence rows into the visible trace. The measured accumulator write sequence is seed `0`, generation writes `1`, `2`, `3`, and terminal copy `3`. Transport context is hand-constructed in the same shape as the L05 join oracle, so this proves the evaluator testimony is legible; it does not yet prove driver retention across streaming admission compaction.
+
+`midstream_print_probe.k` is the measured mid-stream print gap pin. The source chains `print-int(value: acc.count)` inside each streamed line activation. Measured output contains only terminal `2`; in-band driver evidence reports exactly two invocations (producer plus terminal print), meaning the generation-keyed print dispatch is not scheduled inside admission drain. The missing piece is therefore not host capability legality or stdout transport — terminal `print-int` works — but evaluator/driver scheduling and invocation of ordinary capability nodes nested after an arm-bodied capture write during generation drain.
+
+Driver rolling mutation retention is precisely absent at the base: `evaluate-stream` returns `mutationcount`, `mutationnodes`, `mutationactivations`, `mutationblocks`, `mutationroots`, `mutationordinals`, and `mutationdenotations`, but `src/driver.k` uses only `e.cells`, `e.storecounts`, and `e.seeded` when carrying stream state forward. The public `run` result has no mutation fields, and the mutation rows themselves have no target-cell field — target identity must currently be reconstructed indirectly from root/write-path lowering evidence.
