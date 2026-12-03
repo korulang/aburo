@@ -95,3 +95,9 @@ koru/regressions:case(l14 day1 end-to-end native oracle) {
   "category": ["execution", "driver", "host-output", "oracle"],
   "tags": ["aoc-day1-native", "l14", "file-lines", "frequency-upsert", "top-three", "print-int", "end-to-end"]
 }
+
+koru/regressions:case(store capacity overflow stream oracle) {
+  "file": "store_capacity_overflow_stream_oracle.k",
+  "category": ["execution", "driver", "effect-transport", "oracle"],
+  "tags": ["aoc-day1-native", "boundary", "store-capacity", "insertion-overflow", "loud-failure", "streaming-accumulation"]
+}

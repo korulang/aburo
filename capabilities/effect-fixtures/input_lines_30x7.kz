@@ -1,0 +1,43 @@
+// Host producer fixture for the store-capacity-overflow streaming oracle.
+// Thirty identical line-7 deliveries in one invocation, done 30. Target-native
+// because initial effect production is a host/resource verb surface in this
+// slice; no pure-`.k` emission spelling is implemented or pinned here.
+const std = @import("std");
+
+~pub tor input-lines-30x7 { }
+! line i64
+| done i64
+
+~proc input-lines-30x7|zig {
+    line(7);
+    line(7);
+    line(7);
+    line(7);
+    line(7);
+    line(7);
+    line(7);
+    line(7);
+    line(7);
+    line(7);
+    line(7);
+    line(7);
+    line(7);
+    line(7);
+    line(7);
+    line(7);
+    line(7);
+    line(7);
+    line(7);
+    line(7);
+    line(7);
+    line(7);
+    line(7);
+    line(7);
+    line(7);
+    line(7);
+    line(7);
+    line(7);
+    line(7);
+    line(7);
+    return .{ .done = 30 };
+}
