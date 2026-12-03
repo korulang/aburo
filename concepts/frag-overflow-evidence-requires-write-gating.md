@@ -29,3 +29,22 @@ and a downstream class-6 symptom must not be mistaken for the primary input
 truth. Expression overflow therefore needs the same explicit evidence/write
 discipline as item, invocation, and argument tables before deep arithmetic
 verticals can be measured as language behavior rather than table corruption.
+
+Evolved 2026-12-04 by the expression-width lane: widening a fixed table is
+not only a type-level array replacement. The width is distributed knowledge:
+row-validity predicates, literal lookup bounds, append fit gates, and the
+execution-input refusal all have to name the same capacity. Changing the
+array type while leaving a scalar `row >= 64` predicate in the evaluator
+recreates the old boundary under correct types. Capacity therefore has one
+semantic meaning across representation, lookup, evaluation, and refusal, even
+when the integer is repeated mechanically in the current slice.
+
+The same lane sharpens the evidence-ordering rule: overflow is accumulated at
+each emission point that also gates the write, then carried across lowering as
+its own scalar. Deriving overflow later from a count minus capacity can be
+numerically equal under a local invariant, but it is weaker evidence because
+it asks a downstream consumer to reconstruct the producer's completeness fact.
+A nonzero expression-overflow scalar is representation-integrity evidence, not
+an evaluator input to repair: the driver must refuse before evaluation and
+before invocation, while parse-overflow evidence still crosses so callers can
+inspect the incomplete input honestly.

@@ -611,8 +611,9 @@ stream-admission = ctl(xs: streamcontrol, index: 0): watermarkin
 // the membrane owns invocation. `driverfailure` class 1 is duplicate dispatch
 // instance-key evidence, class 2 is fixed receipt-capacity exhaustion, and
 // classes 3/4/5/6 are malformed-ordinal, duplicate-ordinal, uncorrelated,
-// and delivery-capacity admission refusals; all are lane-internal integer
-// encodings, not final public vocabulary.
+// and delivery-capacity admission refusals; class 7 is expression-plane
+// incompleteness before evaluation. All are lane-internal integer encodings,
+// not final public vocabulary.
 tor driver-loop { source: string, scope: string, captext: string, capcount: i64, capnamestarts: [8]i64, capnameends: [8]i64, capfieldbase: [8]i64, capfieldcounts: [8]i64, capfieldtext: string, fieldnamestarts: [8]i64, fieldnameends: [8]i64, armoutcomes: [32]i64, deliverycount: i64, deliverynodes: [32]i64, deliveryeffects: [32]i64, deliveryordinals: [32]i64, deliverydenotations: [32]i64, deliverytags: [32]i64, armeffects: [32]i64, parseverdict: i64, loweringnodecount: i64, receiptcount: i64, receiptnodescontext: [64]i64, receiptdenotations: [64]i64, receiptoutcomes: [64]i64, receiptactivationscontext: [64]i64, invocationcount: i64, invocationnodes: [64]i64, invocationcaps: [64]i64, invocationactivations: [64]i64, receiptnodesevidence: [64]i64, receiptkinds: [64]i64, receiptplainints: [64]i64, receiptactivationsevidence: [64]i64 } -> { complete: i64, parseverdict: i64, loweringnodecount: i64, invocationcount: i64, invocationnodes: [64]i64, invocationcaps: [64]i64, invocationactivations: [64]i64, receiptnodes: [64]i64, receiptkinds: [64]i64, receiptplainints: [64]i64, receiptactivations: [64]i64, evalfailurecount: i64, evalfailurenodes: [64]i64, evalfailureclasses: [64]i64, driverfailurecount: i64, driverfailurenodes: [64]i64, driverfailureclasses: [64]i64, driverfailureactivations: [64]i64 }
 driver-loop = aburo/evaluator:evaluate(source, mode: 1, captext, capcount, capnamestarts, capnameends, capfieldbase, capfieldcounts, capfieldtext, fieldnamestarts, fieldnameends, receiptcount, receiptnodes: receiptnodescontext, receiptdenotations, receiptoutcomes, armoutcomes, deliverycount, deliverynodes, deliveryeffects, deliveryordinals, deliverydenotations, deliverytags, armeffects, receiptactivations: receiptactivationscontext): e
     |> first-duplicate-key-row(row: 0, e.dispatchcount, e.dispatchnodes, e.dispatchactivations): duplicate-row
@@ -823,24 +824,29 @@ run-streaming = initial-stream-state(): st
                     | else |> terminal(parseverdict, loweringnodecount, invocationcount: 0, st.invocationnodes, st.invocationcaps, st.invocationactivations, receiptnodes: st.receiptnodesevidence, st.receiptkinds, st.receiptplainints, receiptactivations: st.receiptactivationsevidence, e.failurecount, selected, failurenodes64: e.failurenodes, failureclasses64: e.failureclasses, driverfailurecount: 1, driverfailurenode: node, driverfailureclass: 5, driverfailureactivation: generation): badstreamroot -> badstreamroot
             | else |> terminal(parseverdict, loweringnodecount, invocationcount: 0, st.invocationnodes, st.invocationcaps, st.invocationactivations, receiptnodes: st.receiptnodesevidence, st.receiptkinds, st.receiptplainints, receiptactivations: st.receiptactivationsevidence, e.failurecount, selected, failurenodes64: e.failurenodes, failureclasses64: e.failureclasses, driverfailurecount: 0, driverfailurenode: 0, driverfailureclass: 0, driverfailureactivation: -1): done -> done
 
-// Refusal-class join across the two derivation seams. Vocabulary scan or
-// capacity refusals precede contract-row refusals; either is a loud
-// pre-invocation driver refusal, never a repair.
-tor vocabulary-or-contract-failure { vocabfailure: i64, contractfailure: i64 } -> i64
-vocabulary-or-contract-failure = switch()
+// Execution-input refusal ordering. Vocabulary scan failure precedes all
+// contract-row evidence; expression-plane incompleteness precedes contract-row
+// refusals because the lowered execution input is not complete enough to
+// validate as a program. Class 7 is lane-internal expression-table capacity
+// exhaustion; no evaluation or invocation is attempted after it.
+tor execution-input-failure { vocabfailure: i64, contractfailure: i64, exproverflow: i64 } -> i64
+execution-input-failure = switch()
 | [vocabfailure != 0] -> vocabfailure
-| default -> contractfailure
+| [exproverflow != 0] -> 7
+| [contractfailure != 0] -> contractfailure
+| default -> 0
 
 pub tor run { source: string, scope: string } -> { complete: i64, parseverdict: i64, loweringnodecount: i64, invocationcount: i64, invocationnodes: [64]i64, invocationcaps: [64]i64, invocationactivations: [64]i64, receiptnodes: [64]i64, receiptkinds: [64]i64, receiptplainints: [64]i64, receiptactivations: [64]i64, evalfailurecount: i64, evalfailurenodes: [64]i64, evalfailureclasses: [64]i64, driverfailurecount: i64, driverfailurenodes: [64]i64, driverfailureclasses: [64]i64, driverfailureactivations: [64]i64 }
 run = aburo/parse_api:parse(source, mode: 1): p
     |> if(p.verdict == 0)
         | then |> aburo/lowering:lower(source, mode: 1): l
+            |> aburo/lowering:lowerexecution(source, mode: 1): lx
             |> std/runtime:scope-manifest(name: scope)
                 | ok manifest |> aburo/vocabulary:derive(manifest): vocab
                     |> aburo/contract:derive(manifest, source, vocab.capcount, l.armcount, l.armoverflow, l.armitems, l.armkinds, armnamestarts: l.namestarts, armnameends: l.nameends, l.nodecount, l.nodeitems, l.nodearms, l.nodeverbstarts, l.nodeverbends): derived
-                    |> vocabulary-or-contract-failure(vocabfailure: vocab.failureclass, contractfailure: derived.failureclass): contractfailure
+                    |> execution-input-failure(vocabfailure: vocab.failureclass, contractfailure: derived.failureclass, lx.exproverflow): inputfailure
                     |> any-effect-arm(row: 0, derived.armeffects): streamingeffects
-                    |> if(contractfailure == 0)
+                    |> if(inputfailure == 0)
                         | then |> if(streamingeffects == 1)
                             | then |> run-streaming(source, scope, captext: manifest, vocab.capcount, vocab.capnamestarts, vocab.capnameends, vocab.capfieldbase, vocab.capfieldcounts, vocab.fieldnamestarts, vocab.fieldnameends, derived.armoutcomes, derived.armeffects, parseverdict: p.verdict, loweringnodecount: l.nodecount): streamed -> streamed
                             | else |> zero64(): receiptnodescontext0
@@ -860,7 +866,7 @@ run = aburo/parse_api:parse(source, mode: 1): p
                                 |> zero32(): deliverydenotations0
                                 |> zero32(): deliverytags0
                                 |> driver-loop(source, scope, captext: manifest, vocab.capcount, vocab.capnamestarts, vocab.capnameends, vocab.capfieldbase, vocab.capfieldcounts, capfieldtext: manifest, vocab.fieldnamestarts, vocab.fieldnameends, derived.armoutcomes, deliverycount: 0, deliverynodes: deliverynodes0, deliveryeffects: deliveryeffects0, deliveryordinals: deliveryordinals0, deliverydenotations: deliverydenotations0, deliverytags: deliverytags0, derived.armeffects, parseverdict: p.verdict, loweringnodecount: l.nodecount, receiptcount: 0, receiptnodescontext: receiptnodescontext0, receiptdenotations: receiptdenotations0, receiptoutcomes: receiptoutcomes0, receiptactivationscontext: receiptactivationscontext0, invocationcount: 0, invocationnodes: invocationnodes0, invocationcaps: invocationcaps0, invocationactivations: invocationactivations0, receiptnodesevidence: receiptnodesevidence0, receiptkinds: receiptkinds0, receiptplainints: receiptplainints0, receiptactivationsevidence: receiptactivationsevidence0): executed -> executed
-                        | else |> contract-refusal(parseverdict: p.verdict, loweringnodecount: l.nodecount, failureclass: contractfailure): refused -> refused
+                        | else |> contract-refusal(parseverdict: p.verdict, loweringnodecount: l.nodecount, failureclass: inputfailure): refused -> refused
                 | not-found |> contract-refusal(parseverdict: p.verdict, loweringnodecount: l.nodecount, failureclass: 20): missing -> missing
         | else |> zero64(): zn0
             |> zero64(): zn1
