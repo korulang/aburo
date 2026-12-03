@@ -702,23 +702,71 @@ path-resolve = path-dot-walk(source, i: pstart, end: pend): dot
             |> fieldslot-walk(source, fstart: dot + 1, fend: pend, cap: root, s: 0, seedcount, seedcaptures, seedordinals, seedfieldstarts, seedfieldends): slot
             |> pass64(n: if(root < 0) -1 else slot): slotout -> { root, slot: slotout }
 
-// Leaf-resolution walk over the expression table: kind-3 leaves gain their
-// (root, slot) resolution edge; every other row carries explicit absence.
-tor leafresolve-all { source: string, exprcount: i64, exprleafkinds: [64]i64, exprleafstarts: [64]i64, exprleafends: [64]i64, capcount: i64, capnamestarts: [32]i64, capnameends: [32]i64, seedcount: i64, seedcaptures: [64]i64, seedordinals: [64]i64, seedfieldstarts: [64]i64, seedfieldends: [64]i64 } -> { roots: [64]i64, slots: [64]i64 }
+// Store field-slot resolution: written-order ordinal of a field belonging to
+// one store declaration row, exact spelling only.
+tor storefieldslot-walk { source: string, fstart: i64, fend: i64, store: i64, s: i64, storefieldcount: i64, storefieldstores: [64]i64, storefieldordinals: [64]i64, storefieldstarts: [64]i64, storefieldends: [64]i64 } -> i64
+storefieldslot-walk = switch()
+| [s >= storefieldcount or s >= 64] -> -1
+| default |> cap64(n: s): sc
+    |> at64(t: storefieldstores, i: sc): owner
+    |> at64(t: storefieldstarts, i: sc): fs
+    |> at64(t: storefieldends, i: sc): fe
+    |> spell-eq(source, astart: fstart, aend: fend, bstart: fs, bend: fe): hit
+    |> at64(t: storefieldordinals, i: sc): ord
+    |> if(owner == store and hit == 1)
+        | then -> ord
+        | else |> storefieldslot-walk(source, fstart, fend, store, s: s + 1, storefieldcount, storefieldstores, storefieldordinals, storefieldstarts, storefieldends): r -> r
+
+// Exact `count` metadata spelling. A dotted store-root path whose field
+// segment is exactly this spelling is container metadata (leafkind 5); row
+// fields named count remain reachable only through indexed row paths.
+tor count-metadata-spell { source: string, start: i64, end: i64 } -> i64
+count-metadata-spell = switch()
+| [end - start != 5] -> 0
+| [source[@intCast(start)] != 99] -> 0
+| [source[@intCast(start + 1)] != 111] -> 0
+| [source[@intCast(start + 2)] != 117] -> 0
+| [source[@intCast(start + 3)] != 110] -> 0
+| [source[@intCast(start + 4)] != 116] -> 0
+| default -> 1
+
+// Leaf-resolution walk over the expression table. Capture leaves resolve in
+// the capture namespace; indexed store reads resolve root+field in the store
+// namespace and copy their index tree root out of the leaf row's left slot.
+// Dotted store `.count` metadata arrives from parse as an indistinguishable
+// kind-3 dotted leaf and is reclassified here to kind 5 by exact spelling.
+tor leafresolve-all { source: string, exprcount: i64, expropers: [64]i64, exprlefts: [64]i64, exprleafkinds: [64]i64, exprleafstarts: [64]i64, exprleafends: [64]i64, capcount: i64, capnamestarts: [32]i64, capnameends: [32]i64, seedcount: i64, seedcaptures: [64]i64, seedordinals: [64]i64, seedfieldstarts: [64]i64, seedfieldends: [64]i64, storecount: i64, storenamestarts: [16]i64, storenameends: [16]i64, storefieldcount: i64, storefieldstores: [64]i64, storefieldordinals: [64]i64, storefieldstarts: [64]i64, storefieldends: [64]i64 } -> { roots: [64]i64, slots: [64]i64, kinds: [64]i64, indexexprs: [64]i64 }
 leafresolve-all = neg64j(): zr
     |> neg64j(): zs
-    |> capture { roots: zr, slots: zs }
+    |> neg64j(): zi
+    |> capture { roots: zr, slots: zs, kinds: exprleafkinds, indexexprs: zi }
     ! as a |> for(0..64)
         ! each eu |> pass64(n: @as(i64, @intCast(eu))): e
             |> at64(t: exprleafkinds, i: e): lk
             |> at64(t: exprleafstarts, i: e): ls
             |> at64(t: exprleafends, i: e): le
+            |> at64(t: exprlefts, i: e): xl
             |> path-resolve(source, pstart: ls, pend: le, capcount, capnamestarts, capnameends, seedcount, seedcaptures, seedordinals, seedfieldstarts, seedfieldends): pr
-            |> pass64(n: if(lk == 3 and ls >= 0 and e < exprcount) 1 else 0): fit
-            |> set64j(xs: a.roots, index: e, value: if(fit == 1) pr.root else -1): roots2
-            |> set64j(xs: a.slots, index: e, value: if(fit == 1) pr.slot else -1): slots2
-            |> captured { roots: roots2, slots: slots2 }
-    | captured r -> { r.roots, r.slots }
+            |> root-end-walk(source, i: ls, end: le): rootend
+            |> storeroot-walk(source, rootstart: ls, rootend, j: 0, storecount, storenamestarts, storenameends): srow
+            |> path-dot-walk(source, i: ls, end: le): dot
+            |> storefieldslot-walk(source, fstart: dot + 1, fend: le, store: srow, s: 0, storefieldcount, storefieldstores, storefieldordinals, storefieldstarts, storefieldends): sslot
+            |> count-metadata-spell(source, start: dot + 1, end: le): iscountmeta
+            |> pass64(n: if(e < exprcount and ls >= 0) 1 else 0): live
+            |> pass64(n: if(live == 1 and lk == 3 and pr.root >= 0) 1 else 0): capfit
+            |> pass64(n: if(live == 1 and lk == 3 and pr.root < 0 and srow >= 0 and iscountmeta == 1) 1 else 0): metafit
+            |> pass64(n: if(live == 1 and lk == 4 and srow >= 0) 1 else 0): idxfit
+            |> pass64(n: if(capfit == 1) pr.root else capcount + srow): rootv0
+            |> pass64(n: if(capfit + metafit + idxfit == 0) -1 else rootv0): rootv
+            |> pass64(n: if(capfit == 1) pr.slot else if(idxfit == 1) sslot else -1): slotv
+            |> pass64(n: if(metafit == 1) 5 else lk): kindv
+            |> pass64(n: if(idxfit == 1) xl else -1): indexv
+            |> set64j(xs: a.roots, index: e, value: rootv): roots2
+            |> set64j(xs: a.slots, index: e, value: slotv): slots2
+            |> set64j(xs: a.kinds, index: e, value: kindv): kinds2
+            |> set64j(xs: a.indexexprs, index: e, value: indexv): indexexprs2
+            |> captured { roots: roots2, slots: slots2, kinds: kinds2, indexexprs: indexexprs2 }
+    | captured r -> { r.roots, r.slots, r.kinds, r.indexexprs }
 
 // Write-path slot walk: every write row's field segment resolves to its
 // written-order slot inside the already-resolved root capture.
@@ -758,6 +806,60 @@ stateroot-assemble = zero32j(): zf
             |> captured { fieldcounts: fc2, seedexprrows: se2, seen: seen2 }
     | captured r -> { r.fieldcounts, r.seedexprrows }
 
+// Integer interpretation of one exact digit span. Store construction carries
+// the capacity literal as source evidence; execution projection owns the
+// digit interpretation here rather than synthesizing capacity elsewhere.
+tor storecap-digit-walk { source: string, i: i64, end: i64, acc: i64 } -> i64
+storecap-digit-walk = switch()
+| [i >= end] -> acc
+| default |> pass64(n: @as(i64, @intCast(source[@intCast(i)])) - 48): d
+    |> storecap-digit-walk(source, i: i + 1, end, acc: acc * 10 + d): r -> r
+
+// Count field declarations owned by one store row.
+tor storefield-count-walk { store: i64, i: i64, storefieldcount: i64, storefieldstores: [64]i64, acc: i64 } -> i64
+storefield-count-walk = switch()
+| [i >= storefieldcount or i >= 64] -> acc
+| default |> cap64(n: i): ic
+    |> at64(t: storefieldstores, i: ic): owner
+    |> pass64(n: if(owner == store) 1 else 0): hit
+    |> storefield-count-walk(store, i: i + 1, storefieldcount, storefieldstores, acc: acc + hit): r -> r
+
+// Unify program-static capture roots with store roots. Captures occupy the
+// first capcount slots; stores follow in declaration order and therefore keep
+// the same dense cell-base discipline the evaluator already uses.
+tor store-root-overlay { source: string, capcount: i64, capfieldcounts: [32]i64, capseedexprs: [32]i64, storecount: i64, storecapstarts: [16]i64, storecapends: [16]i64, storefieldcount: i64, storefieldstores: [64]i64 } -> { staterootcount: i64, staterootnodes: [32]i64, staterootkinds: [32]i64, storecapacities: [32]i64, staterootfieldcounts: [32]i64, staterootseedexprs: [32]i64 }
+store-root-overlay = zero32j(): zn
+    |> zero32j(): zk
+    |> zero32j(): zc
+    |> zero32j(): zf
+    |> neg32j(): zs
+    |> capture { staterootnodes: zn, staterootkinds: zk, storecapacities: zc, staterootfieldcounts: zf, staterootseedexprs: zs }
+    ! as a |> for(0..32)
+        ! each ru |> pass64(n: @as(i64, @intCast(ru))): r
+            |> pass64(n: if(r < capcount) 1 else 0): iscap
+            |> pass64(n: if(r >= capcount and r < capcount + storecount) 1 else 0): isstore
+            |> pass64(n: r - capcount): sraw
+            |> pass64(n: if(sraw < 0) 0 else sraw): spos
+            |> pass64(n: if(spos > 15) 15 else spos): s16
+            |> at16(t: storecapstarts, i: @as(i32, @intCast(s16))): cs
+            |> at16(t: storecapends, i: @as(i32, @intCast(s16))): ce
+            |> storecap-digit-walk(source, i: cs, end: ce, acc: 0): capv
+            |> storefield-count-walk(store: spos, i: 0, storefieldcount, storefieldstores, acc: 0): sfc
+            |> cap32(n: r): rc
+            |> at32(t: capfieldcounts, i: rc): cfc
+            |> at32(t: capseedexprs, i: rc): cseed
+            |> pass64(n: iscap + isstore): valid
+            |> pass64(n: if(iscap == 1) 1 else 2 * isstore): kindv
+            |> pass64(n: if(iscap == 1) cfc else sfc * isstore): fcv
+            |> pass64(n: if(iscap == 1) cseed else -1): seedv
+            |> set32j(xs: a.staterootnodes, index: r, value: -2 * valid): nodes2
+            |> set32j(xs: a.staterootkinds, index: r, value: kindv): kinds2
+            |> set32j(xs: a.storecapacities, index: r, value: capv * isstore): caps2
+            |> set32j(xs: a.staterootfieldcounts, index: r, value: fcv): fields2
+            |> set32j(xs: a.staterootseedexprs, index: r, value: seedv): seeds2
+            |> captured { staterootnodes: nodes2, staterootkinds: kinds2, storecapacities: caps2, staterootfieldcounts: fields2, staterootseedexprs: seeds2 }
+    | captured r -> { staterootcount: capcount + storecount, r.staterootnodes, r.staterootkinds, r.storecapacities, r.staterootfieldcounts, r.staterootseedexprs }
+
 // Invocation-argument capture reads are expression evidence too, even though
 // capture/store extraction only expressionizes seed/write/control interiors.
 // Project each kind-3 argument value as one capture-read leaf row, preserving
@@ -782,19 +884,102 @@ append-arg-capture-leaves = neg64j(): nidx
             |> captured { exprcount: a.exprcount + fit, expropers: xo2, exprlefts: xl2, exprrights: xr2, exprleafkinds: xk2, exprleafstarts: xs2, exprleafends: xe2, a.exprleafindexexprs }
     | captured r -> { r.exprcount, r.expropers, r.exprlefts, r.exprrights, r.exprleafkinds, r.exprleafstarts, r.exprleafends, r.exprleafindexexprs }
 
+tor maxwriteblock-walk { i: i64, writecount: i64, writeblocks: [64]i64, acc: i64 } -> i64
+maxwriteblock-walk = switch()
+| [i >= writecount or i >= 64] -> acc
+| default |> cap64(n: i): ic
+    |> at64(t: writeblocks, i: ic): b
+    |> pass64(n: if(b > acc) b else acc): next
+    |> maxwriteblock-walk(i: i + 1, writecount, writeblocks, acc: next): r -> r
+
+// Merge capture writes, insert-field rows, and indexed stored writes into the
+// unified execution write table. Selection is by exact source position, so
+// rows remain scan-ordered across the three input surfaces while each block's
+// rows stay contiguous. Block ids are re-based into one global namespace:
+// capture blocks first, then one block per insertion item, then stored-write
+// blocks. Roots are unified state roots (captures first, stores after).
+tor merge-write-rows { source: string, capcount: i64, capturewritecount: i64, capturewriteordinals: [64]i64, capturewriteroots: [64]i64, capturewritepathstarts: [64]i64, capturewritepathslots: [64]i64, capturewriterhsexprs: [64]i64, capturewriteblocks: [64]i64, insertcount: i64, insertfieldcount: i64, insertfieldinserts: [64]i64, insertfieldordinals: [64]i64, insertfieldstarts: [64]i64, insertfieldexprs: [64]i64, insertstores: [16]i64, storewritecount: i64, storewriteordinals: [64]i64, storewriteroots: [64]i64, storewritepathstarts: [64]i64, storewritepathends: [64]i64, storewriteindexexprs: [64]i64, storewriterhsexprs: [64]i64, storewriteblocks: [64]i64, storefieldcount: i64, storefieldstores: [64]i64, storefieldordinals: [64]i64, storefieldstarts: [64]i64, storefieldends: [64]i64 } -> { writecount: i64, writenodes: [64]i64, writeordinals: [64]i64, writeroots: [64]i64, writepathkinds: [64]i64, writepathslots: [64]i64, writeindexexprs: [64]i64, writerhsexprs: [64]i64, writeblocks: [64]i64 }
+merge-write-rows = maxwriteblock-walk(i: 0, writecount: capturewritecount, writeblocks: capturewriteblocks, acc: -1): maxcapblock
+    |> pass64(n: maxcapblock + 1): insertbase
+    |> pass64(n: insertbase + insertcount): storebase
+    |> neg64j(): wn0
+    |> zero64j(): wo0
+    |> zero64j(): wr0
+    |> zero64j(): wpk0
+    |> zero64j(): wps0
+    |> neg64j(): wi0
+    |> zero64j(): wrhs0
+    |> zero64j(): wb0
+    |> capture { writecount: 0[i64], ccur: 0[i64], icur: 0[i64], scur: 0[i64], writenodes: wn0, writeordinals: wo0, writeroots: wr0, writepathkinds: wpk0, writepathslots: wps0, writeindexexprs: wi0, writerhsexprs: wrhs0, writeblocks: wb0 }
+    ! as a |> for(0..64)
+        ! each mu |> cap64(n: a.ccur): cc
+            |> cap64(n: a.icur): ic
+            |> cap64(n: a.scur): sc
+            |> pass64(n: if(a.ccur < capturewritecount) 1 else 0): cvalid
+            |> pass64(n: if(a.icur < insertfieldcount) 1 else 0): ivalid
+            |> pass64(n: if(a.scur < storewritecount) 1 else 0): svalid
+            |> at64(t: capturewritepathstarts, i: cc): cpos
+            |> at64(t: insertfieldstarts, i: ic): ipos
+            |> at64(t: storewritepathstarts, i: sc): spos
+            |> pass64(n: if(cvalid == 1 and (ivalid == 0 or cpos < ipos) and (svalid == 0 or cpos < spos)) 1 else 0): choosec
+            |> pass64(n: if(choosec == 0 and ivalid == 1 and (svalid == 0 or ipos < spos)) 1 else 0): choosei
+            |> pass64(n: if(choosec == 0 and choosei == 0 and svalid == 1) 1 else 0): chooses
+            |> pass64(n: choosec + choosei + chooses): chosen
+            |> at64(t: capturewriteordinals, i: cc): cord
+            |> at64(t: capturewriteroots, i: cc): croot
+            |> at64(t: capturewritepathslots, i: cc): cslot
+            |> at64(t: capturewriterhsexprs, i: cc): crhs
+            |> at64(t: capturewriteblocks, i: cc): cblock
+            |> at64(t: insertfieldinserts, i: ic): iinsert
+            |> at64(t: insertfieldordinals, i: ic): iord
+            |> at64(t: insertfieldexprs, i: ic): irhs
+            |> at16(t: insertstores, i: iinsert): istore
+            |> at64(t: storewriteordinals, i: sc): sord
+            |> at64(t: storewriteroots, i: sc): sroot
+            |> at64(t: storewritepathends, i: sc): spend
+            |> at64(t: storewriteindexexprs, i: sc): sidx
+            |> at64(t: storewriterhsexprs, i: sc): srhs
+            |> at64(t: storewriteblocks, i: sc): sblock
+            |> path-dot-walk(source, i: spos, end: spend): sdot
+            |> storefieldslot-walk(source, fstart: sdot + 1, fend: spend, store: sroot, s: 0, storefieldcount, storefieldstores, storefieldordinals, storefieldstarts, storefieldends): sslot
+            |> pass64(n: if(choosec == 1) cord else if(choosei == 1) iord else sord): ordv
+            |> pass64(n: if(choosec == 1) croot else if(choosei == 1) capcount + istore else capcount + sroot): rootv
+            |> pass64(n: if(choosec == 1) 1 else if(choosei == 1) 3 else 2): kindv
+            |> pass64(n: if(choosec == 1) cslot else if(choosei == 1) iord else sslot): slotv
+            |> pass64(n: if(chooses == 1) sidx else -1): indexv
+            |> pass64(n: if(choosec == 1) crhs else if(choosei == 1) irhs else srhs): rhsv
+            |> pass64(n: if(choosec == 1) cblock else if(choosei == 1) insertbase + iinsert else storebase + sblock): blockv
+            |> cap64(n: a.writecount): row
+            |> pass64(n: if(chosen == 1 and a.writecount < 64) 1 else 0): fit
+            |> set64j(xs: a.writeordinals, index: row, value: a.writeordinals[@as(usize, @intCast(row))] * (1 - fit) + ordv * fit): ordinals2
+            |> set64j(xs: a.writeroots, index: row, value: a.writeroots[@as(usize, @intCast(row))] * (1 - fit) + rootv * fit): roots2
+            |> set64j(xs: a.writepathkinds, index: row, value: a.writepathkinds[@as(usize, @intCast(row))] * (1 - fit) + kindv * fit): kinds2
+            |> set64j(xs: a.writepathslots, index: row, value: a.writepathslots[@as(usize, @intCast(row))] * (1 - fit) + slotv * fit): slots2
+            |> set64j(xs: a.writeindexexprs, index: row, value: a.writeindexexprs[@as(usize, @intCast(row))] * (1 - fit) + indexv * fit): indexes2
+            |> set64j(xs: a.writerhsexprs, index: row, value: a.writerhsexprs[@as(usize, @intCast(row))] * (1 - fit) + rhsv * fit): rhss2
+            |> set64j(xs: a.writeblocks, index: row, value: a.writeblocks[@as(usize, @intCast(row))] * (1 - fit) + blockv * fit): blocks2
+            |> captured {
+                writecount: a.writecount + chosen,
+                ccur: a.ccur + choosec,
+                icur: a.icur + choosei,
+                scur: a.scur + chooses,
+                a.writenodes,
+                writeordinals: ordinals2,
+                writeroots: roots2,
+                writepathkinds: kinds2,
+                writepathslots: slots2,
+                writeindexexprs: indexes2,
+                writerhsexprs: rhss2,
+                writeblocks: blocks2
+            }
+    | captured r -> { r.writecount, r.writenodes, r.writeordinals, r.writeroots, r.writepathkinds, r.writepathslots, r.writeindexexprs, r.writerhsexprs, r.writeblocks }
+
 pub tor lowerexecution { source: string, mode: i64 } -> { staterootcount: i64, staterootnodes: [32]i64, staterootkinds: [32]i64, storecapacities: [32]i64, staterootfieldcounts: [32]i64, staterootseedexprs: [32]i64, exprcount: i64, expropers: [64]i64, exprlefts: [64]i64, exprrights: [64]i64, exprleafkinds: [64]i64, exprleafstarts: [64]i64, exprleafends: [64]i64, exprleafroots: [64]i64, exprleafslots: [64]i64, exprleafindexexprs: [64]i64, writecount: i64, writenodes: [64]i64, writeordinals: [64]i64, writeroots: [64]i64, writepathkinds: [64]i64, writepathslots: [64]i64, writeindexexprs: [64]i64, writerhsexprs: [64]i64, writeblocks: [64]i64 }
 lowerexecution = lower(source, mode): l
-    |> zero32j(): z32
-    |> neg64j(): n64
     |> append-arg-capture-leaves(source, l.argcount, l.argvaluekinds, l.argvaluestarts, l.argvalueends, l.exprcount, l.expropers, l.exprlefts, l.exprrights, l.exprleafkinds, l.exprleafstarts, l.exprleafends): ax
-    |> leafresolve-all(source, ax.exprcount, ax.exprleafkinds, ax.exprleafstarts, ax.exprleafends, l.capcount, l.capnamestarts, l.capnameends, l.seedcount, l.seedcaptures, l.seedordinals, l.seedfieldstarts, l.seedfieldends): leaves
+    |> leafresolve-all(source, ax.exprcount, ax.expropers, ax.exprlefts, ax.exprleafkinds, ax.exprleafstarts, ax.exprleafends, l.capcount, l.capnamestarts, l.capnameends, l.seedcount, l.seedcaptures, l.seedordinals, l.seedfieldstarts, l.seedfieldends, l.storecount, l.storenamestarts, l.storenameends, l.storefieldcount, l.storefieldstores, l.storefieldordinals, l.storefieldstarts, l.storefieldends): leaves
     |> writeslot-all(source, l.writecount, l.writepathstarts, l.writepathends, l.writeroots, l.seedcount, l.seedcaptures, l.seedordinals, l.seedfieldstarts, l.seedfieldends): wslots
+    |> merge-write-rows(source, l.capcount, capturewritecount: l.writecount, capturewriteordinals: l.writeordinals, capturewriteroots: l.writeroots, capturewritepathstarts: l.writepathstarts, capturewritepathslots: wslots, capturewriterhsexprs: l.writerhsexprs, capturewriteblocks: l.writeblocks, l.insertcount, l.insertfieldcount, l.insertfieldinserts, l.insertfieldordinals, l.insertfieldstarts, l.insertfieldexprs, l.insertstores, l.storewritecount, l.storewriteordinals, l.storewriteroots, l.storewritepathstarts, l.storewritepathends, l.storewriteindexexprs, l.storewriterhsexprs, l.storewriteblocks, l.storefieldcount, l.storefieldstores, l.storefieldordinals, l.storefieldstarts, l.storefieldends): mw
     |> stateroot-assemble(l.capcount, l.seedcount, l.seedcaptures, l.seedordinals, l.seedexprs): roots
-    |> capture { staterootnodes: z32, staterootkinds: z32 }
-    ! as a |> for(0..32)
-        ! each ru |> pass64(n: @as(i64, @intCast(ru))): r
-            |> pass64(n: if(r < l.capcount) 1 else 0): fit
-            |> set32j(xs: a.staterootnodes, index: r, value: -2 * fit): nodes2
-            |> set32j(xs: a.staterootkinds, index: r, value: fit): kinds2
-            |> captured { staterootnodes: nodes2, staterootkinds: kinds2 }
-    | captured sr -> { staterootcount: l.capcount, sr.staterootnodes, sr.staterootkinds, storecapacities: z32, staterootfieldcounts: roots.fieldcounts, staterootseedexprs: roots.seedexprrows, ax.exprcount, ax.expropers, ax.exprlefts, ax.exprrights, ax.exprleafkinds, ax.exprleafstarts, ax.exprleafends, exprleafroots: leaves.roots, exprleafslots: leaves.slots, ax.exprleafindexexprs, l.writecount, writenodes: n64, l.writeordinals, l.writeroots, l.writepathkinds, writepathslots: wslots, writeindexexprs: n64, l.writerhsexprs, l.writeblocks }
+    |> store-root-overlay(source, l.capcount, capfieldcounts: roots.fieldcounts, capseedexprs: roots.seedexprrows, l.storecount, l.storecapstarts, l.storecapends, l.storefieldcount, l.storefieldstores): sr
+    |> pass64(n: sr.staterootcount): rootcount -> { staterootcount: rootcount, sr.staterootnodes, sr.staterootkinds, sr.storecapacities, sr.staterootfieldcounts, sr.staterootseedexprs, ax.exprcount, ax.expropers, ax.exprlefts, ax.exprrights, exprleafkinds: leaves.kinds, ax.exprleafstarts, ax.exprleafends, exprleafroots: leaves.roots, exprleafslots: leaves.slots, exprleafindexexprs: leaves.indexexprs, mw.writecount, mw.writenodes, mw.writeordinals, mw.writeroots, mw.writepathkinds, mw.writepathslots, mw.writeindexexprs, mw.writerhsexprs, mw.writeblocks }
