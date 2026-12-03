@@ -25,3 +25,13 @@ before the loop read correctly throughout — store state written inside
 long-running control does not stably read back. Neither gap is routed
 around: both are pinned red-first and the end-to-end oracle stays red
 until the evaluator is fixed.
+
+A third measured topology gap layers on both (2026-12-05, same lane):
+splitting the fused build+consume loop into a narrow build loop whose
+done arm chains the wide consumer loop is refused at contract derivation
+with driver class 23 before any evaluation — control loops chained off
+another loop's done arm are unsupported topology today. The fused loop
+is therefore the only currently-derivable shape for build-then-consume
+in one activation, and it is exactly the shape the first two gaps
+corrupt. The day3 vertical is blocked on the conjunction, not on any
+one seam.
