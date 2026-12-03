@@ -1327,49 +1327,63 @@ node-for-arm = switch()
 // instance keyed activationless because terminal control completion is the
 // continuation being dispatched.
 tor append-control-print { printarm: i64, printgo: i64, controlfail: i64, controlfailkey: i64, source: string, captext: string, capcount: i64, capnamestarts: [8]i64, capnameends: [8]i64, capfieldbase: [8]i64, capfieldcounts: [8]i64, capfieldtext: string, fieldnamestarts: [8]i64, fieldnameends: [8]i64, nodecount: i64, nodearms: [64]i64, nodeverbstarts: [64]i64, nodeverbends: [64]i64, argcount: i64, argnodes: [64]i64, argvaluekinds: [64]i64, argvaluestarts: [64]i64, argvalueends: [64]i64, arglabelstarts: [64]i64, arglabelends: [64]i64, exprcount: i64, expropers: [256]i64, exprlefts: [256]i64, exprrights: [256]i64, exprleafkinds: [256]i64, exprleafstarts: [256]i64, exprleafends: [256]i64, exprleafroots: [256]i64, exprleafslots: [256]i64, exprleafindexexprs: [256]i64, cells: [1024]i64, cellbases: [32]i64, seeded: [32]i64, storecounts: [32]i64, staterootcount: i64, staterootkinds: [32]i64, storecapacities: [32]i64, staterootfieldcounts: [32]i64, dispatchcount: i64, dispatchnodes: [64]i64, dispatchcaps: [64]i64, dispatchactivations: [64]i64, dargcount: i64, dargdispatch: [64]i64, dargfieldrows: [64]i64, dargkinds: [64]i64, dargdenotations: [64]i64, dargaccessbasedenotations: [64]i64, dargaccessfieldstarts: [64]i64, dargaccessfieldends: [64]i64, dargaccessfieldcounts: [64]i64, failurecount: i64, failurenodes: [64]i64, failureclasses: [64]i64, failureactivations: [64]i64 } -> { dispatchcount: i64, dispatchnodes: [64]i64, dispatchcaps: [64]i64, dispatchactivations: [64]i64, dargcount: i64, dargdispatch: [64]i64, dargfieldrows: [64]i64, dargkinds: [64]i64, dargdenotations: [64]i64, dargaccessbasedenotations: [64]i64, dargaccessfieldstarts: [64]i64, dargaccessfieldends: [64]i64, dargaccessfieldcounts: [64]i64, failurecount: i64, failurenodes: [64]i64, failureclasses: [64]i64, failureactivations: [64]i64 }
-append-control-print = node-for-arm(arm: printarm, row: 0, nodecount, nodearms): printnode
-    |> cap64(n: printnode): pnc
-    |> at64(t: nodeverbstarts, i: pnc): vstart
-    |> at64(t: nodeverbends, i: pnc): vend
-    |> cap-resolve(source, captext, vstart, vend, c: 0, capcount, capnamestarts, capnameends): caprow
-    |> cap8v(n: caprow): caprowclamp
-    |> arg-base-for(ri: printnode, i: 0, argcount, argnodes): argbase
-    |> cap64(n: argbase): abc
-    |> at64(t: argvaluestarts, i: abc): valstart
-    |> at64(t: argvalueends, i: abc): valend
-    |> at64(t: arglabelstarts, i: abc): labstart
-    |> at64(t: arglabelends, i: abc): labend
-    |> exprrow-span-walk(row: 0, start: valstart, end: valend, exprcount, exprleafkinds, exprleafstarts, exprleafends): exprrow
-    |> eval-expr-bound(row: exprrow, depth: 0, source, cells, cellbases, seeded, storecounts, staterootcount, staterootkinds, storecapacities, staterootfieldcounts, expropers, exprlefts, exprrights, exprleafkinds, exprleafstarts, exprleafends, exprleafroots, exprleafslots, exprleafindexexprs, bind1start: -1, bind1end: -1, bind1value: 0, bind2start: -1, bind2end: -1, bind2value: 0): valuev
-    |> at8(t: capfieldbase, i: caprowclamp): fbase
-    |> at8(t: capfieldcounts, i: caprowclamp): fcount
-    |> field-resolve(source, capfieldtext, lstart: labstart, lend: labend, base: fbase, count: fcount, f: 0, fieldnamestarts, fieldnameends): fieldrow
-    |> pass64(n: if(printnode < 0 or caprow < 0) 1 else 0): capfailraw
-    |> pass64(n: if(capfailraw != 0) 1 else if(fieldrow < 0) 3 else valuev.fail): printfail0
-    |> pass64(n: if(controlfail != 0) controlfail else printfail0): printfail
-    |> pass64(n: if(printfail == 0) 1 else 0): clean
-    |> pass64(n: printgo * clean): dispfit
-    |> pass64(n: if(controlfail != 0 or (printgo == 1 and printfail != 0)) 1 else 0): failfit
-    |> pass64(n: if(controlfail != 0) controlfailkey else -1): failkey
-    |> pass64(n: if(controlfail != 0) -1 else printnode): failnode
-    |> cap64(n: dispatchcount): di
-    |> cap64(n: dargcount): da
-    |> cap64(n: failurecount): fr
-    |> set64c(xs: dispatchnodes, index: di, value: printnode): dn2
-    |> set64c(xs: dispatchcaps, index: di, value: caprow): dc2
-    |> set64c(xs: dispatchactivations, index: di, value: -1): dact2
-    |> set64c(xs: dargdispatch, index: da, value: dispatchcount): dd2
-    |> set64c(xs: dargfieldrows, index: da, value: fieldrow): df2
-    |> set64c(xs: dargkinds, index: da, value: 1): dk2
-    |> set64c(xs: dargdenotations, index: da, valuev.value): dden2
-    |> set64c(xs: dargaccessbasedenotations, index: da, value: -1): dab2
-    |> set64c(xs: dargaccessfieldstarts, index: da, value: -1): das2
-    |> set64c(xs: dargaccessfieldends, index: da, value: -1): dae2
-    |> set64c(xs: dargaccessfieldcounts, index: da, value: 0): dac2
-    |> set64c(xs: failurenodes, index: fr, value: failnode): fn2
-    |> set64c(xs: failureclasses, index: fr, value: printfail): fc2
-    |> set64c(xs: failureactivations, index: fr, value: failkey): fa2
-    |> pass64(n: failurecount + failfit): outfailurecount -> { dispatchcount: dispatchcount + dispfit, dispatchnodes: dn2, dispatchcaps: dc2, dispatchactivations: dact2, dargcount: dargcount + dispfit, dargdispatch: dd2, dargfieldrows: df2, dargkinds: dk2, dargdenotations: dden2, dargaccessbasedenotations: dab2, dargaccessfieldstarts: das2, dargaccessfieldends: dae2, dargaccessfieldcounts: dac2, failurecount: outfailurecount, failurenodes: fn2, failureclasses: fc2, failureactivations: fa2 }
+append-control-print = pass64(n: if(controlfail != 0) 1 else 0): cfgo
+    |> cap64(n: failurecount): fr0
+    |> pass64(n: if(controlfail != 0) controlfailkey else -1): cfkeyval
+    |> set64c(xs: failurenodes, index: fr0, value: -1): cfn
+    |> set64c(xs: failureclasses, index: fr0, value: controlfail): cfc
+    |> set64c(xs: failureactivations, index: fr0, value: cfkeyval): cfa
+    |> pass64(n: failurecount + cfgo): cfcount
+    |> capture { dispatchcount, dispatchnodes, dispatchcaps, dispatchactivations, dargcount, dargdispatch, dargfieldrows, dargkinds, dargdenotations, dargaccessbasedenotations, dargaccessfieldstarts, dargaccessfieldends, dargaccessfieldcounts, failurecount: cfcount, failurenodes: cfn, failureclasses: cfc, failureactivations: cfa }
+    ! as a |> for(0..64)
+        ! each rowu |> pass64(n: @as(i64, @intCast(rowu))): row
+            |> cap64(n: row): rc
+            |> at64(t: nodearms, i: rc): rowarm
+            |> pass64(n: if(row < nodecount and rowarm == printarm) printgo else 0): rowgo
+            |> at64(t: nodeverbstarts, i: rc): vstart
+            |> at64(t: nodeverbends, i: rc): vend
+            |> cap-resolve(source, captext, vstart, vend, c: 0, capcount, capnamestarts, capnameends): caprow
+            |> cap8v(n: caprow): caprowclamp
+            |> arg-base-for(ri: row, i: 0, argcount, argnodes): argbase
+            |> cap64(n: argbase): abc
+            |> at64(t: argvaluestarts, i: abc): valstart
+            |> at64(t: argvalueends, i: abc): valend
+            |> at64(t: arglabelstarts, i: abc): labstart
+            |> at64(t: arglabelends, i: abc): labend
+            |> exprrow-span-walk(row: 0, start: valstart, end: valend, exprcount, exprleafkinds, exprleafstarts, exprleafends): exprrow
+            |> eval-expr-bound(row: exprrow, depth: 0, source, cells, cellbases, seeded, storecounts, staterootcount, staterootkinds, storecapacities, staterootfieldcounts, expropers, exprlefts, exprrights, exprleafkinds, exprleafstarts, exprleafends, exprleafroots, exprleafslots, exprleafindexexprs, bind1start: -1, bind1end: -1, bind1value: 0, bind2start: -1, bind2end: -1, bind2value: 0): valuev
+            |> at8(t: capfieldbase, i: caprowclamp): fbase
+            |> at8(t: capfieldcounts, i: caprowclamp): fcount
+            |> field-resolve(source, capfieldtext, lstart: labstart, lend: labend, base: fbase, count: fcount, f: 0, fieldnamestarts, fieldnameends): fieldrow
+            |> pass64(n: if(caprow < 0) 1 else 0): capfailraw
+            |> pass64(n: if(capfailraw != 0) 1 else if(fieldrow < 0) 3 else valuev.fail): printfail
+            |> pass64(n: if(printfail == 0) 1 else 0): clean
+            |> pass64(n: rowgo * clean): dispfit
+            |> pass64(n: if(rowgo == 1 and printfail != 0) 1 else 0): failfit
+            |> cap64(n: a.dispatchcount): di
+            |> cap64(n: a.dargcount): da
+            |> cap64(n: a.failurecount): fr
+            |> captured {
+                dispatchcount: a.dispatchcount + dispfit,
+                dispatchnodes[@as(usize, @intCast(di))]: a.dispatchnodes[@as(usize, @intCast(di))] * (1 - dispfit) + row * dispfit,
+                dispatchcaps[@as(usize, @intCast(di))]: a.dispatchcaps[@as(usize, @intCast(di))] * (1 - dispfit) + caprow * dispfit,
+                dispatchactivations[@as(usize, @intCast(di))]: a.dispatchactivations[@as(usize, @intCast(di))] * (1 - dispfit) + -1 * dispfit,
+                dargcount: a.dargcount + dispfit,
+                dargdispatch[@as(usize, @intCast(da))]: a.dargdispatch[@as(usize, @intCast(da))] * (1 - dispfit) + a.dispatchcount * dispfit,
+                dargfieldrows[@as(usize, @intCast(da))]: a.dargfieldrows[@as(usize, @intCast(da))] * (1 - dispfit) + fieldrow * dispfit,
+                dargkinds[@as(usize, @intCast(da))]: a.dargkinds[@as(usize, @intCast(da))] * (1 - dispfit) + 1 * dispfit,
+                dargdenotations[@as(usize, @intCast(da))]: a.dargdenotations[@as(usize, @intCast(da))] * (1 - dispfit) + valuev.value * dispfit,
+                dargaccessbasedenotations[@as(usize, @intCast(da))]: a.dargaccessbasedenotations[@as(usize, @intCast(da))] * (1 - dispfit) + -1 * dispfit,
+                dargaccessfieldstarts[@as(usize, @intCast(da))]: a.dargaccessfieldstarts[@as(usize, @intCast(da))] * (1 - dispfit) + -1 * dispfit,
+                dargaccessfieldends[@as(usize, @intCast(da))]: a.dargaccessfieldends[@as(usize, @intCast(da))] * (1 - dispfit) + -1 * dispfit,
+                dargaccessfieldcounts[@as(usize, @intCast(da))]: a.dargaccessfieldcounts[@as(usize, @intCast(da))] * (1 - dispfit) + 0 * dispfit,
+                failurecount: a.failurecount + failfit,
+                failurenodes[@as(usize, @intCast(fr))]: a.failurenodes[@as(usize, @intCast(fr))] * (1 - failfit) + row * failfit,
+                failureclasses[@as(usize, @intCast(fr))]: a.failureclasses[@as(usize, @intCast(fr))] * (1 - failfit) + printfail * failfit,
+                failureactivations[@as(usize, @intCast(fr))]: a.failureactivations[@as(usize, @intCast(fr))] * (1 - failfit) + -1 * failfit
+            }
+    | captured r -> { r.dispatchcount, r.dispatchnodes, r.dispatchcaps, r.dispatchactivations, r.dargcount, r.dargdispatch, r.dargfieldrows, r.dargkinds, r.dargdenotations, r.dargaccessbasedenotations, r.dargaccessfieldstarts, r.dargaccessfieldends, r.dargaccessfieldcounts, r.failurecount, r.failurenodes, r.failureclasses, r.failureactivations }
+
 // Evaluate one source turn into the flat dispatch-decision record. The scan
 // iterates the instance schedule — (static node, activation generation)
 // pairs in evaluator-owned dispatch-decision order — never the static

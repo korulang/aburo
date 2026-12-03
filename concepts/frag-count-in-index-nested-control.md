@@ -125,3 +125,42 @@ itself — chained/multi overwrite captured blocks in wide-loop default
 arms — not to rows, not to initializers, not to iteration count. The
 truncated print chain is itself anomalous (later prints missing) and may
 be the same seam or a neighbouring one; unpinned.
+
+CORRECTED 2026-12-06 (lane arm-write-walk-fix, base c459f24): the
+"overwrite snapshot shape red seam" was never a write defect at all —
+it was witness-channel truncation, and the prior lane's localization
+("corruption localizes to the snapshot overwrite-block shape itself")
+was inference from a broken measurement channel, not measurement.
+Inversion probes decisive: with print order reversed (ev.p4 printed
+FIRST), pin-shape writes all land correctly — literal write ev.p4: 7
+reads back 7 in both block positions, store-read write ev.p4:
+powers[4].value reads back 16 — across single-block multi-write AND
+chained-block shapes. exec-arm-write-walk, merge-write-rows block-id
+assignment, and capture-write application are exonerated end to end;
+first-write-lands evidence was an artifact of only the first chained
+print ever executing. Root cause: append-control-print in
+src/evaluator.k emitted exactly ONE terminal-control print dispatch —
+node-for-arm resolves only the first invocation node of the done arm —
+so chained print-int invocations past the first never minted dispatch
+rows (inv=2 against 3 prints + stream). Fix: the emission iterates all
+node rows of the print arm in a capture/for accumulation loop with
+scan-loop-style conditional index writes. Post-fix evidence: pin
+shapes print full chains (48/16/x, inv=4); scan_probe guards fire and
+persist through k=129 with traffic=1220 (was k30+ dead, traffic=0);
+count_in_index_pin 24 and pin_rows34 48 controls green verbatim.
+
+NEWLY EXPOSED SEAM (was masked by the witness channel): re-evaluation
+rounds re-apply arm inserts cumulatively. Decisive arithmetic
+progression, one compile (probe_count.k): powers.count printed once at
+done reads 5 (honest); printed three times chained reads 5, 10, 15 —
+each membrane receipt triggers a re-evaluation round and each round
+re-applies every insert. Count leaves read storecounts[root] directly
+(eval-expr-bound leafkind 5), so the corruption is real row
+duplication, not resolution. Capture overwrites multiply too:
+scan_probe traffic=1220 against honest ~122 with 10 print receipts.
+Within round 1 all state is honest. The seam is re-evaluation replay
+semantics in the streaming driver/evaluator state threading — whether
+re-evaluation is meant to replay deterministically from a fixed
+baseline or dedupe write application by generation key — unlocalized,
+next lane's root question. pin_bareleaf stays red only on this seam:
+prints 48/16/15 against verdict receipts[3]==5.
