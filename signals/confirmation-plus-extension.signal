@@ -1,0 +1,6 @@
+name: confirmation-plus-extension
+kind: inferred
+shape: categorical
+face: in
+membrane: true
+note: an executable result confirmed an existing belief while widening its scope or sharpening a consequence without contradicting the belief
