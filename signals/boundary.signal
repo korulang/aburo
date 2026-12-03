@@ -1,0 +1,6 @@
+name: boundary
+kind: inferred
+shape: categorical
+face: in
+membrane: true
+note: a measured ownership boundary separates what one seam can express from what another seam must provide

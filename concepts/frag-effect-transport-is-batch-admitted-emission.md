@@ -82,3 +82,15 @@ separate reentrant/streaming design fork.
 Evolved 2026-12-03 by the permanent boundary-oracle lane: fixed-width overflow has seam-specific shapes that must not be collapsed into one vocabulary. A single invocation batch beyond 32 deliveries is substrate emission panic before admission; cumulative delivery evidence beyond 32 across admitted batches is driver admission class 6; the canonical two-handler topology fed 32 deliveries would need 66 rows and is evaluator schedule-capacity failure before positive handler dispatch. Driver receipt class 2 is real seam defense but is not reachable in that ruled topology without corrupt evaluator schedule evidence, because receipt rows are one per schedule instance under the same 64-row width. An oracle that labels the substrate panic shape as driver class 6 — or expects class 2 merely because 66 logical receipts were described — is measuring the wrong seam.
 
 Evolved 2026-12-03 by the streaming-transport design probe: the previously unpinned reentrant/incremental fork now has a ruled recommendation, not an implementation. Post-sample transport should be synchronous in-invocation incremental admission through an invocation-scoped delivery sink, not pull/step, transparent paging, a larger closed batch, threads, or producer-frame suspension. The earlier rejection of pull/step stands; the sharpening is that no coroutine substrate is needed for yield-only interleaving because the producer frame remains on the ordinary synchronous call stack while the emission callback admits and dispatches. Terminal closure authority is unchanged — only the terminal receipt closes the stream — but synchronous admission strengthens ordering because every pre-terminal activation completes before that receipt can exist. The width removal is not substrate-only: evaluator/driver stream cursors, stable generation keys, and retirement of completed generation-local evidence are required, or the hard wall merely moves from delivery rows to activation/receipt history. Cancellation and budgets remain a separate control-plane obligation and are not discharged by the width architecture.
+
+Evolved 2026-12-03 by the ST02/ST03 red-first probe: the pure-.k driver
+trampoline boundary is a measured substrate surface gap before any streaming
+driver integration can be honestly green. `std/runtime:DeliveryAdmissionSink`
+is nameable as a pure-.k type, but no pure-.k construction of the sink is
+currently available: the minimal probe reaches emitted-Zig type checking and
+fails at the first field with `expected type '*anyopaque', found
+'comptime_int'` for `ctx`. The native function-pointer `admit` half is still
+unmeasured behind that first refusal and must not be guessed. Faking either
+half in Aburo-side Zig would violate the architecture: the smallest honest
+fix is a substrate/runtime entry-point or callback projection that lets pure
+`.k` register driver-owned admission state and logic explicitly.

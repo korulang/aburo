@@ -1,0 +1,53 @@
+// Host producer fixture for the ST03 streaming-transport oracle. Target-native
+// because initial effect production is a host/resource verb surface in this
+// slice. It emits forty plain-int line deliveries synchronously in one
+// invocation and terminates done 900.
+const std = @import("std");
+
+~pub tor input-lines-40 { }
+! line i64
+| done i64
+
+~proc input-lines-40|zig {
+    line(4000);
+    line(4001);
+    line(4002);
+    line(4003);
+    line(4004);
+    line(4005);
+    line(4006);
+    line(4007);
+    line(4008);
+    line(4009);
+    line(4010);
+    line(4011);
+    line(4012);
+    line(4013);
+    line(4014);
+    line(4015);
+    line(4016);
+    line(4017);
+    line(4018);
+    line(4019);
+    line(4020);
+    line(4021);
+    line(4022);
+    line(4023);
+    line(4024);
+    line(4025);
+    line(4026);
+    line(4027);
+    line(4028);
+    line(4029);
+    line(4030);
+    line(4031);
+    line(4032);
+    line(4033);
+    line(4034);
+    line(4035);
+    line(4036);
+    line(4037);
+    line(4038);
+    line(4039);
+    return .{ .done = 900 };
+}

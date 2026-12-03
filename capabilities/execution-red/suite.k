@@ -282,3 +282,9 @@ koru/regressions:case(exec red evaluator effect activation oracle) {
   "category": ["execution", "evaluator", "effect-activation"],
   "tags": ["execution-red", "effect", "activation", "evaluator", "structural-gap"]
 }
+
+koru/regressions:case(exec red evaluator stream cursor oracle) {
+  "file": "evaluator_stream_cursor_oracle.k",
+  "category": ["execution", "evaluator", "stream-cursor"],
+  "tags": ["execution-red", "effect", "activation", "stream-cursor", "ST02"]
+}
