@@ -1,0 +1,6 @@
+name: host-trampoline-boundary
+kind: inferred
+shape: categorical
+face: in
+membrane: false
+note: host .kz can mechanically own sink construction and reentrant ordinal dispatch, but that mechanism does not supply the evaluator/driver-owned admission context required for honest ST03 wholesale delegation
