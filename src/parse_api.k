@@ -166,7 +166,7 @@ skip-ws = skip-ws-walk(line, end: @as(i64, @intCast(line.len)), i: start): n -> 
 tor arm-name-end-walk { line: string, end: i64, i: i64 } -> i64
 arm-name-end-walk = switch()
 | [i >= end] -> i
-| [(line[@intCast(i)] >= 97 and line[@intCast(i)] <= 122) or line[@intCast(i)] == 45] |> arm-name-end-walk(line, end, i: i + 1): n -> n
+| [(line[@intCast(i)] >= 97 and line[@intCast(i)] <= 122) or (line[@intCast(i)] >= 48 and line[@intCast(i)] <= 57) or line[@intCast(i)] == 45] |> arm-name-end-walk(line, end, i: i + 1): n -> n
 | default -> i
 
 tor arm-name-end { line: string, start: i64 } -> i64
@@ -540,6 +540,7 @@ project-typed-arguments = switch()
 tor token-char { ch: i64 } -> i64
 token-char = switch()
 | [ch >= 97 and ch <= 122] -> 1
+| [ch >= 48 and ch <= 57] -> 1
 | [ch == 45] -> 1
 | default -> 0
 
