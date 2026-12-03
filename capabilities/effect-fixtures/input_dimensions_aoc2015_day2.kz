@@ -1,0 +1,119 @@
+// Dimension-stream host fixture for the AoC 2015 Day 2 native lane. Target-
+// native because file input and initial effect production are host/resource
+// surfaces in this slice. The fixture owns only cwd file reading, `LxWxH`
+// line framing, decimal triple decoding, and plain-int delivery: every
+// dimension crosses as its own independent `dimension` effect in stream
+// order (length, width, height for each present). No surface area, smallest-
+// side, perimeter, volume, present assembly, or other puzzle logic lives here.
+//
+// Failure classes: 1 open failure, 2 read/allocation failure, 3 malformed
+// decimal triple line, 4 empty dimension stream.
+const std = @import("std");
+
+~pub tor input-dimensions { }
+! dimension i64
+| done i64
+| failed i64
+
+~proc input-dimensions|zig {
+    const path = "input/day2.txt";
+    const file = std.fs.cwd().openFile(path, .{}) catch |err| {
+        std.debug.print("input-dimensions: cannot open {s}: {s}\n", .{ path, @errorName(err) });
+        return .{ .failed = 1 };
+    };
+    defer file.close();
+
+    var linebuf: std.ArrayList(u8) = .empty;
+    defer linebuf.deinit(koru_allocator());
+
+    var count: i64 = 0;
+    var chunk: [4096]u8 = undefined;
+    while (true) {
+        const n = file.read(&chunk) catch |err| {
+            std.debug.print("input-dimensions: cannot read {s}: {s}\n", .{ path, @errorName(err) });
+            return .{ .failed = 2 };
+        };
+        if (n == 0) break;
+
+        for (chunk[0..n]) |ch| {
+            if (ch == '\n') {
+                const raw = linebuf.items;
+                const without_cr = if (raw.len > 0 and raw[raw.len - 1] == '\r') raw[0 .. raw.len - 1] else raw;
+                const text = std.mem.trim(u8, without_cr, " \t");
+                var parts = std.mem.splitScalar(u8, text, 'x');
+                const ltext = parts.next() orelse "";
+                const wtext = parts.next() orelse "";
+                const htext = parts.next() orelse "";
+                const extra = parts.next();
+                const l = std.fmt.parseInt(i64, ltext, 10) catch {
+                    std.debug.print("input-dimensions: malformed decimal triple line: {s}\n", .{text});
+                    return .{ .failed = 3 };
+                };
+                const w = std.fmt.parseInt(i64, wtext, 10) catch {
+                    std.debug.print("input-dimensions: malformed decimal triple line: {s}\n", .{text});
+                    return .{ .failed = 3 };
+                };
+                const h = std.fmt.parseInt(i64, htext, 10) catch {
+                    std.debug.print("input-dimensions: malformed decimal triple line: {s}\n", .{text});
+                    return .{ .failed = 3 };
+                };
+                if (extra != null or ltext.len == 0 or wtext.len == 0 or htext.len == 0) {
+                    std.debug.print("input-dimensions: malformed decimal triple line: {s}\n", .{text});
+                    return .{ .failed = 3 };
+                }
+                linebuf.clearRetainingCapacity();
+
+                dimension(l);
+                dimension(w);
+                dimension(h);
+                count += 3;
+            } else {
+                linebuf.append(koru_allocator(), ch) catch {
+                    std.debug.print("input-dimensions: out of memory reading {s}\n", .{path});
+                    return .{ .failed = 2 };
+                };
+            }
+        }
+    }
+
+    // EOF without a trailing newline terminates the final line. A file whose
+    // last byte was newline has an empty linebuf here, which is not a line.
+    if (linebuf.items.len != 0) {
+        const raw = linebuf.items;
+        const without_cr = if (raw.len > 0 and raw[raw.len - 1] == '\r') raw[0 .. raw.len - 1] else raw;
+        const text = std.mem.trim(u8, without_cr, " \t");
+        var parts = std.mem.splitScalar(u8, text, 'x');
+        const ltext = parts.next() orelse "";
+        const wtext = parts.next() orelse "";
+        const htext = parts.next() orelse "";
+        const extra = parts.next();
+        const l = std.fmt.parseInt(i64, ltext, 10) catch {
+            std.debug.print("input-dimensions: malformed decimal triple line: {s}\n", .{text});
+            return .{ .failed = 3 };
+        };
+        const w = std.fmt.parseInt(i64, wtext, 10) catch {
+            std.debug.print("input-dimensions: malformed decimal triple line: {s}\n", .{text});
+            return .{ .failed = 3 };
+        };
+        const h = std.fmt.parseInt(i64, htext, 10) catch {
+            std.debug.print("input-dimensions: malformed decimal triple line: {s}\n", .{text});
+            return .{ .failed = 3 };
+        };
+        if (extra != null or ltext.len == 0 or wtext.len == 0 or htext.len == 0) {
+            std.debug.print("input-dimensions: malformed decimal triple line: {s}\n", .{text});
+            return .{ .failed = 3 };
+        }
+
+        dimension(l);
+        dimension(w);
+        dimension(h);
+        count += 3;
+    }
+
+    if (count == 0) {
+        std.debug.print("input-dimensions: empty dimension stream in {s}\n", .{path});
+        return .{ .failed = 4 };
+    }
+
+    return .{ .done = count };
+}

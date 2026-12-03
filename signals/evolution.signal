@@ -1,0 +1,6 @@
+name: evolution
+kind: inferred
+shape: categorical
+face: in
+membrane: true
+note: an existing belief is extended in scope or evidence without repudiating its core claim
