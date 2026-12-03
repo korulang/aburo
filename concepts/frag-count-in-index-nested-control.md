@@ -96,3 +96,18 @@ the last two hit an unseparated evalf=1 evalc0=1 evaln0=-1 refusal in
 shapes the scan probes never exercised (bare payload-binding insert
 initializer leaf; literal 130 loop bound with 8+ guard arms), itself
 unpinned evidence worth a separate seam.
+
+NARROWED FURTHER same session: pin_bindidx.k — the exact green pin shape
+with only the initializer swapped to binding-index powers[k - 1] — flips
+GREEN verbatim (24, PASS BINDIDX-001). The payload-binding initializer is
+exonerated in narrow control. Which exposes a witness weakness in the
+green oracle itself: the pin's 24 evidence reads only powers[1] and
+powers[2]. Rows 3+ are unwitnessed in every currently-green shape, so
+'doubling degrades past row 2 in all shapes including the pin' is not
+excluded by any green control and is consistent with every red measured:
+T22 p1=2 correct (row 1 witnessed correct everywhere) p4=0, scan probes'
+v6=0. The red remainder localizes to: rows past 2 in-loop doubling reads
+OR literal-index store reads of rows >= 3 as bare snapshot RHS OR the
+bare count leaf as write RHS OR multi-write overwrite blocks — the next
+discriminating probe is the green pin shape with the default arm reading
+powers[3]/powers[4] added to the accumulation arithmetic, one compile.
