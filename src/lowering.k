@@ -260,7 +260,107 @@ zero-lowering -> { nodeitems: [64]i64{ 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0,
 // for the item, and exactly one refusal per item. Whether the producer of
 // such a chain may still schedule as a bare item is spec-open; the oracle
 // pins the conservative empty-schedule reading implemented here.
-pub tor lower { source: string, mode: i64 } -> { nodecount: i64, nodeitems: [64]i64, nodearms: [64]i64, nodesteps: [64]i64, nodeverbstarts: [64]i64, nodeverbends: [64]i64, nodecallstarts: [64]i64, nodecallends: [64]i64, nodealiasstarts: [64]i64, nodealiasends: [64]i64, nodebindingkinds: [64]i64, nodepipes: [64]i64, nodeedgefrom: [64]i64, argcount: i64, argnodes: [64]i64, arglabelstarts: [64]i64, arglabelends: [64]i64, argsepstarts: [64]i64, argsepends: [64]i64, argvaluekinds: [64]i64, argvaluestarts: [64]i64, argvalueends: [64]i64, argcommastarts: [64]i64, argcommaends: [64]i64, argresolveinvocations: [64]i64, argresolvearms: [64]i64, argresolvestarts: [64]i64, argresolveends: [64]i64, argfieldstarts: [64]i64, argfieldends: [64]i64, argfieldcounts: [64]i64, argfieldsegmentcount: i64, argfieldsegmentarguments: [64]i64, argfieldsegmentordinals: [64]i64, argfieldsegmentstarts: [64]i64, argfieldsegmentends: [64]i64, argfieldsegmentoverflow: i64, armcount: i64, armitems: [32]i64, armkinds: [32]i64, armstarts: [32]i64, armends: [32]i64, kindstarts: [32]i64, kindends: [32]i64, namestarts: [32]i64, nameends: [32]i64, payloadstarts: [32]i64, payloadends: [32]i64, bodystarts: [32]i64, bodyends: [32]i64, armoverflow: i64, refusalcount: i64, nodeoverflow: i64, argoverflow: i64 }
+
+// ===== L02/L03 capture-skeleton and expression carriage =====
+// Capture seed/write rows, expression trees, and the two static composition
+// refusals (unqualified capture write C-057, capture root collision C-061)
+// are lowering-owned per the evaluator-state-arithmetic design: both are
+// detectable without execution, so they never reach the evaluator as
+// failure rows. Unqualified writes are suppressed from the executable write
+// evidence entirely — a write row that may not run is a lie about the
+// schedule. writeroots is the structural resolution edge from a write row
+// to the capture row its qualified target path names, joined by exact
+// spelling comparison over source bytes — the only honest key until the
+// parse seam types spelling identities, same discipline as resolve-walk.
+
+tor carriage-fit-under { count: i64, cap: i64 } -> i64
+carriage-fit-under = switch()
+| [count < cap] -> 1
+| default -> 0
+
+tor spell-eq-walk { source: string, ai: i64, aend: i64, bi: i64, bend: i64 } -> i64
+spell-eq-walk = switch()
+| [ai >= aend and bi >= bend] -> 1
+| [ai >= aend or bi >= bend] -> 0
+| [source[@intCast(ai)] != source[@intCast(bi)]] -> 0
+| default |> spell-eq-walk(source, ai: ai + 1, aend, bi: bi + 1, bend): r -> r
+
+tor spell-eq { source: string, astart: i64, aend: i64, bstart: i64, bend: i64 } -> i64
+spell-eq = switch()
+| [aend - astart != bend - bstart] -> 0
+| default |> spell-eq-walk(source, ai: astart, aend, bi: bstart, bend): r -> r
+
+// First dot byte inside a write target path span, or -1. The path is already
+// grammar-accepted structure; this only re-slices the root segment boundary.
+tor path-dot-walk { source: string, i: i64, end: i64 } -> i64
+path-dot-walk = switch()
+| [i >= end] -> -1
+| [source[@intCast(i)] == 46] -> i
+| default |> path-dot-walk(source, i: i + 1, end): r -> r
+
+// Resolve the root segment of one qualified write path against the capture
+// root rows by exact spelling. Returns the capture row or -1.
+tor writeroot-walk { source: string, rootstart: i64, rootend: i64, j: i64, capcount: i64, capnamestarts: [32]i64, capnameends: [32]i64 } -> i64
+writeroot-walk = switch()
+| [j >= capcount or j >= 32] -> -1
+| default |> at32(t: capnamestarts, i: j): ns
+    |> at32(t: capnameends, i: j): ne
+    |> spell-eq(source, astart: rootstart, aend: rootend, bstart: ns, bend: ne): hit
+    |> if(hit == 1)
+        | then -> j
+        | else |> writeroot-walk(source, rootstart, rootend, j: j + 1, capcount, capnamestarts, capnameends): r -> r
+
+tor collision-walk { source: string, i: i64, j: i64, capcount: i64, capnamestarts: [32]i64, capnameends: [32]i64 } -> i64
+collision-walk = switch()
+| [i >= capcount or i >= 32] -> 0
+| [j >= capcount or j >= 32] |> collision-walk(source, i: i + 1, j: i + 2, capcount, capnamestarts, capnameends): r -> r
+| default |> at32(t: capnamestarts, i): as_
+    |> at32(t: capnameends, i): ae
+    |> at32(t: capnamestarts, i: j): bs
+    |> at32(t: capnameends, i: j): be
+    |> spell-eq(source, astart: as_, aend: ae, bstart: bs, bend: be): hit
+    |> if(hit == 1)
+        | then -> 1
+        | else |> collision-walk(source, i, j: j + 1, capcount, capnamestarts, capnameends): r -> r
+
+// Copy the parse projection's capture evidence into execution-input rows.
+// Qualified writes copy with their root resolution edge; unqualified writes
+// are composition-refused and dropped. Capture rows pass through; a root
+// collision adds exactly one refusal for the colliding pair class.
+tor cap-carriage { source: string, capcount: i64, capitems: [32]i64, capnamestarts: [32]i64, capnameends: [32]i64, seedcount: i64, writecount: i64, writeitems: [64]i64, writeblocks: [64]i64, writeordinals: [64]i64, writepathstarts: [64]i64, writepathends: [64]i64, writequalifieds: [64]i64, writerhsexprs: [64]i64 } -> { writecount: i64, writeitems: [64]i64, writeblocks: [64]i64, writeordinals: [64]i64, writepathkinds: [64]i64, writepathstarts: [64]i64, writepathends: [64]i64, writeroots: [64]i64, writerhsexprs: [64]i64, refusals: i64 }
+
+cap-carriage = capture {
+    count: 0[i64], refusals: 0[i64],
+    writeitems: [64]i64{ 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0 }, writeblocks: [64]i64{ 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0 }, writeordinals: [64]i64{ 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0 }, writepathkinds: [64]i64{ 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0 }, writepathstarts: [64]i64{ 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0 }, writepathends: [64]i64{ 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0 }, writeroots: [64]i64{ 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0 }, writerhsexprs: [64]i64{ 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0 }
+}
+! as a |> for(0..@as(usize, @intCast(writecount)))
+    ! each wi |> at64(t: writequalifieds, i: @as(i64, @intCast(wi))): qual
+        |> at64(t: writepathstarts, i: @as(i64, @intCast(wi))): ps
+        |> at64(t: writepathends, i: @as(i64, @intCast(wi))): pe
+        |> path-dot-walk(source, i: ps, end: pe): dotat
+        |> writeroot-walk(source, rootstart: ps, rootend: if(dotat == -1) pe else dotat, j: 0, capcount, capnamestarts, capnameends): rootrow
+        |> cap64(n: a.count): wslot
+        |> carriage-fit-under(a.count, cap: 64): wfit
+        |> at64(t: writeitems, i: @as(i64, @intCast(wi))): srcitem
+        |> at64(t: writeblocks, i: @as(i64, @intCast(wi))): srcblock
+        |> at64(t: writeordinals, i: @as(i64, @intCast(wi))): srcord
+        |> at64(t: writerhsexprs, i: @as(i64, @intCast(wi))): srcrhs
+        |> captured {
+            count: a.count + qual,
+            refusals: a.refusals + (1 - qual),
+            writeitems[@as(usize, @intCast(wslot))]: a.writeitems[@as(usize, @intCast(wslot))] * (1 - qual * wfit) + srcitem * qual * wfit,
+            writeblocks[@as(usize, @intCast(wslot))]: a.writeblocks[@as(usize, @intCast(wslot))] * (1 - qual * wfit) + srcblock * qual * wfit,
+            writeordinals[@as(usize, @intCast(wslot))]: a.writeordinals[@as(usize, @intCast(wslot))] * (1 - qual * wfit) + srcord * qual * wfit,
+            writepathkinds[@as(usize, @intCast(wslot))]: a.writepathkinds[@as(usize, @intCast(wslot))] * (1 - qual * wfit) + 1 * qual * wfit,
+            writepathstarts[@as(usize, @intCast(wslot))]: a.writepathstarts[@as(usize, @intCast(wslot))] * (1 - qual * wfit) + ps * qual * wfit,
+            writepathends[@as(usize, @intCast(wslot))]: a.writepathends[@as(usize, @intCast(wslot))] * (1 - qual * wfit) + pe * qual * wfit,
+            writeroots[@as(usize, @intCast(wslot))]: a.writeroots[@as(usize, @intCast(wslot))] * (1 - qual * wfit) + rootrow * qual * wfit,
+            writerhsexprs[@as(usize, @intCast(wslot))]: a.writerhsexprs[@as(usize, @intCast(wslot))] * (1 - qual * wfit) + srcrhs * qual * wfit
+        }
+| captured r |> collision-walk(source, i: 0, j: 1, capcount, capnamestarts, capnameends): collision -> { writecount: r.count, r.writeitems, r.writeblocks, r.writeordinals, r.writepathkinds, r.writepathstarts, r.writepathends, r.writeroots, r.writerhsexprs, refusals: r.refusals + collision }
+
+
+pub tor lower { source: string, mode: i64 } -> { nodecount: i64, nodeitems: [64]i64, nodearms: [64]i64, nodesteps: [64]i64, nodeverbstarts: [64]i64, nodeverbends: [64]i64, nodecallstarts: [64]i64, nodecallends: [64]i64, nodealiasstarts: [64]i64, nodealiasends: [64]i64, nodebindingkinds: [64]i64, nodepipes: [64]i64, nodeedgefrom: [64]i64, argcount: i64, argnodes: [64]i64, arglabelstarts: [64]i64, arglabelends: [64]i64, argsepstarts: [64]i64, argsepends: [64]i64, argvaluekinds: [64]i64, argvaluestarts: [64]i64, argvalueends: [64]i64, argcommastarts: [64]i64, argcommaends: [64]i64, argresolveinvocations: [64]i64, argresolvearms: [64]i64, argresolvestarts: [64]i64, argresolveends: [64]i64, argfieldstarts: [64]i64, argfieldends: [64]i64, argfieldcounts: [64]i64, argfieldsegmentcount: i64, argfieldsegmentarguments: [64]i64, argfieldsegmentordinals: [64]i64, argfieldsegmentstarts: [64]i64, argfieldsegmentends: [64]i64, argfieldsegmentoverflow: i64, armcount: i64, armitems: [32]i64, armkinds: [32]i64, armstarts: [32]i64, armends: [32]i64, kindstarts: [32]i64, kindends: [32]i64, namestarts: [32]i64, nameends: [32]i64, payloadstarts: [32]i64, payloadends: [32]i64, bodystarts: [32]i64, bodyends: [32]i64, armoverflow: i64, refusalcount: i64, nodeoverflow: i64, argoverflow: i64, capcount: i64, capitems: [32]i64, capnamestarts: [32]i64, capnameends: [32]i64, seedcount: i64, seedcaptures: [64]i64, seedordinals: [64]i64, seedfieldstarts: [64]i64, seedfieldends: [64]i64, seedexprs: [64]i64, writecount: i64, writeitems: [64]i64, writeblocks: [64]i64, writeordinals: [64]i64, writepathkinds: [64]i64, writepathstarts: [64]i64, writepathends: [64]i64, writeroots: [64]i64, writerhsexprs: [64]i64, exprcount: i64, expropers: [64]i64, exprlefts: [64]i64, exprrights: [64]i64, exprleafkinds: [64]i64, exprleafstarts: [64]i64, exprleafends: [64]i64 }
 
 lower = aburo/parse_api:parse(source, mode): p
     |> zero-lowering(): z
@@ -351,4 +451,4 @@ lower = aburo/parse_api:parse(source, mode): p
                 nodepipes[@as(usize, @intCast(nodecap))]: a.nodepipes[@as(usize, @intCast(nodecap))] * (1 - nodefit) + (pipes) * nodefit,
                 nodeedgefrom[@as(usize, @intCast(nodecap))]: a.nodeedgefrom[@as(usize, @intCast(nodecap))] * (1 - nodefit) + (edgefrom) * nodefit
             }
-    | captured r -> { r.nodecount, r.nodeitems, r.nodearms, r.nodesteps, r.nodeverbstarts, r.nodeverbends, r.nodecallstarts, r.nodecallends, r.nodealiasstarts, r.nodealiasends, r.nodebindingkinds, r.nodepipes, r.nodeedgefrom, r.argcount, r.argnodes, r.arglabelstarts, r.arglabelends, r.argsepstarts, r.argsepends, r.argvaluekinds, r.argvaluestarts, r.argvalueends, r.argcommastarts, r.argcommaends, r.argresolveinvocations, r.argresolvearms, r.argresolvestarts, r.argresolveends, r.argfieldstarts, r.argfieldends, r.argfieldcounts, r.argfieldsegmentcount, r.argfieldsegmentarguments, r.argfieldsegmentordinals, r.argfieldsegmentstarts, r.argfieldsegmentends, r.argfieldsegmentoverflow, p.armcount, p.armitems, p.armkinds, p.armstarts, p.armends, p.kindstarts, p.kindends, p.namestarts, p.nameends, p.payloadstarts, p.payloadends, p.bodystarts, p.bodyends, p.armoverflow, r.refusalcount, nodeoverflow: p.invocationoverflow, argoverflow: p.argumentoverflow }
+    | captured r |> cap-carriage(source, p.capcount, p.capitems, p.capnamestarts, p.capnameends, p.seedcount, p.writecount, p.writeitems, p.writeblocks, p.writeordinals, p.writepathstarts, p.writepathends, p.writequalifieds, p.writerhsexprs): cc -> { r.nodecount, r.nodeitems, r.nodearms, r.nodesteps, r.nodeverbstarts, r.nodeverbends, r.nodecallstarts, r.nodecallends, r.nodealiasstarts, r.nodealiasends, r.nodebindingkinds, r.nodepipes, r.nodeedgefrom, r.argcount, r.argnodes, r.arglabelstarts, r.arglabelends, r.argsepstarts, r.argsepends, r.argvaluekinds, r.argvaluestarts, r.argvalueends, r.argcommastarts, r.argcommaends, r.argresolveinvocations, r.argresolvearms, r.argresolvestarts, r.argresolveends, r.argfieldstarts, r.argfieldends, r.argfieldcounts, r.argfieldsegmentcount, r.argfieldsegmentarguments, r.argfieldsegmentordinals, r.argfieldsegmentstarts, r.argfieldsegmentends, r.argfieldsegmentoverflow, p.armcount, p.armitems, p.armkinds, p.armstarts, p.armends, p.kindstarts, p.kindends, p.namestarts, p.nameends, p.payloadstarts, p.payloadends, p.bodystarts, p.bodyends, p.armoverflow, refusalcount: r.refusalcount + cc.refusals, nodeoverflow: p.invocationoverflow, argoverflow: p.argumentoverflow, p.capcount, p.capitems, p.capnamestarts, p.capnameends, p.seedcount, p.seedcaptures, p.seedordinals, p.seedfieldstarts, p.seedfieldends, p.seedexprs, cc.writecount, cc.writeitems, cc.writeblocks, cc.writeordinals, cc.writepathkinds, cc.writepathstarts, cc.writepathends, cc.writeroots, cc.writerhsexprs, p.exprcount, p.expropers, p.exprlefts, p.exprrights, p.exprleafkinds, p.exprleafstarts, p.exprleafends }

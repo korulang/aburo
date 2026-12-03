@@ -34,3 +34,21 @@ koru/regressions:case(aoc day1 receipt schedule overflow oracle) {
   "category": ["execution", "driver", "effect-transport", "oracle"],
   "tags": ["aoc-day1-native", "boundary", "receipt-capacity", "schedule-capacity", "loud-failure"]
 }
+
+koru/regressions:case(l02 capture lowering evidence oracle) {
+  "file": "l02_capture_lowering_oracle.k",
+  "category": ["execution", "driver", "lowering", "oracle"],
+  "tags": ["aoc-day1-native", "l02", "capture-skeleton", "seed-update-read", "lowering-evidence"]
+}
+
+koru/regressions:case(l02 capture refusal oracle) {
+  "file": "l02_capture_refusal_oracle.k",
+  "category": ["execution", "driver", "lowering", "oracle"],
+  "tags": ["aoc-day1-native", "l02", "unqualified-write-refusal", "root-collision-refusal", "composition-refusal"]
+}
+
+koru/regressions:case(l03 arithmetic tree oracle) {
+  "file": "l03_arithmetic_tree_oracle.k",
+  "category": ["execution", "driver", "lowering", "oracle"],
+  "tags": ["aoc-day1-native", "l03", "integer-arithmetic", "precedence-tree-shape", "left-associativity"]
+}
