@@ -758,11 +758,36 @@ stateroot-assemble = zero32j(): zf
             |> captured { fieldcounts: fc2, seedexprrows: se2, seen: seen2 }
     | captured r -> { r.fieldcounts, r.seedexprrows }
 
+// Invocation-argument capture reads are expression evidence too, even though
+// capture/store extraction only expressionizes seed/write/control interiors.
+// Project each kind-3 argument value as one capture-read leaf row, preserving
+// its exact source span; leaf resolution below then owns root/slot joining.
+tor append-arg-capture-leaves { source: string, argcount: i64, argvaluekinds: [64]i64, argvaluestarts: [64]i64, argvalueends: [64]i64, exprcount: i64, expropers: [64]i64, exprlefts: [64]i64, exprrights: [64]i64, exprleafkinds: [64]i64, exprleafstarts: [64]i64, exprleafends: [64]i64 } -> { exprcount: i64, expropers: [64]i64, exprlefts: [64]i64, exprrights: [64]i64, exprleafkinds: [64]i64, exprleafstarts: [64]i64, exprleafends: [64]i64, exprleafindexexprs: [64]i64 }
+append-arg-capture-leaves = neg64j(): nidx
+    |> capture { exprcount, expropers, exprlefts, exprrights, exprleafkinds, exprleafstarts, exprleafends, exprleafindexexprs: nidx }
+    ! as a |> for(0..64)
+        ! each au |> pass64(n: @as(i64, @intCast(au))): ai
+            |> cap64(n: ai): ac
+            |> at64(t: argvaluekinds, i: ac): vk
+            |> at64(t: argvaluestarts, i: ac): vs
+            |> at64(t: argvalueends, i: ac): ve
+            |> pass64(n: if(ai < argcount and vk == 3 and a.exprcount < 64) 1 else 0): fit
+            |> cap64(n: a.exprcount): row
+            |> set64j(xs: a.expropers, index: row, value: a.expropers[@as(usize, @intCast(row))] * (1 - fit)): xo2
+            |> set64j(xs: a.exprlefts, index: row, value: a.exprlefts[@as(usize, @intCast(row))] * (1 - fit) + -1 * fit): xl2
+            |> set64j(xs: a.exprrights, index: row, value: a.exprrights[@as(usize, @intCast(row))] * (1 - fit) + -1 * fit): xr2
+            |> set64j(xs: a.exprleafkinds, index: row, value: a.exprleafkinds[@as(usize, @intCast(row))] * (1 - fit) + 3 * fit): xk2
+            |> set64j(xs: a.exprleafstarts, index: row, value: a.exprleafstarts[@as(usize, @intCast(row))] * (1 - fit) + vs * fit): xs2
+            |> set64j(xs: a.exprleafends, index: row, value: a.exprleafends[@as(usize, @intCast(row))] * (1 - fit) + ve * fit): xe2
+            |> captured { exprcount: a.exprcount + fit, expropers: xo2, exprlefts: xl2, exprrights: xr2, exprleafkinds: xk2, exprleafstarts: xs2, exprleafends: xe2, a.exprleafindexexprs }
+    | captured r -> { r.exprcount, r.expropers, r.exprlefts, r.exprrights, r.exprleafkinds, r.exprleafstarts, r.exprleafends, r.exprleafindexexprs }
+
 pub tor lowerexecution { source: string, mode: i64 } -> { staterootcount: i64, staterootnodes: [32]i64, staterootkinds: [32]i64, storecapacities: [32]i64, staterootfieldcounts: [32]i64, staterootseedexprs: [32]i64, exprcount: i64, expropers: [64]i64, exprlefts: [64]i64, exprrights: [64]i64, exprleafkinds: [64]i64, exprleafstarts: [64]i64, exprleafends: [64]i64, exprleafroots: [64]i64, exprleafslots: [64]i64, exprleafindexexprs: [64]i64, writecount: i64, writenodes: [64]i64, writeordinals: [64]i64, writeroots: [64]i64, writepathkinds: [64]i64, writepathslots: [64]i64, writeindexexprs: [64]i64, writerhsexprs: [64]i64, writeblocks: [64]i64 }
 lowerexecution = lower(source, mode): l
     |> zero32j(): z32
     |> neg64j(): n64
-    |> leafresolve-all(source, l.exprcount, l.exprleafkinds, l.exprleafstarts, l.exprleafends, l.capcount, l.capnamestarts, l.capnameends, l.seedcount, l.seedcaptures, l.seedordinals, l.seedfieldstarts, l.seedfieldends): leaves
+    |> append-arg-capture-leaves(source, l.argcount, l.argvaluekinds, l.argvaluestarts, l.argvalueends, l.exprcount, l.expropers, l.exprlefts, l.exprrights, l.exprleafkinds, l.exprleafstarts, l.exprleafends): ax
+    |> leafresolve-all(source, ax.exprcount, ax.exprleafkinds, ax.exprleafstarts, ax.exprleafends, l.capcount, l.capnamestarts, l.capnameends, l.seedcount, l.seedcaptures, l.seedordinals, l.seedfieldstarts, l.seedfieldends): leaves
     |> writeslot-all(source, l.writecount, l.writepathstarts, l.writepathends, l.writeroots, l.seedcount, l.seedcaptures, l.seedordinals, l.seedfieldstarts, l.seedfieldends): wslots
     |> stateroot-assemble(l.capcount, l.seedcount, l.seedcaptures, l.seedordinals, l.seedexprs): roots
     |> capture { staterootnodes: z32, staterootkinds: z32 }
@@ -772,4 +797,4 @@ lowerexecution = lower(source, mode): l
             |> set32j(xs: a.staterootnodes, index: r, value: -2 * fit): nodes2
             |> set32j(xs: a.staterootkinds, index: r, value: fit): kinds2
             |> captured { staterootnodes: nodes2, staterootkinds: kinds2 }
-    | captured sr -> { staterootcount: l.capcount, sr.staterootnodes, sr.staterootkinds, storecapacities: z32, staterootfieldcounts: roots.fieldcounts, staterootseedexprs: roots.seedexprrows, l.exprcount, l.expropers, l.exprlefts, l.exprrights, l.exprleafkinds, l.exprleafstarts, l.exprleafends, exprleafroots: leaves.roots, exprleafslots: leaves.slots, exprleafindexexprs: n64, l.writecount, writenodes: n64, l.writeordinals, l.writeroots, l.writepathkinds, writepathslots: wslots, writeindexexprs: n64, l.writerhsexprs, l.writeblocks }
+    | captured sr -> { staterootcount: l.capcount, sr.staterootnodes, sr.staterootkinds, storecapacities: z32, staterootfieldcounts: roots.fieldcounts, staterootseedexprs: roots.seedexprrows, ax.exprcount, ax.expropers, ax.exprlefts, ax.exprrights, ax.exprleafkinds, ax.exprleafstarts, ax.exprleafends, exprleafroots: leaves.roots, exprleafslots: leaves.slots, ax.exprleafindexexprs, l.writecount, writenodes: n64, l.writeordinals, l.writeroots, l.writepathkinds, writepathslots: wslots, writeindexexprs: n64, l.writerhsexprs, l.writeblocks }
