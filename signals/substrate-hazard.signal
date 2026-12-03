@@ -1,0 +1,6 @@
+name: substrate-hazard
+kind: inferred
+shape: categorical
+face: in
+membrane: false
+note: pos-fit is row-presence (m >= 0) not truth-of-nonzero; failure-zero fits need explicit != 0 construction or effects silently vanish

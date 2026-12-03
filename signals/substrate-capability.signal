@@ -1,0 +1,6 @@
+name: substrate-capability
+kind: inferred
+shape: categorical
+face: in
+membrane: false
+note: tors support default scalar and array parameters; pipe-thread election still requires explicit migration when multiple unfilled same-type candidates exist

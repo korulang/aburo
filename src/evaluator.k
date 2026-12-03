@@ -381,6 +381,166 @@ copy-access-segments = capture { count, overflow, arguments, ordinals, starts, e
             }
     | captured r -> { r.count, r.overflow, r.arguments, r.ordinals, r.starts, r.ends }
 
+
+// ── Mutable-state and arithmetic slice (design:
+// capabilities/execution-red/evaluator-state-arithmetic-design.md) ──
+// Arithmetic joins the i64 denotation plane as inline plain-int values.
+// Overflow is loud failure class 7, never wrapping: every operator is
+// evaluated behind a comparison guard so no wrapping arithmetic ever
+// executes (the backend is a safety-checked Debug build — a wrapped
+// intermediate would panic, not evidence). Division is truncating host
+// semantics; division by zero is its own class 8. Operator identities are
+// lane-internal abstract integers: 1 add, 2 sub, 3 mul, 4 div.
+tor arith-add { a: i64, b: i64 } -> { value: i64, fail: i64 }
+arith-add = switch()
+| [b > 0 and a > 9223372036854775807 - b] -> { value: 0, fail: 7 }
+| [b < 0 and a < -9223372036854775807 - 1 - b] -> { value: 0, fail: 7 }
+| default -> { value: a + b, fail: 0 }
+
+tor arith-sub { a: i64, b: i64 } -> { value: i64, fail: i64 }
+arith-sub = switch()
+| [b < 0 and a > 9223372036854775807 + b] -> { value: 0, fail: 7 }
+| [b > 0 and a < -9223372036854775807 - 1 + b] -> { value: 0, fail: 7 }
+| default -> { value: a - b, fail: 0 }
+
+// MIN times anything but 1 overflows; MIN times 1 is MIN itself.
+tor arith-mulmin { a: i64, b: i64 } -> { value: i64, fail: i64 }
+arith-mulmin = switch()
+| [a == 1 or b == 1] -> { value: -9223372036854775807 - 1, fail: 0 }
+| default -> { value: 0, fail: 7 }
+
+tor arith-mulgen { a: i64, b: i64 } -> { value: i64, fail: i64 }
+arith-mulgen = switch()
+| [a > 0 and b > 0 and a > @divTrunc(9223372036854775807, b)] -> { value: 0, fail: 7 }
+| [a > 0 and b < 0 and b < @divTrunc(-9223372036854775807 - 1, a)] -> { value: 0, fail: 7 }
+| [a < 0 and b > 0 and a < @divTrunc(-9223372036854775807 - 1, b)] -> { value: 0, fail: 7 }
+| [a < 0 and b < 0 and a < @divTrunc(9223372036854775807, b)] -> { value: 0, fail: 7 }
+| default -> { value: a * b, fail: 0 }
+
+tor arith-mul { a: i64, b: i64 } -> { value: i64, fail: i64 }
+arith-mul = if(a == 0 or b == 0)
+    | then -> { value: 0, fail: 0 }
+    | else |> if(a == -9223372036854775807 - 1 or b == -9223372036854775807 - 1)
+        | then |> arith-mulmin(a, b): r -> r
+        | else |> arith-mulgen(a, b): r -> r
+
+tor arith-div { a: i64, b: i64 } -> { value: i64, fail: i64 }
+arith-div = switch()
+| [b == 0] -> { value: 0, fail: 8 }
+| [a == -9223372036854775807 - 1 and b == -1] -> { value: 0, fail: 7 }
+| default -> { value: @divTrunc(a, b), fail: 0 }
+
+tor arith-op { op: i64, a: i64, b: i64 } -> { value: i64, fail: i64 }
+arith-op = if(op == 1)
+    | then |> arith-add(a, b): r -> r
+    | else |> if(op == 2)
+        | then |> arith-sub(a, b): r -> r
+        | else |> if(op == 3)
+            | then |> arith-mul(a, b): r -> r
+            | else |> if(op == 4)
+                | then |> arith-div(a, b): r -> r
+                | else -> { value: 0, fail: 6 }
+
+tor set32c { xs: [32]i64, index: i64, value: i64 } -> [32]i64
+set32c = capture { xs, index, value }
+    ! as a |> captured { xs[@as(usize, @intCast(a.index))]: a.value }
+    | captured r -> r.xs
+
+tor set8c { xs: [8]i64, index: i64, value: i64 } -> [8]i64
+set8c = capture { xs, index, value }
+    ! as a |> captured { xs[@as(usize, @intCast(a.index))]: a.value }
+    | captured r -> r.xs
+
+tor zero8x { } -> [8]i64
+zero8x -> [8]i64{ 0, 0, 0, 0, 0, 0, 0, 0 }
+
+// Flat cell-table bases per state root: capture roots occupy fieldcount
+// slots, store roots capacity*fieldcount slots. Implementation mechanics of
+// the design's cellvalues row — the ownership ruling is what is pinned.
+tor cellbase-walk { r: i64, acc: i64, staterootcount: i64, staterootkinds: [32]i64, storecapacities: [32]i64, staterootfieldcounts: [32]i64, bases: [32]i64 } -> [32]i64
+cellbase-walk = switch()
+| [r >= staterootcount or r >= 32] -> bases
+| default |> cap32(n: r): rc
+    |> at32(t: staterootkinds, i: rc): kind
+    |> at32(t: storecapacities, i: rc): cap
+    |> at32(t: staterootfieldcounts, i: rc): fc
+    |> pass64(n: if(kind == 2) cap * fc else fc): slots
+    |> set32c(xs: bases, index: r, value: acc): bases2
+    |> cellbase-walk(r: r + 1, acc: acc + slots, staterootcount, staterootkinds, storecapacities, staterootfieldcounts, bases: bases2): out -> out
+
+// Recursive expression walker over the explicit expr rows. Produces the i64
+// denotation or the first failure class, left operand first. Leaf kinds:
+// 2 literal (exact span digit interpretation), 3 capture-field read,
+// 4 store-index read, 5 store count. Anything else — including the kind-1
+// binding-reference shape this slice does not carry — is operand-legibility
+// failure class 6: arithmetic may only consume known plain-int evidence.
+// Reads of unseeded roots are class 11, never zero/default synthesis.
+tor eval-expr { row: i64, depth: i64, source: string, cells: [64]i64, cellbases: [32]i64, seeded: [32]i64, storecounts: [32]i64, staterootcount: i64, staterootkinds: [32]i64, storecapacities: [32]i64, staterootfieldcounts: [32]i64, expropers: [64]i64, exprlefts: [64]i64, exprrights: [64]i64, exprleafkinds: [64]i64, exprleafstarts: [64]i64, exprleafends: [64]i64, exprleafroots: [64]i64, exprleafslots: [64]i64, exprleafindexexprs: [64]i64 } -> { value: i64, fail: i64 }
+eval-expr = cap64(n: row): rc
+    |> at64(t: exprleafkinds, i: rc): lk
+    |> at64(t: expropers, i: rc): op
+    |> at64(t: exprleafstarts, i: rc): lstart
+    |> at64(t: exprleafends, i: rc): lend
+    |> at64(t: exprleafroots, i: rc): lroot
+    |> at64(t: exprleafslots, i: rc): lslot
+    |> at64(t: exprleafindexexprs, i: rc): lidx
+    |> at64(t: exprlefts, i: rc): leftrow
+    |> at64(t: exprrights, i: rc): rightrow
+    |> cap32(n: lroot): rootc
+    |> at32(t: seeded, i: rootc): isseeded
+    |> at32(t: cellbases, i: rootc): base
+    |> at32(t: storecounts, i: rootc): livecount
+    |> at32(t: staterootfieldcounts, i: rootc): rowfields
+    |> if(row < 0 or row >= 64)
+        | then -> { value: 0, fail: 6 }
+        | else |> if(depth > 32)
+            | then -> { value: 0, fail: 12 }
+            | else |> if(lk == 2)
+                | then |> digit-value-walk(source, end: lend, i: lstart, acc: 0): v
+                    |> pass64(n: v): vv -> { value: vv, fail: 0 }
+                | else |> if(lk == 3)
+                    | then |> cap64(n: base + lslot): slotc
+                        |> at64(t: cells, i: slotc): cellv
+                        |> if(lroot < 0 or lroot >= staterootcount or isseeded == 0)
+                            | then -> { value: 0, fail: 11 }
+                            | else -> { value: cellv, fail: 0 }
+                    | else |> if(lk == 5)
+                        | then |> pass64(n: if(lroot < 0 or lroot >= staterootcount or isseeded == 0) 1 else 0): badroot5
+                                |> if(badroot5 == 1)
+                                    | then -> { value: 0, fail: 11 }
+                                    | else -> { value: livecount, fail: 0 }
+                        | else |> if(lk == 4)
+                            | then |> eval-expr(row: lidx, depth: depth + 1, source, cells, cellbases, seeded, storecounts, staterootcount, staterootkinds, storecapacities, staterootfieldcounts, expropers, exprlefts, exprrights, exprleafkinds, exprleafstarts, exprleafends, exprleafroots, exprleafslots, exprleafindexexprs): idxev
+                                |> cap64(n: base + idxev.value * rowfields + lslot): islotc
+                                |> at64(t: cells, i: islotc): iv
+                                |> if(idxev.fail != 0)
+                                    | then -> { value: 0, idxev.fail }
+                                    | else |> if(lroot < 0 or lroot >= staterootcount or isseeded == 0)
+                                        | then -> { value: 0, fail: 11 }
+                                        | else |> if(idxev.value < 0 or idxev.value >= livecount)
+                                            | then -> { value: 0, fail: 10 }
+                                            | else -> { value: iv, fail: 0 }
+                            | else |> if(lk == 0 and op >= 1 and op <= 4)
+                                | then |> eval-expr(row: leftrow, depth: depth + 1, source, cells, cellbases, seeded, storecounts, staterootcount, staterootkinds, storecapacities, staterootfieldcounts, expropers, exprlefts, exprrights, exprleafkinds, exprleafstarts, exprleafends, exprleafroots, exprleafslots, exprleafindexexprs): lev
+                                    |> if(lev.fail != 0)
+                                        | then -> { value: 0, lev.fail }
+                                        | else |> eval-expr(row: rightrow, depth: depth + 1, source, cells, cellbases, seeded, storecounts, staterootcount, staterootkinds, storecapacities, staterootfieldcounts, expropers, exprlefts, exprrights, exprleafkinds, exprleafstarts, exprleafends, exprleafroots, exprleafslots, exprleafindexexprs): rev
+                                            |> if(rev.fail != 0)
+                                                | then -> { value: 0, rev.fail }
+                                                | else |> arith-op(op, a: lev.value, b: rev.value): rr -> rr
+                                | else -> { value: 0, fail: 6 }
+
+// Count insertion writes targeting one root already staged in this block —
+// insertion row targets are dense in written order inside the block.
+tor count-prior-inserts { j: i64, position: i64, root: i64, stageroots: [8]i64, stageinserts: [8]i64, acc: i64 } -> i64
+count-prior-inserts = switch()
+| [j >= position or j >= 8] -> acc
+| default |> cap8v(n: j): jc
+    |> at8(t: stageroots, i: jc): sr
+    |> at8(t: stageinserts, i: jc): si
+    |> pass64(n: if(sr == root and si == 1) 1 else 0): insm
+    |> count-prior-inserts(j: j + 1, position, root, stageroots, stageinserts, acc: acc + insm): r -> r
+
 // Outcome route readiness. producerarmplus stores matched arm row + 1 on the
 // producer schedule row, so zero is explicit no-route evidence and arm row 0
 // remains representable. An arm-chain head reads that producer evidence; an
@@ -483,6 +643,10 @@ zero64 -> [64]i64{ 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0
 // Activation-generation absence rows: pre-seeded failure rows (delivery
 // correlation mismatch, unsupported topology) are keyed -1 because no
 // activation was legitimately minted for them.
+
+tor zero32x { } -> [32]i64
+zero32x -> [32]i64{ 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0 }
+
 tor neg64 { } -> [64]i64
 neg64 -> [64]i64{ -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1 }
 
@@ -735,6 +899,161 @@ tor zero-eval { } -> { dispatchnodes: [64]i64, dispatchcaps: [64]i64, dargdispat
 zero-eval -> { dispatchnodes: [64]i64{ 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0 }, dispatchcaps: [64]i64{ 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0 }, dargdispatch: [64]i64{ 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0 }, dargfieldrows: [64]i64{ 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0 }, dargdenotations: [64]i64{ 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0 }, dargaccessbasedenotations: [64]i64{ 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0 }, dargaccessfieldstarts: [64]i64{ 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0 }, dargaccessfieldends: [64]i64{ 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0 }, dargaccessfieldcounts: [64]i64{ 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0 }, bindnodes: [64]i64{ 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0 }, bindnamestarts: [64]i64{ 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0 }, bindnameends: [64]i64{ 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0 }, binddenotations: [64]i64{ 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0 }, failurenodes: [64]i64{ 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0 }, failureclasses: [64]i64{ 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0 }, faileditems: [16]i64{ 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0 } }
 
 
+
+// First write-table row owned by one static schedule node at or after row w,
+// or -1. Write rows arrive ordered so one node's rows are contiguous and one
+// block's rows are contiguous inside the run — the same contiguous-ownership
+// discipline the argument rows already carry.
+tor find-node-write { w: i64, ri: i64, writecount: i64, writenodes: [64]i64 } -> i64
+find-node-write = switch()
+| [w >= writecount or w >= 64] -> -1
+| default |> cap64(n: w): wc
+    |> at64(t: writenodes, i: wc): owner
+    |> if(owner == ri)
+        | then -> w
+        | else |> find-node-write(w: w + 1, ri, writecount, writenodes): r -> r
+
+// Read phase of one update block: stage every RHS value and every write
+// target against the incoming cell state — the pre-update snapshot. Nothing
+// applies here, so the incoming state IS the snapshot by construction. A
+// failure in any operand evaluation, target computation, capacity check, or
+// budget check means zero writes from this block apply (atomicity). Bounds:
+// indexed write targets at or above live count are class 10; insertion at
+// count == capacity is class 9; write targets of unseeded roots are class 11;
+// cell-table and staging capacity exhaustion is class 12.
+tor read-block { w: i64, block: i64, ri: i64, position: i64, fail: i64, stagevalues: [8]i64, stagetargets: [8]i64, stageinserts: [8]i64, stageroots: [8]i64, stageordinals: [8]i64, stagerowidx: [8]i64, writecount: i64, writenodes: [64]i64, writeordinals: [64]i64, writeroots: [64]i64, writepathkinds: [64]i64, writepathslots: [64]i64, writeindexexprs: [64]i64, writerhsexprs: [64]i64, writeblocks: [64]i64, source: string, cells: [64]i64, cellbases: [32]i64, seeded: [32]i64, storecounts: [32]i64, staterootcount: i64, staterootkinds: [32]i64, storecapacities: [32]i64, staterootfieldcounts: [32]i64, expropers: [64]i64, exprlefts: [64]i64, exprrights: [64]i64, exprleafkinds: [64]i64, exprleafstarts: [64]i64, exprleafends: [64]i64, exprleafroots: [64]i64, exprleafslots: [64]i64, exprleafindexexprs: [64]i64 } -> { endrow: i64, count: i64, fail: i64, stagevalues: [8]i64, stagetargets: [8]i64, stageinserts: [8]i64, stageroots: [8]i64, stageordinals: [8]i64, stagerowidx: [8]i64 }
+read-block = cap64(n: w): wc
+    |> at64(t: writenodes, i: wc): owner
+    |> at64(t: writeblocks, i: wc): wblock
+    |> if(w >= writecount or w >= 64 or position >= 8 or fail != 0 or owner != ri or wblock != block)
+        | then -> { endrow: w, count: position, fail, stagevalues, stagetargets, stageinserts, stageroots, stageordinals, stagerowidx }
+        | else |> at64(t: writeroots, i: wc): wroot
+            |> at64(t: writepathkinds, i: wc): wpk
+            |> at64(t: writepathslots, i: wc): wslot
+            |> at64(t: writeindexexprs, i: wc): widx
+            |> at64(t: writerhsexprs, i: wc): wrhs
+            |> at64(t: writeordinals, i: wc): word
+            |> cap32(n: wroot): rootc
+            |> at32(t: seeded, i: rootc): isseeded
+            |> at32(t: cellbases, i: rootc): base
+            |> at32(t: storecounts, i: rootc): livecount
+            |> at32(t: storecapacities, i: rootc): capacity
+            |> at32(t: staterootfieldcounts, i: rootc): rowfields
+            |> eval-expr(row: widx, depth: 0, source, cells, cellbases, seeded, storecounts, staterootcount, staterootkinds, storecapacities, staterootfieldcounts, expropers, exprlefts, exprrights, exprleafkinds, exprleafstarts, exprleafends, exprleafroots, exprleafslots, exprleafindexexprs): idxev0
+            |> pass64(n: if(widx < 0) 0 else idxev0.fail): idxfail
+            |> pass64(n: idxev0.value): idxval
+            |> eval-expr(row: wrhs, depth: 0, source, cells, cellbases, seeded, storecounts, staterootcount, staterootkinds, storecapacities, staterootfieldcounts, expropers, exprlefts, exprrights, exprleafkinds, exprleafstarts, exprleafends, exprleafroots, exprleafslots, exprleafindexexprs): rhsev
+            |> count-prior-inserts(j: 0, position, root: wroot, stageroots, stageinserts, acc: 0): priorins
+            |> pass64(n: livecount + priorins): insrow
+            |> pass64(n: if(wpk == 3) insrow else idxval): targetrow
+            |> pass64(n: base + targetrow * rowfields + wslot): rawtarget
+            |> pass64(n: if(wpk == 1) base + wslot else rawtarget): target
+            |> pass64(n: if(wroot < 0 or wroot >= staterootcount or isseeded == 0) 11 else 0): seedfail
+            |> pass64(n: if(seedfail == 0 and wpk == 2 and (targetrow < 0 or targetrow >= livecount)) 10 else 0): idxboundfail
+            |> pass64(n: if(seedfail == 0 and wpk == 3 and insrow >= capacity) 9 else 0): capfail
+            |> pass64(n: if(seedfail == 0 and idxboundfail == 0 and capfail == 0 and (target < 0 or target >= 64)) 12 else 0): budgetfail
+            |> pass64(n: if(rhsev.fail != 0) rhsev.fail else idxfail): exprfail
+            |> pass64(n: if(exprfail != 0) exprfail else seedfail): f1
+            |> pass64(n: if(f1 != 0) f1 else idxboundfail): f2
+            |> pass64(n: if(f2 != 0) f2 else capfail): f3
+            |> pass64(n: if(f3 != 0) f3 else budgetfail): writefail
+            |> set8c(xs: stagevalues, index: position, rhsev.value): sv2
+            |> set8c(xs: stagetargets, index: position, value: target): st2
+            |> set8c(xs: stageinserts, index: position, value: if(wpk == 3) 1 else 0): si2
+            |> set8c(xs: stageroots, index: position, value: wroot): sr2
+            |> set8c(xs: stageordinals, index: position, value: word): so2
+            |> set8c(xs: stagerowidx, index: position, value: targetrow): sridx2
+            |> read-block(w: w + 1, block, ri, position: position + 1, fail: writefail, stagevalues: sv2, stagetargets: st2, stageinserts: si2, stageroots: sr2, stageordinals: so2, stagerowidx: sridx2, writecount, writenodes, writeordinals, writeroots, writepathkinds, writepathslots, writeindexexprs, writerhsexprs, writeblocks, source, cells, cellbases, seeded, storecounts, staterootcount, staterootkinds, storecapacities, staterootfieldcounts, expropers, exprlefts, exprrights, exprleafkinds, exprleafstarts, exprleafends, exprleafroots, exprleafslots, exprleafindexexprs): out -> out
+
+// Apply phase: every staged write stores in written ordinal order — order
+// cannot affect the outcome because targets and values are already fixed —
+// and each applied write emits its mutation evidence row immediately.
+// Insertions advance the live count of their store as part of application.
+tor apply-block { i: i64, count: i64, ri: i64, gen: i64, block: i64, stagevalues: [8]i64, stagetargets: [8]i64, stageinserts: [8]i64, stageroots: [8]i64, stageordinals: [8]i64, stagerowidx: [8]i64, cells: [64]i64, storecounts: [32]i64, mutationcount: i64, mutationnodes: [64]i64, mutationactivations: [64]i64, mutationblocks: [64]i64, mutationroots: [64]i64, mutationordinals: [64]i64, mutationdenotations: [64]i64 } -> { cells: [64]i64, storecounts: [32]i64, mutationcount: i64, mutationnodes: [64]i64, mutationactivations: [64]i64, mutationblocks: [64]i64, mutationroots: [64]i64, mutationordinals: [64]i64, mutationdenotations: [64]i64 }
+apply-block = switch()
+| [i >= count or i >= 8] -> { cells, storecounts, mutationcount, mutationnodes, mutationactivations, mutationblocks, mutationroots, mutationordinals, mutationdenotations }
+| default |> cap8v(n: i): ic
+    |> at8(t: stagevalues, i: ic): value
+    |> at8(t: stagetargets, i: ic): target
+    |> at8(t: stageinserts, i: ic): isins
+    |> at8(t: stageroots, i: ic): root
+    |> at8(t: stageordinals, i: ic): ord
+    |> at8(t: stagerowidx, i: ic): rowidx
+    |> cap64(n: mutationcount): mc
+    |> cap32(n: root): rootc
+    |> at32(t: storecounts, i: rootc): curcount
+    |> pass64(n: rowidx + 1): newcount
+    |> set64c(xs: cells, index: target, value): cells2
+    |> set32c(xs: storecounts, index: root, value: if(isins == 1 and newcount > curcount) newcount else curcount): counts2
+    |> set64c(xs: mutationnodes, index: mc, value: ri): mn2
+    |> set64c(xs: mutationactivations, index: mc, value: gen): ma2
+    |> set64c(xs: mutationblocks, index: mc, value: block): mb2
+    |> set64c(xs: mutationroots, index: mc, value: root): mr2
+    |> set64c(xs: mutationordinals, index: mc, value: ord): mo2
+    |> set64c(xs: mutationdenotations, index: mc, value): md2
+    |> apply-block(i: i + 1, count, ri, gen, block, stagevalues, stagetargets, stageinserts, stageroots, stageordinals, stagerowidx, cells: cells2, storecounts: counts2, mutationcount: mutationcount + 1, mutationnodes: mn2, mutationactivations: ma2, mutationblocks: mb2, mutationroots: mr2, mutationordinals: mo2, mutationdenotations: md2): out -> out
+
+// Block-sequential write execution for one instance: distinct update blocks
+// are ordinary sequential program order — block two reads what block one
+// wrote. A failed block suppresses every later block of the instance.
+tor exec-write-blocks { w: i64, ri: i64, gen: i64, source: string, writecount: i64, writenodes: [64]i64, writeordinals: [64]i64, writeroots: [64]i64, writepathkinds: [64]i64, writepathslots: [64]i64, writeindexexprs: [64]i64, writerhsexprs: [64]i64, writeblocks: [64]i64, cellbases: [32]i64, staterootcount: i64, staterootkinds: [32]i64, storecapacities: [32]i64, staterootfieldcounts: [32]i64, expropers: [64]i64, exprlefts: [64]i64, exprrights: [64]i64, exprleafkinds: [64]i64, exprleafstarts: [64]i64, exprleafends: [64]i64, exprleafroots: [64]i64, exprleafslots: [64]i64, exprleafindexexprs: [64]i64, cells: [64]i64, storecounts: [32]i64, seeded: [32]i64, mutationcount: i64, mutationnodes: [64]i64, mutationactivations: [64]i64, mutationblocks: [64]i64, mutationroots: [64]i64, mutationordinals: [64]i64, mutationdenotations: [64]i64, fail: i64 } -> { cells: [64]i64, storecounts: [32]i64, seeded: [32]i64, mutationcount: i64, mutationnodes: [64]i64, mutationactivations: [64]i64, mutationblocks: [64]i64, mutationroots: [64]i64, mutationordinals: [64]i64, mutationdenotations: [64]i64, fail: i64 }
+exec-write-blocks = find-node-write(w, ri, writecount, writenodes): firstrow
+    |> if(firstrow < 0 or fail != 0)
+        | then -> { cells, storecounts, seeded, mutationcount, mutationnodes, mutationactivations, mutationblocks, mutationroots, mutationordinals, mutationdenotations, fail }
+        | else |> cap64(n: firstrow): fc
+            |> at64(t: writeblocks, i: fc): block
+            |> zero8x(): z8
+            |> read-block(w: firstrow, block, ri, position: 0, fail: 0, stagevalues: z8, stagetargets: z8, stageinserts: z8, stageroots: z8, stageordinals: z8, stagerowidx: z8, writecount, writenodes, writeordinals, writeroots, writepathkinds, writepathslots, writeindexexprs, writerhsexprs, writeblocks, source, cells, cellbases, seeded, storecounts, staterootcount, staterootkinds, storecapacities, staterootfieldcounts, expropers, exprlefts, exprrights, exprleafkinds, exprleafstarts, exprleafends, exprleafroots, exprleafslots, exprleafindexexprs): rb
+            |> if(rb.fail != 0)
+                | then -> { cells, storecounts, seeded, mutationcount, mutationnodes, mutationactivations, mutationblocks, mutationroots, mutationordinals, mutationdenotations, rb.fail }
+                | else |> apply-block(i: 0, rb.count, ri, gen, block, rb.stagevalues, rb.stagetargets, rb.stageinserts, rb.stageroots, rb.stageordinals, rb.stagerowidx, cells, storecounts, mutationcount, mutationnodes, mutationactivations, mutationblocks, mutationroots, mutationordinals, mutationdenotations): ap
+                    |> exec-write-blocks(w: rb.endrow, ri, gen, source, writecount, writenodes, writeordinals, writeroots, writepathkinds, writepathslots, writeindexexprs, writerhsexprs, writeblocks, cellbases, staterootcount, staterootkinds, storecapacities, staterootfieldcounts, expropers, exprlefts, exprrights, exprleafkinds, exprleafstarts, exprleafends, exprleafroots, exprleafslots, exprleafindexexprs, ap.cells, ap.storecounts, seeded, ap.mutationcount, ap.mutationnodes, ap.mutationactivations, ap.mutationblocks, ap.mutationroots, ap.mutationordinals, ap.mutationdenotations, fail): out -> out
+
+// State execution of one instance at its scan position: seed any state root
+// whose static introduction node this is — the seed is the first mutation
+// evidence row for the root, mutationblocks -1 marking introduction — then
+// execute this node's update blocks in block order. enablefit 0 suppresses
+// everything (the item already failed or the instance is not routed), so
+// suppressed instances mutate nothing and expose no latent state failures.
+tor state-exec-instance { ri: i64, gen: i64, enablefit: i64, source: string, staterootcount: i64, staterootnodes: [32]i64, staterootkinds: [32]i64, storecapacities: [32]i64, staterootfieldcounts: [32]i64, staterootseedexprs: [32]i64, writecount: i64, writenodes: [64]i64, writeordinals: [64]i64, writeroots: [64]i64, writepathkinds: [64]i64, writepathslots: [64]i64, writeindexexprs: [64]i64, writerhsexprs: [64]i64, writeblocks: [64]i64, expropers: [64]i64, exprlefts: [64]i64, exprrights: [64]i64, exprleafkinds: [64]i64, exprleafstarts: [64]i64, exprleafends: [64]i64, exprleafroots: [64]i64, exprleafslots: [64]i64, exprleafindexexprs: [64]i64, cellbases: [32]i64, cells: [64]i64, storecounts: [32]i64, seeded: [32]i64, mutationcount: i64, mutationnodes: [64]i64, mutationactivations: [64]i64, mutationblocks: [64]i64, mutationroots: [64]i64, mutationordinals: [64]i64, mutationdenotations: [64]i64 } -> { cells: [64]i64, storecounts: [32]i64, seeded: [32]i64, mutationcount: i64, mutationnodes: [64]i64, mutationactivations: [64]i64, mutationblocks: [64]i64, mutationroots: [64]i64, mutationordinals: [64]i64, mutationdenotations: [64]i64, fail: i64 }
+state-exec-instance = capture { cells, storecounts, seeded, mutationcount, mutationnodes, mutationactivations, mutationblocks, mutationroots, mutationordinals, mutationdenotations, fail: 0[i64] }
+    ! as a |> for(0..32)
+        ! each ru |> pass64(n: @as(i64, @intCast(ru))): r
+            |> cap32(n: r): rc
+            |> at32(t: staterootnodes, i: rc): intro
+            |> at32(t: staterootkinds, i: rc): kind
+            |> at32(t: staterootseedexprs, i: rc): seedexpr
+            |> at32(t: a.seeded, i: rc): alreadyseeded
+            |> at32(t: cellbases, i: rc): base
+            |> pass64(n: if(r < staterootcount and intro == ri and alreadyseeded == 0) 1 else 0): hit
+            |> pass64(n: if(a.fail != 0) 1 else 0): hasfail
+            |> pass64(n: hit * enablefit * (1 - hasfail)): fit
+            |> pass64(n: if(kind == 1) 1 else 0): capfit0
+            |> pass64(n: fit * capfit0): capfit
+            |> pass64(n: fit * (1 - capfit0)): storefit
+            |> eval-expr(row: seedexpr, depth: 0, source, a.cells, cellbases, a.seeded, a.storecounts, staterootcount, staterootkinds, storecapacities, staterootfieldcounts, expropers, exprlefts, exprrights, exprleafkinds, exprleafstarts, exprleafends, exprleafroots, exprleafslots, exprleafindexexprs): seedev
+            |> pass64(n: if(capfit == 1) seedev.fail else 0): seedfailraw
+            |> pass64(n: if(seedfailraw != 0) 1 else 0): seedfailed
+            |> pass64(n: capfit * (1 - seedfailed)): writefit
+            |> pass64(n: if(a.fail == 0 and capfit == 1) seedev.fail else 0): takefail
+            |> pass64(n: if(takefail != 0) 1 else 0): takefit
+            |> cap64(n: base): slotc
+            |> cap64(n: a.mutationcount): mc
+            |> captured {
+                cells[@as(usize, @intCast(slotc))]: a.cells[@as(usize, @intCast(slotc))] * (1 - writefit) + seedev.value * writefit,
+                seeded[@as(usize, @intCast(rc))]: a.seeded[@as(usize, @intCast(rc))] * (1 - writefit - storefit) + writefit + storefit,
+                a.storecounts,
+                mutationcount: a.mutationcount + writefit,
+                mutationnodes[@as(usize, @intCast(mc))]: a.mutationnodes[@as(usize, @intCast(mc))] * (1 - writefit) + ri * writefit,
+                mutationactivations[@as(usize, @intCast(mc))]: a.mutationactivations[@as(usize, @intCast(mc))] * (1 - writefit) + gen * writefit,
+                mutationblocks[@as(usize, @intCast(mc))]: a.mutationblocks[@as(usize, @intCast(mc))] * (1 - writefit) + -1 * writefit,
+                mutationroots[@as(usize, @intCast(mc))]: a.mutationroots[@as(usize, @intCast(mc))] * (1 - writefit) + r * writefit,
+                mutationordinals[@as(usize, @intCast(mc))]: a.mutationordinals[@as(usize, @intCast(mc))] * (1 - writefit),
+                mutationdenotations[@as(usize, @intCast(mc))]: a.mutationdenotations[@as(usize, @intCast(mc))] * (1 - writefit) + seedev.value * writefit,
+                fail: a.fail + takefail - a.fail * takefit
+            }
+    | captured sr |> exec-write-blocks(w: 0, ri, gen, source, writecount: writecount * enablefit, writenodes, writeordinals, writeroots, writepathkinds, writepathslots, writeindexexprs, writerhsexprs, writeblocks, cellbases, staterootcount, staterootkinds, storecapacities, staterootfieldcounts, expropers, exprlefts, exprrights, exprleafkinds, exprleafstarts, exprleafends, exprleafroots, exprleafslots, exprleafindexexprs, sr.cells, sr.storecounts, sr.seeded, sr.mutationcount, sr.mutationnodes, sr.mutationactivations, sr.mutationblocks, sr.mutationroots, sr.mutationordinals, sr.mutationdenotations, sr.fail): fin -> fin
+
 // Cumulative first matched arm: activation rows are exactly the matched
 // deliveries in input order, so the first row's arm is the first matched
 // arm and -1 is explicit no-activation evidence.
@@ -794,9 +1113,11 @@ max-prior-key-walk = switch()
 // instance expansion/order under the ruled single-producer vertical,
 // generation-keyed resolution, dispatch/binding/failure evidence, and
 // terminal-outcome routing; it never owns transport, invocation, or effects.
-tor evaluate-core { source: string, mode: i64, captext: string, capcount: i64, capnamestarts: [8]i64, capnameends: [8]i64, capfieldbase: [8]i64, capfieldcounts: [8]i64, capfieldtext: string, fieldnamestarts: [8]i64, fieldnameends: [8]i64, receiptcount: i64, receiptnodes: [64]i64, receiptdenotations: [64]i64, receiptoutcomes: [64]i64, armoutcomes: [32]i64, deliverycount: i64, deliverynodes: [32]i64, deliveryeffects: [32]i64, deliveryordinals: [32]i64, deliverydenotations: [32]i64, deliverytags: [32]i64, armeffects: [32]i64, receiptactivations: [64]i64, keybase: i64, startcount: i64, startnodes: [64]i64, starteffects: [64]i64, startordinals: [64]i64, startkeys: [64]i64, startarms: [64]i64, startdenotations: [64]i64, starttags: [64]i64, continuityfail: i64 } -> { dispatchcount: i64, dispatchnodes: [64]i64, dispatchcaps: [64]i64, dispatchactivations: [64]i64, activationcount: i64, activationnodes: [64]i64, activationeffects: [64]i64, activationordinals: [64]i64, activationkeys: [64]i64, activationarms: [64]i64, activationdenotations: [64]i64, activationtags: [64]i64, outcomecount: i64, outcomenodes: [64]i64, outcomeidentities: [64]i64, outcomearms: [64]i64, outcomedenotations: [64]i64, dargcount: i64, dargdispatch: [64]i64, dargfieldrows: [64]i64, dargkinds: [64]i64, dargdenotations: [64]i64, dargaccessbasedenotations: [64]i64, dargaccessfieldstarts: [64]i64, dargaccessfieldends: [64]i64, dargaccessfieldcounts: [64]i64, dargaccesssegmentcount: i64, dargaccesssegmentarguments: [64]i64, dargaccesssegmentordinals: [64]i64, dargaccesssegmentstarts: [64]i64, dargaccesssegmentends: [64]i64, dargaccesssegmentoverflow: i64, bindcount: i64, bindnodes: [64]i64, bindnamestarts: [64]i64, bindnameends: [64]i64, binddenotations: [64]i64, bindactivations: [64]i64, failurecount: i64, failurenodes: [64]i64, failureclasses: [64]i64, failureactivations: [64]i64 }
+tor evaluate-core { source: string, mode: i64, captext: string, capcount: i64, capnamestarts: [8]i64, capnameends: [8]i64, capfieldbase: [8]i64, capfieldcounts: [8]i64, capfieldtext: string, fieldnamestarts: [8]i64, fieldnameends: [8]i64, receiptcount: i64, receiptnodes: [64]i64, receiptdenotations: [64]i64, receiptoutcomes: [64]i64, armoutcomes: [32]i64, deliverycount: i64, deliverynodes: [32]i64, deliveryeffects: [32]i64, deliveryordinals: [32]i64, deliverydenotations: [32]i64, deliverytags: [32]i64, armeffects: [32]i64, receiptactivations: [64]i64, keybase: i64, startcount: i64, startnodes: [64]i64, starteffects: [64]i64, startordinals: [64]i64, startkeys: [64]i64, startarms: [64]i64, startdenotations: [64]i64, starttags: [64]i64, continuityfail: i64, staterootcount: i64, staterootnodes: [32]i64, staterootkinds: [32]i64, storecapacities: [32]i64, staterootfieldcounts: [32]i64, staterootseedexprs: [32]i64, exprcount: i64, expropers: [64]i64, exprlefts: [64]i64, exprrights: [64]i64, exprleafkinds: [64]i64, exprleafstarts: [64]i64, exprleafends: [64]i64, exprleafroots: [64]i64, exprleafslots: [64]i64, exprleafindexexprs: [64]i64, writecount: i64, writenodes: [64]i64, writeordinals: [64]i64, writeroots: [64]i64, writepathkinds: [64]i64, writepathslots: [64]i64, writeindexexprs: [64]i64, writerhsexprs: [64]i64, writeblocks: [64]i64 } -> { dispatchcount: i64, dispatchnodes: [64]i64, dispatchcaps: [64]i64, dispatchactivations: [64]i64, activationcount: i64, activationnodes: [64]i64, activationeffects: [64]i64, activationordinals: [64]i64, activationkeys: [64]i64, activationarms: [64]i64, activationdenotations: [64]i64, activationtags: [64]i64, outcomecount: i64, outcomenodes: [64]i64, outcomeidentities: [64]i64, outcomearms: [64]i64, outcomedenotations: [64]i64, dargcount: i64, dargdispatch: [64]i64, dargfieldrows: [64]i64, dargkinds: [64]i64, dargdenotations: [64]i64, dargaccessbasedenotations: [64]i64, dargaccessfieldstarts: [64]i64, dargaccessfieldends: [64]i64, dargaccessfieldcounts: [64]i64, dargaccesssegmentcount: i64, dargaccesssegmentarguments: [64]i64, dargaccesssegmentordinals: [64]i64, dargaccesssegmentstarts: [64]i64, dargaccesssegmentends: [64]i64, dargaccesssegmentoverflow: i64, bindcount: i64, bindnodes: [64]i64, bindnamestarts: [64]i64, bindnameends: [64]i64, binddenotations: [64]i64, bindactivations: [64]i64, failurecount: i64, failurenodes: [64]i64, failureclasses: [64]i64, failureactivations: [64]i64, mutationcount: i64, mutationnodes: [64]i64, mutationactivations: [64]i64, mutationblocks: [64]i64, mutationroots: [64]i64, mutationordinals: [64]i64, mutationdenotations: [64]i64 }
 
 evaluate-core = aburo/lowering:lower(source, mode): l
+    |> zero32x(): z32b
+    |> cellbase-walk(r: 0, acc: 0, staterootcount, staterootkinds, storecapacities, staterootfieldcounts, bases: z32b): cellbases
     |> pass64(n: deliverycount * (1 - continuityfail)): effectivedeliveries
     |> match-deliveries(deliverycount: effectivedeliveries, deliverynodes, deliveryeffects, deliveryordinals, deliverydenotations, deliverytags, armeffects, l.armcount, l.nodecount, l.nodearms, l.nodeedgefrom, keybase, startcount, startnodes, starteffects, startordinals, startkeys, startarms, startdenotations, starttags): m
     |> activation-firstarm(m.activationcount, m.activationarms): firstarm
@@ -816,7 +1137,7 @@ evaluate-core = aburo/lowering:lower(source, mode): l
     |> cap64(n: m.correlcount): correlcap
     |> set64c(xs: m.correlnodes, index: correlcap, value: topoproducer): prefailnodes
     |> set64c(xs: m.correlclasses, index: correlcap, value: if(deliveryfail == 1) 4 else 5): prefailclasses
-    |> capture { dispatchcount: 0[i64], outcomecount: 0[i64], dargcount: 0[i64], bindcount: 0[i64], failurecount: m.correlcount + schedulefail, dargaccesssegmentcount: 0[i64], dargaccesssegmentoverflow: 0[i64], dargaccesssegmentarguments: z.dargaccessfieldcounts, dargaccesssegmentordinals: z.dargaccessfieldcounts, dargaccesssegmentstarts: z.dargaccessfieldcounts, dargaccesssegmentends: z.dargaccessfieldcounts, outcomenodes: z.dispatchnodes, outcomeidentities: z.dispatchnodes, outcomearms: z.dispatchnodes, outcomedenotations: z.dispatchnodes, nodeselected: z.dispatchnodes, producerarmplus: z.dispatchnodes, z.dispatchnodes, z.dispatchcaps, dispatchactivations: z.dispatchnodes, z.dargdispatch, z.dargfieldrows, dargkinds: z.dargdenotations, z.dargdenotations, z.dargaccessbasedenotations, z.dargaccessfieldstarts, z.dargaccessfieldends, z.dargaccessfieldcounts, z.bindnodes, z.bindnamestarts, z.bindnameends, z.binddenotations, bindactivations: z.dispatchnodes, failurenodes: prefailnodes, failureclasses: prefailclasses, failureactivations: negact, z.faileditems }
+    |> capture { dispatchcount: 0[i64], outcomecount: 0[i64], dargcount: 0[i64], bindcount: 0[i64], failurecount: m.correlcount + schedulefail, dargaccesssegmentcount: 0[i64], dargaccesssegmentoverflow: 0[i64], dargaccesssegmentarguments: z.dargaccessfieldcounts, dargaccesssegmentordinals: z.dargaccessfieldcounts, dargaccesssegmentstarts: z.dargaccessfieldcounts, dargaccesssegmentends: z.dargaccessfieldcounts, outcomenodes: z.dispatchnodes, outcomeidentities: z.dispatchnodes, outcomearms: z.dispatchnodes, outcomedenotations: z.dispatchnodes, nodeselected: z.dispatchnodes, producerarmplus: z.dispatchnodes, z.dispatchnodes, z.dispatchcaps, dispatchactivations: z.dispatchnodes, z.dargdispatch, z.dargfieldrows, dargkinds: z.dargdenotations, z.dargdenotations, z.dargaccessbasedenotations, z.dargaccessfieldstarts, z.dargaccessfieldends, z.dargaccessfieldcounts, z.bindnodes, z.bindnamestarts, z.bindnameends, z.binddenotations, bindactivations: z.dispatchnodes, failurenodes: prefailnodes, failureclasses: prefailclasses, failureactivations: negact, z.faileditems, cells: z.dispatchnodes, storecounts: z32b, seeded: z32b, mutationcount: 0[i64], mutationnodes: z.dispatchnodes, mutationactivations: z.dispatchnodes, mutationblocks: z.dispatchnodes, mutationroots: z.dispatchnodes, mutationordinals: z.dispatchnodes, mutationdenotations: z.dispatchnodes }
     ! as a |> for(0..@as(usize, @intCast(scanbound)))
         ! each iu |> cap64(n: @as(i64, @intCast(iu))): ii
             |> at64(t: x.instancenodes, i: ii): ri
@@ -833,6 +1154,8 @@ evaluate-core = aburo/lowering:lower(source, mode): l
             |> edge-selected-at(rows: a.nodeselected, edge: edgeinstance): edgeselected
             |> edge-selected-at(rows: a.producerarmplus, edge: edgeinstance): producerarmplus
             |> route-arm(nodearm, armkind: nodearmkind, edgefrom, edgearm, edgeselected, producerarmplus): routefit
+            |> pass64(n: (1 - itemfailed) * routefit): statefit
+            |> state-exec-instance(ri, gen, enablefit: statefit, source, staterootcount, staterootnodes, staterootkinds, storecapacities, staterootfieldcounts, staterootseedexprs, writecount, writenodes, writeordinals, writeroots, writepathkinds, writepathslots, writeindexexprs, writerhsexprs, writeblocks, expropers, exprlefts, exprrights, exprleafkinds, exprleafstarts, exprleafends, exprleafroots, exprleafslots, exprleafindexexprs, cellbases, a.cells, a.storecounts, a.seeded, a.mutationcount, a.mutationnodes, a.mutationactivations, a.mutationblocks, a.mutationroots, a.mutationordinals, a.mutationdenotations): sx
             |> at64(t: l.nodeverbstarts, i: ri): vstart
             |> at64(t: l.nodeverbends, i: ri): vend
             |> cap-resolve(source, captext, vstart, vend, c: 0, capcount, capnamestarts, capnameends): caprow
@@ -843,7 +1166,8 @@ evaluate-core = aburo/lowering:lower(source, mode): l
             |> pass64(n: argcheck.unres): unres
             |> pass64(n: argcheck.fieldmissing): fieldmissing
             |> missing-field-row(fieldmissing): fieldrow
-            |> fail-class(caprow, hasarg, unres, fieldrow): failclass
+            |> fail-class(caprow, hasarg, unres, fieldrow): failclass0
+            |> pass64(n: if(sx.fail != 0) sx.fail else failclass0): failclass
             |> fail-eff(failclass, itemfailed, routefit): fail
             |> disp-fit(failclass, itemfailed, routefit): dispfit
             |> at64(t: l.nodebindingkinds, i: ri): bkind
@@ -927,18 +1251,28 @@ evaluate-core = aburo/lowering:lower(source, mode): l
                 failurenodes[@as(usize, @intCast(fr))]: a.failurenodes[@as(usize, @intCast(fr))] * (1 - fail) + ri * fail,
                 failureclasses[@as(usize, @intCast(fr))]: a.failureclasses[@as(usize, @intCast(fr))] * (1 - fail) + failclass * fail,
                 failureactivations[@as(usize, @intCast(fr))]: a.failureactivations[@as(usize, @intCast(fr))] * (1 - fail) + gen * fail,
-                faileditems[@as(usize, @intCast(itemcap))]: a.faileditems[@as(usize, @intCast(itemcap))] * (1 - fail) + fail
+                faileditems[@as(usize, @intCast(itemcap))]: a.faileditems[@as(usize, @intCast(itemcap))] * (1 - fail) + fail,
+                sx.cells,
+                sx.storecounts,
+                sx.seeded,
+                sx.mutationcount,
+                sx.mutationnodes,
+                sx.mutationactivations,
+                sx.mutationblocks,
+                sx.mutationroots,
+                sx.mutationordinals,
+                sx.mutationdenotations
             }
-    | captured r -> { r.dispatchcount, r.dispatchnodes, r.dispatchcaps, r.dispatchactivations, m.activationcount, m.activationnodes, m.activationeffects, m.activationordinals, m.activationkeys, m.activationarms, m.activationdenotations, m.activationtags, r.outcomecount, r.outcomenodes, r.outcomeidentities, r.outcomearms, r.outcomedenotations, r.dargcount, r.dargdispatch, r.dargfieldrows, r.dargkinds, r.dargdenotations, r.dargaccessbasedenotations, r.dargaccessfieldstarts, r.dargaccessfieldends, r.dargaccessfieldcounts, r.dargaccesssegmentcount, r.dargaccesssegmentarguments, r.dargaccesssegmentordinals, r.dargaccesssegmentstarts, r.dargaccesssegmentends, r.dargaccesssegmentoverflow, r.bindcount, r.bindnodes, r.bindnamestarts, r.bindnameends, r.binddenotations, r.bindactivations, r.failurecount, r.failurenodes, r.failureclasses, r.failureactivations }
+    | captured r -> { r.dispatchcount, r.dispatchnodes, r.dispatchcaps, r.dispatchactivations, m.activationcount, m.activationnodes, m.activationeffects, m.activationordinals, m.activationkeys, m.activationarms, m.activationdenotations, m.activationtags, r.outcomecount, r.outcomenodes, r.outcomeidentities, r.outcomearms, r.outcomedenotations, r.dargcount, r.dargdispatch, r.dargfieldrows, r.dargkinds, r.dargdenotations, r.dargaccessbasedenotations, r.dargaccessfieldstarts, r.dargaccessfieldends, r.dargaccessfieldcounts, r.dargaccesssegmentcount, r.dargaccesssegmentarguments, r.dargaccesssegmentordinals, r.dargaccesssegmentstarts, r.dargaccesssegmentends, r.dargaccesssegmentoverflow, r.bindcount, r.bindnodes, r.bindnamestarts, r.bindnameends, r.binddenotations, r.bindactivations, r.failurecount, r.failurenodes, r.failureclasses, r.failureactivations, r.mutationcount, r.mutationnodes, r.mutationactivations, r.mutationblocks, r.mutationroots, r.mutationordinals, r.mutationdenotations }
 
 
 // Closed-batch evaluation: the whole delivery evidence record is admitted as
 // one window with generation keys minted dense from zero. This is the control
 // surface, not the streaming transport.
-pub tor evaluate { source: string, mode: i64, captext: string, capcount: i64, capnamestarts: [8]i64, capnameends: [8]i64, capfieldbase: [8]i64, capfieldcounts: [8]i64, capfieldtext: string, fieldnamestarts: [8]i64, fieldnameends: [8]i64, receiptcount: i64, receiptnodes: [64]i64, receiptdenotations: [64]i64, receiptoutcomes: [64]i64, armoutcomes: [32]i64, deliverycount: i64, deliverynodes: [32]i64, deliveryeffects: [32]i64, deliveryordinals: [32]i64, deliverydenotations: [32]i64, deliverytags: [32]i64, armeffects: [32]i64, receiptactivations: [64]i64 } -> { dispatchcount: i64, dispatchnodes: [64]i64, dispatchcaps: [64]i64, dispatchactivations: [64]i64, activationcount: i64, activationnodes: [64]i64, activationeffects: [64]i64, activationordinals: [64]i64, activationkeys: [64]i64, activationarms: [64]i64, activationdenotations: [64]i64, activationtags: [64]i64, outcomecount: i64, outcomenodes: [64]i64, outcomeidentities: [64]i64, outcomearms: [64]i64, outcomedenotations: [64]i64, dargcount: i64, dargdispatch: [64]i64, dargfieldrows: [64]i64, dargkinds: [64]i64, dargdenotations: [64]i64, dargaccessbasedenotations: [64]i64, dargaccessfieldstarts: [64]i64, dargaccessfieldends: [64]i64, dargaccessfieldcounts: [64]i64, dargaccesssegmentcount: i64, dargaccesssegmentarguments: [64]i64, dargaccesssegmentordinals: [64]i64, dargaccesssegmentstarts: [64]i64, dargaccesssegmentends: [64]i64, dargaccesssegmentoverflow: i64, bindcount: i64, bindnodes: [64]i64, bindnamestarts: [64]i64, bindnameends: [64]i64, binddenotations: [64]i64, bindactivations: [64]i64, failurecount: i64, failurenodes: [64]i64, failureclasses: [64]i64, failureactivations: [64]i64 }
+pub tor evaluate { source: string, mode: i64, captext: string, capcount: i64, capnamestarts: [8]i64, capnameends: [8]i64, capfieldbase: [8]i64, capfieldcounts: [8]i64, capfieldtext: string, fieldnamestarts: [8]i64, fieldnameends: [8]i64, receiptcount: i64, receiptnodes: [64]i64, receiptdenotations: [64]i64, receiptoutcomes: [64]i64, armoutcomes: [32]i64, deliverycount: i64, deliverynodes: [32]i64, deliveryeffects: [32]i64, deliveryordinals: [32]i64, deliverydenotations: [32]i64, deliverytags: [32]i64, armeffects: [32]i64, receiptactivations: [64]i64, staterootcount: i64 = 0, staterootnodes: [32]i64 = [32]i64{ 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0 }, staterootkinds: [32]i64 = [32]i64{ 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0 }, storecapacities: [32]i64 = [32]i64{ 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0 }, staterootfieldcounts: [32]i64 = [32]i64{ 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0 }, staterootseedexprs: [32]i64 = [32]i64{ -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1 }, exprcount: i64 = 0, expropers: [64]i64 = [64]i64{ -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1 }, exprlefts: [64]i64 = [64]i64{ -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1 }, exprrights: [64]i64 = [64]i64{ -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1 }, exprleafkinds: [64]i64 = [64]i64{ 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0 }, exprleafstarts: [64]i64 = [64]i64{ -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1 }, exprleafends: [64]i64 = [64]i64{ -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1 }, exprleafroots: [64]i64 = [64]i64{ -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1 }, exprleafslots: [64]i64 = [64]i64{ -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1 }, exprleafindexexprs: [64]i64 = [64]i64{ -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1 }, writecount: i64 = 0, writenodes: [64]i64 = [64]i64{ 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0 }, writeordinals: [64]i64 = [64]i64{ 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0 }, writeroots: [64]i64 = [64]i64{ 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0 }, writepathkinds: [64]i64 = [64]i64{ 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0 }, writepathslots: [64]i64 = [64]i64{ 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0 }, writeindexexprs: [64]i64 = [64]i64{ -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1 }, writerhsexprs: [64]i64 = [64]i64{ 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0 }, writeblocks: [64]i64 = [64]i64{ 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0 } } -> { dispatchcount: i64, dispatchnodes: [64]i64, dispatchcaps: [64]i64, dispatchactivations: [64]i64, activationcount: i64, activationnodes: [64]i64, activationeffects: [64]i64, activationordinals: [64]i64, activationkeys: [64]i64, activationarms: [64]i64, activationdenotations: [64]i64, activationtags: [64]i64, outcomecount: i64, outcomenodes: [64]i64, outcomeidentities: [64]i64, outcomearms: [64]i64, outcomedenotations: [64]i64, dargcount: i64, dargdispatch: [64]i64, dargfieldrows: [64]i64, dargkinds: [64]i64, dargdenotations: [64]i64, dargaccessbasedenotations: [64]i64, dargaccessfieldstarts: [64]i64, dargaccessfieldends: [64]i64, dargaccessfieldcounts: [64]i64, dargaccesssegmentcount: i64, dargaccesssegmentarguments: [64]i64, dargaccesssegmentordinals: [64]i64, dargaccesssegmentstarts: [64]i64, dargaccesssegmentends: [64]i64, dargaccesssegmentoverflow: i64, bindcount: i64, bindnodes: [64]i64, bindnamestarts: [64]i64, bindnameends: [64]i64, binddenotations: [64]i64, bindactivations: [64]i64, failurecount: i64, failurenodes: [64]i64, failureclasses: [64]i64, failureactivations: [64]i64, mutationcount: i64, mutationnodes: [64]i64, mutationactivations: [64]i64, mutationblocks: [64]i64, mutationroots: [64]i64, mutationordinals: [64]i64, mutationdenotations: [64]i64 }
 
 evaluate = zero64(): z0
-    |> evaluate-core(source, mode, captext, capcount, capnamestarts, capnameends, capfieldbase, capfieldcounts, capfieldtext, fieldnamestarts, fieldnameends, receiptcount, receiptnodes, receiptdenotations, receiptoutcomes, armoutcomes, deliverycount, deliverynodes, deliveryeffects, deliveryordinals, deliverydenotations, deliverytags, armeffects, receiptactivations, keybase: 0, startcount: 0, startnodes: z0, starteffects: z0, startordinals: z0, startkeys: z0, startarms: z0, startdenotations: z0, starttags: z0, continuityfail: 0): r -> r
+    |> evaluate-core(source, mode, captext, capcount, capnamestarts, capnameends, capfieldbase, capfieldcounts, capfieldtext, fieldnamestarts, fieldnameends, receiptcount, receiptnodes, receiptdenotations, receiptoutcomes, armoutcomes, deliverycount, deliverynodes, deliveryeffects, deliveryordinals, deliverydenotations, deliverytags, armeffects, receiptactivations, keybase: 0, startcount: 0, startnodes: z0, starteffects: z0, startordinals: z0, startkeys: z0, startarms: z0, startdenotations: z0, starttags: z0, continuityfail: 0, staterootcount, staterootnodes, staterootkinds, storecapacities, staterootfieldcounts, staterootseedexprs, exprcount, expropers, exprlefts, exprrights, exprleafkinds, exprleafstarts, exprleafends, exprleafroots, exprleafslots, exprleafindexexprs, writecount, writenodes, writeordinals, writeroots, writepathkinds, writepathslots, writeindexexprs, writerhsexprs, writeblocks): r -> r
 
 // Stream-cursor evaluation: one delivery window is admitted incrementally
 // against the stream watermark and the prior activation evidence of one
@@ -955,13 +1289,13 @@ evaluate = zero64(): z0
 // evidence only and never routes closure. Activation rows in the output are
 // cumulative: prior rows preserved unchanged followed by this window's
 // minted rows.
-pub tor evaluate-stream { source: string, mode: i64, captext: string, capcount: i64, capnamestarts: [8]i64, capnameends: [8]i64, capfieldbase: [8]i64, capfieldcounts: [8]i64, capfieldtext: string, fieldnamestarts: [8]i64, fieldnameends: [8]i64, receiptcount: i64, receiptnodes: [64]i64, receiptdenotations: [64]i64, receiptoutcomes: [64]i64, armoutcomes: [32]i64, prioractivationcount: i64, prioractivationnodes: [64]i64, prioractivationeffects: [64]i64, prioractivationordinals: [64]i64, prioractivationkeys: [64]i64, prioractivationarms: [64]i64, prioractivationdenotations: [64]i64, prioractivationtags: [64]i64, streamwatermark: i64, deliverycount: i64, deliverynodes: [32]i64, deliveryeffects: [32]i64, deliveryordinals: [32]i64, deliverydenotations: [32]i64, deliverytags: [32]i64, armeffects: [32]i64, receiptactivations: [64]i64 } -> { dispatchcount: i64, dispatchnodes: [64]i64, dispatchcaps: [64]i64, dispatchactivations: [64]i64, activationcount: i64, activationnodes: [64]i64, activationeffects: [64]i64, activationordinals: [64]i64, activationkeys: [64]i64, activationarms: [64]i64, activationdenotations: [64]i64, activationtags: [64]i64, outcomecount: i64, outcomenodes: [64]i64, outcomeidentities: [64]i64, outcomearms: [64]i64, outcomedenotations: [64]i64, dargcount: i64, dargdispatch: [64]i64, dargfieldrows: [64]i64, dargkinds: [64]i64, dargdenotations: [64]i64, dargaccessbasedenotations: [64]i64, dargaccessfieldstarts: [64]i64, dargaccessfieldends: [64]i64, dargaccessfieldcounts: [64]i64, dargaccesssegmentcount: i64, dargaccesssegmentarguments: [64]i64, dargaccesssegmentordinals: [64]i64, dargaccesssegmentstarts: [64]i64, dargaccesssegmentends: [64]i64, dargaccesssegmentoverflow: i64, bindcount: i64, bindnodes: [64]i64, bindnamestarts: [64]i64, bindnameends: [64]i64, binddenotations: [64]i64, bindactivations: [64]i64, failurecount: i64, failurenodes: [64]i64, failureclasses: [64]i64, failureactivations: [64]i64, streamwatermark: i64, nextgeneration: i64 }
+pub tor evaluate-stream { source: string, mode: i64, captext: string, capcount: i64, capnamestarts: [8]i64, capnameends: [8]i64, capfieldbase: [8]i64, capfieldcounts: [8]i64, capfieldtext: string, fieldnamestarts: [8]i64, fieldnameends: [8]i64, receiptcount: i64, receiptnodes: [64]i64, receiptdenotations: [64]i64, receiptoutcomes: [64]i64, armoutcomes: [32]i64, prioractivationcount: i64, prioractivationnodes: [64]i64, prioractivationeffects: [64]i64, prioractivationordinals: [64]i64, prioractivationkeys: [64]i64, prioractivationarms: [64]i64, prioractivationdenotations: [64]i64, prioractivationtags: [64]i64, streamwatermark: i64, deliverycount: i64, deliverynodes: [32]i64, deliveryeffects: [32]i64, deliveryordinals: [32]i64, deliverydenotations: [32]i64, deliverytags: [32]i64, armeffects: [32]i64, receiptactivations: [64]i64, staterootcount: i64 = 0, staterootnodes: [32]i64 = [32]i64{ 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0 }, staterootkinds: [32]i64 = [32]i64{ 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0 }, storecapacities: [32]i64 = [32]i64{ 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0 }, staterootfieldcounts: [32]i64 = [32]i64{ 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0 }, staterootseedexprs: [32]i64 = [32]i64{ -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1 }, exprcount: i64 = 0, expropers: [64]i64 = [64]i64{ -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1 }, exprlefts: [64]i64 = [64]i64{ -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1 }, exprrights: [64]i64 = [64]i64{ -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1 }, exprleafkinds: [64]i64 = [64]i64{ 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0 }, exprleafstarts: [64]i64 = [64]i64{ -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1 }, exprleafends: [64]i64 = [64]i64{ -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1 }, exprleafroots: [64]i64 = [64]i64{ -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1 }, exprleafslots: [64]i64 = [64]i64{ -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1 }, exprleafindexexprs: [64]i64 = [64]i64{ -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1 }, writecount: i64 = 0, writenodes: [64]i64 = [64]i64{ 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0 }, writeordinals: [64]i64 = [64]i64{ 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0 }, writeroots: [64]i64 = [64]i64{ 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0 }, writepathkinds: [64]i64 = [64]i64{ 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0 }, writepathslots: [64]i64 = [64]i64{ 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0 }, writeindexexprs: [64]i64 = [64]i64{ -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1 }, writerhsexprs: [64]i64 = [64]i64{ 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0 }, writeblocks: [64]i64 = [64]i64{ 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0 } } -> { dispatchcount: i64, dispatchnodes: [64]i64, dispatchcaps: [64]i64, dispatchactivations: [64]i64, activationcount: i64, activationnodes: [64]i64, activationeffects: [64]i64, activationordinals: [64]i64, activationkeys: [64]i64, activationarms: [64]i64, activationdenotations: [64]i64, activationtags: [64]i64, outcomecount: i64, outcomenodes: [64]i64, outcomeidentities: [64]i64, outcomearms: [64]i64, outcomedenotations: [64]i64, dargcount: i64, dargdispatch: [64]i64, dargfieldrows: [64]i64, dargkinds: [64]i64, dargdenotations: [64]i64, dargaccessbasedenotations: [64]i64, dargaccessfieldstarts: [64]i64, dargaccessfieldends: [64]i64, dargaccessfieldcounts: [64]i64, dargaccesssegmentcount: i64, dargaccesssegmentarguments: [64]i64, dargaccesssegmentordinals: [64]i64, dargaccesssegmentstarts: [64]i64, dargaccesssegmentends: [64]i64, dargaccesssegmentoverflow: i64, bindcount: i64, bindnodes: [64]i64, bindnamestarts: [64]i64, bindnameends: [64]i64, binddenotations: [64]i64, bindactivations: [64]i64, failurecount: i64, failurenodes: [64]i64, failureclasses: [64]i64, failureactivations: [64]i64, mutationcount: i64, mutationnodes: [64]i64, mutationactivations: [64]i64, mutationblocks: [64]i64, mutationroots: [64]i64, mutationordinals: [64]i64, mutationdenotations: [64]i64, streamwatermark: i64, nextgeneration: i64 }
 
 evaluate-stream = window-continuity-at(deliveryordinals, i: 0, deliverycount, streamwatermark): viol
     |> pos-fit(m: viol): continuityfail
     |> pass64(n: 1 - continuityfail): admit
     |> max-prior-key-walk(i: 0, priorcount: prioractivationcount, keys: prioractivationkeys, acc: -1): maxkey
     |> pass64(n: maxkey + 1): keybase
-    |> evaluate-core(source, mode, captext, capcount, capnamestarts, capnameends, capfieldbase, capfieldcounts, capfieldtext, fieldnamestarts, fieldnameends, receiptcount, receiptnodes, receiptdenotations, receiptoutcomes, armoutcomes, deliverycount, deliverynodes, deliveryeffects, deliveryordinals, deliverydenotations, deliverytags, armeffects, receiptactivations, keybase, startcount: prioractivationcount, startnodes: prioractivationnodes, starteffects: prioractivationeffects, startordinals: prioractivationordinals, startkeys: prioractivationkeys, startarms: prioractivationarms, startdenotations: prioractivationdenotations, starttags: prioractivationtags, continuityfail): core
+    |> evaluate-core(source, mode, captext, capcount, capnamestarts, capnameends, capfieldbase, capfieldcounts, capfieldtext, fieldnamestarts, fieldnameends, receiptcount, receiptnodes, receiptdenotations, receiptoutcomes, armoutcomes, deliverycount, deliverynodes, deliveryeffects, deliveryordinals, deliverydenotations, deliverytags, armeffects, receiptactivations, keybase, startcount: prioractivationcount, startnodes: prioractivationnodes, starteffects: prioractivationeffects, startordinals: prioractivationordinals, startkeys: prioractivationkeys, startarms: prioractivationarms, startdenotations: prioractivationdenotations, starttags: prioractivationtags, continuityfail, staterootcount, staterootnodes, staterootkinds, storecapacities, staterootfieldcounts, staterootseedexprs, exprcount, expropers, exprlefts, exprrights, exprleafkinds, exprleafstarts, exprleafends, exprleafroots, exprleafslots, exprleafindexexprs, writecount, writenodes, writeordinals, writeroots, writepathkinds, writepathslots, writeindexexprs, writerhsexprs, writeblocks): core
     |> pass64(n: streamwatermark + deliverycount * admit): newwatermark
-    |> pass64(n: keybase + core.activationcount - prioractivationcount): nextgen -> { core.dispatchcount, core.dispatchnodes, core.dispatchcaps, core.dispatchactivations, core.activationcount, core.activationnodes, core.activationeffects, core.activationordinals, core.activationkeys, core.activationarms, core.activationdenotations, core.activationtags, core.outcomecount, core.outcomenodes, core.outcomeidentities, core.outcomearms, core.outcomedenotations, core.dargcount, core.dargdispatch, core.dargfieldrows, core.dargkinds, core.dargdenotations, core.dargaccessbasedenotations, core.dargaccessfieldstarts, core.dargaccessfieldends, core.dargaccessfieldcounts, core.dargaccesssegmentcount, core.dargaccesssegmentarguments, core.dargaccesssegmentordinals, core.dargaccesssegmentstarts, core.dargaccesssegmentends, core.dargaccesssegmentoverflow, core.bindcount, core.bindnodes, core.bindnamestarts, core.bindnameends, core.binddenotations, core.bindactivations, core.failurecount, core.failurenodes, core.failureclasses, core.failureactivations, streamwatermark: newwatermark, nextgeneration: nextgen }
+    |> pass64(n: keybase + core.activationcount - prioractivationcount): nextgen -> { core.dispatchcount, core.dispatchnodes, core.dispatchcaps, core.dispatchactivations, core.activationcount, core.activationnodes, core.activationeffects, core.activationordinals, core.activationkeys, core.activationarms, core.activationdenotations, core.activationtags, core.outcomecount, core.outcomenodes, core.outcomeidentities, core.outcomearms, core.outcomedenotations, core.dargcount, core.dargdispatch, core.dargfieldrows, core.dargkinds, core.dargdenotations, core.dargaccessbasedenotations, core.dargaccessfieldstarts, core.dargaccessfieldends, core.dargaccessfieldcounts, core.dargaccesssegmentcount, core.dargaccesssegmentarguments, core.dargaccesssegmentordinals, core.dargaccesssegmentstarts, core.dargaccesssegmentends, core.dargaccesssegmentoverflow, core.bindcount, core.bindnodes, core.bindnamestarts, core.bindnameends, core.binddenotations, core.bindactivations, core.failurecount, core.failurenodes, core.failureclasses, core.failureactivations, core.mutationcount, core.mutationnodes, core.mutationactivations, core.mutationblocks, core.mutationroots, core.mutationordinals, core.mutationdenotations, streamwatermark: newwatermark, nextgeneration: nextgen }

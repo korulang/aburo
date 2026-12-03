@@ -288,3 +288,15 @@ koru/regressions:case(exec red evaluator stream cursor oracle) {
   "category": ["execution", "evaluator", "stream-cursor"],
   "tags": ["execution-red", "effect", "activation", "stream-cursor", "ST02"]
 }
+
+koru/regressions:case(exec red evaluator state capture oracle) {
+  "file": "evaluator_state_capture_oracle.k",
+  "category": ["execution", "evaluator", "state"],
+  "tags": ["execution-red", "evaluator", "mutable-state", "capture", "arithmetic", "explicit-rows"]
+}
+
+koru/regressions:case(exec red evaluator store snapshot oracle) {
+  "file": "evaluator_store_snapshot_oracle.k",
+  "category": ["execution", "evaluator", "state"],
+  "tags": ["execution-red", "evaluator", "store", "snapshot", "explicit-rows"]
+}
