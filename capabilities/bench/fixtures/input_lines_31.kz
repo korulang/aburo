@@ -1,0 +1,43 @@
+// Benchmark host producer fixture: 31 synchronous plain-int line deliveries.
+// Host-native because initial effect production is the resource boundary in
+// this substrate slice; the measured Aburo parse/lower/evaluate/driver loop is pure .k.
+const std = @import("std");
+
+~pub tor input-lines-31 { }
+! line i64
+| done i64
+
+~proc input-lines-31|zig {
+    line(31000);
+    line(31001);
+    line(31002);
+    line(31003);
+    line(31004);
+    line(31005);
+    line(31006);
+    line(31007);
+    line(31008);
+    line(31009);
+    line(31010);
+    line(31011);
+    line(31012);
+    line(31013);
+    line(31014);
+    line(31015);
+    line(31016);
+    line(31017);
+    line(31018);
+    line(31019);
+    line(31020);
+    line(31021);
+    line(31022);
+    line(31023);
+    line(31024);
+    line(31025);
+    line(31026);
+    line(31027);
+    line(31028);
+    line(31029);
+    line(31030);
+    return .{ .done = 900 };
+}

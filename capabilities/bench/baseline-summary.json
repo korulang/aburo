@@ -1,0 +1,167 @@
+{
+  "estimator": "min ns across process runs; max/min spread reports variance on this noisy host",
+  "phases": {
+    "10": {
+      "driver_post_lowering_ns": {
+        "max": 6330208,
+        "min": 2958416,
+        "spread": 3371792,
+        "values": [
+          3141834,
+          6330208,
+          2958416
+        ]
+      },
+      "driver_total_inclusive_ns": {
+        "max": 6555375,
+        "min": 3021916,
+        "spread": 3533459,
+        "values": [
+          3205834,
+          6555375,
+          3021916
+        ]
+      },
+      "invocations_expected": 22,
+      "lower_inclusive_ns": {
+        "max": 225167,
+        "min": 63500,
+        "spread": 161667,
+        "values": [
+          64000,
+          225167,
+          63500
+        ]
+      },
+      "lower_increment_ns": {
+        "max": 151292,
+        "min": -541208,
+        "spread": 692500,
+        "values": [
+          -541208,
+          151292,
+          -5042
+        ]
+      },
+      "parse_ns": {
+        "max": 605208,
+        "min": 68542,
+        "spread": 536666,
+        "values": [
+          605208,
+          73875,
+          68542
+        ]
+      }
+    },
+    "21": {
+      "driver_post_lowering_ns": {
+        "max": 11949792,
+        "min": 11118417,
+        "spread": 831375,
+        "values": [
+          11569250,
+          11949792,
+          11118417
+        ]
+      },
+      "driver_total_inclusive_ns": {
+        "max": 12098958,
+        "min": 11176292,
+        "spread": 922666,
+        "values": [
+          11628208,
+          12098958,
+          11176292
+        ]
+      },
+      "invocations_expected": 44,
+      "lower_inclusive_ns": {
+        "max": 149166,
+        "min": 57875,
+        "spread": 91291,
+        "values": [
+          58958,
+          149166,
+          57875
+        ]
+      },
+      "lower_increment_ns": {
+        "max": 23374,
+        "min": -2541,
+        "spread": 25915,
+        "values": [
+          6958,
+          23374,
+          -2541
+        ]
+      },
+      "parse_ns": {
+        "max": 125792,
+        "min": 52000,
+        "spread": 73792,
+        "values": [
+          52000,
+          125792,
+          60416
+        ]
+      }
+    },
+    "31": {
+      "driver_post_lowering_ns": {
+        "max": 26866957,
+        "min": 26589958,
+        "spread": 276999,
+        "values": [
+          26866957,
+          26853124,
+          26589958
+        ]
+      },
+      "driver_total_inclusive_ns": {
+        "max": 26925916,
+        "min": 26644583,
+        "spread": 281333,
+        "values": [
+          26925916,
+          26909916,
+          26644583
+        ]
+      },
+      "invocations_expected": 64,
+      "lower_inclusive_ns": {
+        "max": 58959,
+        "min": 54625,
+        "spread": 4334,
+        "values": [
+          58959,
+          56792,
+          54625
+        ]
+      },
+      "lower_increment_ns": {
+        "max": 6542,
+        "min": -1416,
+        "spread": 7958,
+        "values": [
+          6542,
+          5042,
+          -1416
+        ]
+      },
+      "parse_ns": {
+        "max": 56041,
+        "min": 51750,
+        "spread": 4291,
+        "values": [
+          52417,
+          51750,
+          56041
+        ]
+      }
+    }
+  },
+  "rows": 9,
+  "runs": 3,
+  "tree": "534222a3c37bc95821226e60f353982d7932455d"
+}
