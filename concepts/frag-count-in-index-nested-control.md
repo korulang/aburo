@@ -164,3 +164,22 @@ re-evaluation is meant to replay deterministically from a fixed
 baseline or dedupe write application by generation key — unlocalized,
 next lane's root question. pin_bareleaf stays red only on this seam:
 prints 48/16/15 against verdict receipts[3]==5.
+
+FALSIFIED same lane, same session: the re-application seam is not a
+missing fixed baseline. Hypothesis — replay is total per round, so
+threading cumulative statecells/statestorecounts/stateseeded as the
+next round's input is the multiplication — predicts that threading the
+drain's original baseline instead yields stable counts. Measured
+opposite: with baseline threading, chained powers.count prints read
+1/2/3 (one insert visible per round) against honest 5 — so replay is
+watermark-gated partial, not total, and cumulative threading is load
+-bearing for writes that legitimately apply once. Yet with cumulative
+threading every insert re-applies per round (5/10/15). The seam is
+therefore the missing write-application dedupe across re-evaluation
+rounds: mutation evidence (mutationactivations keys) does not thread
+through stream-step at all — its signature carries only
+statecells/statestorecounts/stateseeded — so re-expanded control
+instances cannot skip already-applied writes. Activation keys are
+stable across rounds (keybase threads in streamcontrol index 1), which
+is the join key a dedupe would use. Experiment reverted; driver.k in
+the lane carries no diff.
