@@ -43,6 +43,17 @@ cap64 = switch()
 | [n > 63] -> 63
 | default -> n
 
+tor pass64 { n: i64 } -> i64
+pass64 -> n
+
+// Map close-chain block evidence onto the ctl pass's open-block kind.
+// Keeping this in a tor avoids nested integer `if` values in the scan fold.
+tor closechain-storekind { blockkind: i64 } -> i64
+closechain-storekind = switch()
+| [blockkind == 8] -> 4
+| [blockkind == 5] -> 5
+| default -> 0
+
 // 1 when a line begins an item according to the itemizer's source-global
 // starts table, else 0. The itemizer remains the sole owner of that decision.
 tor item-hit { pos: i64, next: i64, count: i64, start: i64 } -> i64
@@ -50,18 +61,31 @@ item-hit = switch()
 | [next < count and pos == start] -> 1
 | default -> 0
 
-tor arm-line { line: string } -> i64
-arm-line = switch()
-| [line.len == 0] -> 0
-| [line[0] == '|' or line[0] == '!'] -> 1
-| default -> 0
+tor first-nonws { line: string } -> i64
+first-nonws = skip-ws(line, start: 0): n -> n
 
-tor arm-kind { line: string } -> i64
-arm-kind = switch()
-| [line.len == 0] -> -1
-| [line[0] == '!'] -> 1
-| [line[0] == '|'] -> 0
+tor arm-line { line: string } -> i64
+arm-line = first-nonws(line): fw
+    |> if(fw < line.len and (line[@intCast(fw)] == '|' or line[@intCast(fw)] == '!'))
+        | then -> 1
+        | else -> 0
+
+tor arm-kind-for { ch: i64, indent: i64 } -> i64
+arm-kind-for = switch()
+| [ch == 33 and indent == 0] -> 1
+| [ch == 33] -> 3
+| [ch == 124 and indent == 0] -> 0
+| [ch == 124] -> 2
 | default -> -1
+
+// Arm kind is marker evidence plus layout evidence. Column-zero arms keep the
+// bridge protocol kinds 0/1. Indented arms are language-owned nested-control
+// arms: 2 outcome-shaped, 3 effect-shaped. They are not host contract rows.
+tor arm-kind { line: string } -> i64
+arm-kind = first-nonws(line): fw
+    |> if(fw >= line.len)
+        | then -> -1
+        | else |> arm-kind-for(ch: @as(i64, line[@intCast(fw)]), indent: fw): k -> k
 
 // Nested-invocation recognition. SPEC §10.1 rules nested invocation illegal
 // inside argument expressions as a language-shaping rule, distinct from
@@ -340,13 +364,17 @@ arm-tail = switch()
 | [at >= end or line[@intCast(at)] == 124] -> { payloadstart: -1, payloadend: -1, bodystart: nend }
 | default |> payload-end(line, start: at): pe -> { payloadstart: at, payloadend: pe, bodystart: pe }
 
+tor absent-arm { } -> { kindstart: i64, kindend: i64, namestart: i64, nameend: i64, payloadstart: i64, payloadend: i64, bodystart: i64 }
+absent-arm -> { kindstart: -1, kindend: -1, namestart: -1, nameend: -1, payloadstart: -1, payloadend: -1, bodystart: -1 }
+
 tor scan-arm { line: string } -> { kindstart: i64, kindend: i64, namestart: i64, nameend: i64, payloadstart: i64, payloadend: i64, bodystart: i64 }
-scan-arm = switch()
-| [line.len == 0 or (line[0] != '|' and line[0] != '!')] -> { kindstart: -1, kindend: -1, namestart: -1, nameend: -1, payloadstart: -1, payloadend: -1, bodystart: -1 }
-| default |> skip-ws(line, start: 1): ns
-    |> arm-name-end(line, start: ns): ne
-    |> skip-ws(line, start: ne): aw
-    |> arm-tail(line, end: @as(i64, @intCast(line.len)), nend: ne, at: aw): t -> { kindstart: 0, kindend: 1, namestart: ns, nameend: ne, t.payloadstart, t.payloadend, t.bodystart }
+scan-arm = skip-ws(line, start: 0): marker
+    |> if(line.len == 0 or marker >= line.len or (line[@intCast(marker)] != '|' and line[@intCast(marker)] != '!'))
+        | then |> absent-arm(): r -> r
+        | else |> skip-ws(line, start: marker + 1): ns
+            |> arm-name-end(line, start: ns): ne
+            |> skip-ws(line, start: ne): aw
+            |> arm-tail(line, end: @as(i64, @intCast(line.len)), nend: ne, at: aw): t -> { kindstart: marker, kindend: marker + 1, namestart: ns, nameend: ne, t.payloadstart, t.payloadend, t.bodystart }
 
 // Binding scanner positioned immediately after one invocation's closing
 // parenthesis. Phases: 0 consume optional whitespace and require the colon,
@@ -694,6 +722,33 @@ armblock-insert-shape = std/parser:parse(line, grammar: aburo-line)
             | else -> { isinsert: 0, namestart: -1, nameend: -1 }
 | parse-error _ -> { isinsert: 0, namestart: -1, nameend: -1 }
 
+// Close-brace continuation evidence. `} |> captured {` / stored / insert
+// atomically closes the prior block and opens the next write block on one
+// structural line. The line itself owns no field row; later field lines belong
+// to the newly opened block. Reparse transport only.
+tor closechain-shape { line: string } -> { ischain: i64, blockkind: i64, namestart: i64, nameend: i64 }
+closechain-shape = std/parser:parse(line, grammar: aburo-line)
+| value v |> if(v.kids.len == 1 and v.kids[0].tag == "closechain" and v.kids[0].kids.len == 3 and v.kids[0].kids[2].tag == "armblock")
+    | then |> if(v.kids[0].kids[2].text.len > 0 and v.kids[0].kids[2].text[0] == 99)
+        | then -> { ischain: 1, blockkind: 2, namestart: -1, nameend: -1 }
+        | else |> if(v.kids[0].kids[2].text.len > 0 and v.kids[0].kids[2].text[0] == 105 and v.kids[0].kids[2].kids.len == 3)
+            | then -> { ischain: 1, blockkind: 8, namestart: @as(i64, @intCast(v.kids[0].kids[2].kids[1].start)), nameend: @as(i64, @intCast(v.kids[0].kids[2].kids[1].end)) }
+            | else -> { ischain: 1, blockkind: 5, namestart: -1, nameend: -1 }
+    | else -> { ischain: 0, blockkind: 0, namestart: -1, nameend: -1 }
+| parse-error _ -> { ischain: 0, blockkind: 0, namestart: -1, nameend: -1 }
+
+// Arm-body bounded-for shape. `! outer x |> for(lo..hi)` keeps the arm row
+// and also carries one control-producer row; the nested arms indented under
+// it belong to that control instance. Spans returned here are line-local.
+tor armbody-for-shape { line: string } -> { isfor: i64, lostart: i64, lotext: string, histart: i64, hitext: string }
+armbody-for-shape = std/parser:parse(line, grammar: aburo-line)
+| value v |> if(v.kids.len == 1 and v.kids[0].tag == "arm" and v.kids[0].kids.len == 4 and v.kids[0].kids[3].tag == "armbody" and v.kids[0].kids[3].kids.len == 2 and v.kids[0].kids[3].kids[1].tag == "forline" and v.kids[0].kids[3].kids[1].kids.len == 5)
+    | then -> { isfor: 1, lostart: @as(i64, @intCast(v.kids[0].kids[3].kids[1].kids[1].start)), lotext: v.kids[0].kids[3].kids[1].kids[1].text, histart: @as(i64, @intCast(v.kids[0].kids[3].kids[1].kids[3].start)), hitext: v.kids[0].kids[3].kids[1].kids[3].text }
+    | else |> if(v.kids.len == 1 and v.kids[0].tag == "arm" and v.kids[0].kids.len == 2 and v.kids[0].kids[1].tag == "armbody" and v.kids[0].kids[1].kids.len == 2 and v.kids[0].kids[1].kids[1].tag == "forline" and v.kids[0].kids[1].kids[1].kids.len == 5)
+        | then -> { isfor: 1, lostart: @as(i64, @intCast(v.kids[0].kids[1].kids[1].kids[1].start)), lotext: v.kids[0].kids[1].kids[1].kids[1].text, histart: @as(i64, @intCast(v.kids[0].kids[1].kids[1].kids[3].start)), hitext: v.kids[0].kids[1].kids[1].kids[3].text }
+        | else -> { isfor: 0, lostart: -1, lotext: "", histart: -1, hitext: "" }
+| parse-error _ -> { isfor: 0, lostart: -1, lotext: "", histart: -1, hitext: "" }
+
 // Guard arm structure. Reparse transport over an already strict line. cmpoper
 // 1 `==`, 2 `>`; spans line-local end-exclusive.
 tor absent-guard { } -> { isguard: i64, cmpop: i64, lostart: i64, lotext: string, histart: i64, hitext: string }
@@ -746,7 +801,9 @@ capline-kind = std/parser:parse(line, grammar: aburo-line)
                                 | then -> { kind: 8, namestart: @as(i64, @intCast(v.kids[0].kids[1].start)), nameend: @as(i64, @intCast(v.kids[0].kids[1].end)), pathstart: -1, pathend: -1, pathtext: "", dotted: 0, exprstart: -1, exprend: -1, exprtext: "", expr2start: -1, expr2end: -1, expr2text: "" }
                                 | else |> if(v.kids.len == 1 and v.kids[0].tag == "storedhead")
                                     | then -> { kind: 9, namestart: -1, nameend: -1, pathstart: -1, pathend: -1, pathtext: "", dotted: 0, exprstart: -1, exprend: -1, exprtext: "", expr2start: -1, expr2end: -1, expr2text: "" }
-                                    | else -> { kind: 0, namestart: -1, nameend: -1, pathstart: -1, pathend: -1, pathtext: "", dotted: 0, exprstart: -1, exprend: -1, exprtext: "", expr2start: -1, expr2end: -1, expr2text: "" }
+                                    | else |> if(v.kids.len == 1 and v.kids[0].tag == "closechain")
+                                        | then -> { kind: 10, namestart: -1, nameend: -1, pathstart: -1, pathend: -1, pathtext: "", dotted: 0, exprstart: -1, exprend: -1, exprtext: "", expr2start: -1, expr2end: -1, expr2text: "" }
+                                        | else -> { kind: 0, namestart: -1, nameend: -1, pathstart: -1, pathend: -1, pathtext: "", dotted: 0, exprstart: -1, exprend: -1, exprtext: "", expr2start: -1, expr2end: -1, expr2text: "" }
 | parse-error _ -> { kind: 0, namestart: -1, nameend: -1, pathstart: -1, pathend: -1, pathtext: "", dotted: 0, exprstart: -1, exprend: -1, exprtext: "", expr2start: -1, expr2end: -1, expr2text: "" }
 
 tor owner-for-hit { itemhit: i64, nextitem: i64, curitem: i64 } -> i64
@@ -888,6 +945,7 @@ cap-second-pass = capture {
 ! as a |> std/string:split(s: source, sep: "\n")
     ! piece line |> capline-kind(line): lk
         |> armblock-open-kind(line): abk
+        |> closechain-shape(line): ccs
         |> cap16(n: a.nextitem): itemcap
         |> item-hit(a.pos, next: a.nextitem, count: itemcount, start: itemstarts[@as(usize, @intCast(itemcap))]): itemhit
         |> owner-for-hit(itemhit, a.nextitem, a.curitem): owneritem
@@ -907,11 +965,11 @@ cap-second-pass = capture {
             pos: a.pos + @as(i64, @intCast(line.len)) + 1,
             curitem: owneritem,
             nextitem: a.nextitem + itemhit,
-            blockkind: if(lk.kind == 1) 1 else if(lk.kind == 2 or abk == 2) 2 else if(lk.kind == 3) 0 else a.blockkind,
+            blockkind: if(lk.kind == 1) 1 else if(lk.kind == 2 or abk == 2 or ccs.blockkind == 2) 2 else if(lk.kind == 3 or lk.kind == 10) 0 else a.blockkind,
             caprow: if(lk.kind == 1) a.capcount else if(lk.kind == 2 or lk.kind == 3) -1 else a.caprow,
-            blockid: a.blockid + iscaptured + @as(i64, @intFromBool(abk == 2)),
+            blockid: a.blockid + iscaptured + @as(i64, @intFromBool(abk == 2 or ccs.blockkind == 2)),
             seedseq: if(lk.kind == 1) 0 else a.seedseq + seedpresent,
-            writeseq: if(lk.kind == 2 or abk == 2) 0 else a.writeseq + writepresent,
+            writeseq: if(lk.kind == 2 or abk == 2 or ccs.blockkind == 2) 0 else a.writeseq + writepresent,
             capcount: a.capcount + iscaphead,
             capoverflow: a.capoverflow + iscaphead * (1 - capfit),
             seedcount: a.seedcount + seedpresent,
@@ -1021,13 +1079,17 @@ ctl-second-pass = capture {
         |> armblock-open-kind(line): abk
         |> armblock-insert-shape(line): abi
         |> guard-shape(line): gs
+        |> closechain-shape(line): ccs
+        |> armbody-for-shape(line): abf
+        |> closechain-storekind(ccs.blockkind): ccstorekind
         |> cap16(n: a.nextitem): itemcap
         |> item-hit(a.pos, next: a.nextitem, count: itemcount, start: itemstarts[@as(usize, @intCast(itemcap))]): itemhit
         |> owner-for-hit(itemhit, a.nextitem, a.curitem): owneritem
         |> storepath-shape(text: lk.pathtext): sps
         |> kind-is(lk.kind, want: 7): isstorehead
         |> kind-is(lk.kind, want: 8): isinserthead
-        |> kind-is(lk.kind, want: 5): isforline
+        |> kind-is(lk.kind, want: 5): isplainforline
+        |> pass64(n: isplainforline + abf.isfor): isforline
         |> kind-is(lk.kind, want: 6): isforblock
         |> kind-is(lk.kind, want: 9): isstoredhead
         |> field-in-block(lk.kind, blockkind: a.storekind, wantblock: 3): storefieldpresent
@@ -1049,27 +1111,27 @@ ctl-second-pass = capture {
         |> cap16(n: a.forcount): forslot
         |> expr-project(text: if(insertfieldpresent == 1 or storewritepresent == 1) lk.exprtext else "", base: a.pos + lk.exprstart, count: a.exprcount, overflow: a.exproverflow, opers: a.expropers, lefts: a.exprlefts, rights: a.exprrights, leafkinds: a.exprleafkinds, leafstarts: a.exprleafstarts, leafends: a.exprleafends): rhsxp
         |> expr-project(text: if(storewritepresent == 1 and sps.indexedqualified == 1) sps.indextext else "", base: a.pos + lk.pathstart + sps.indexstart, rhsxp.count, rhsxp.overflow, rhsxp.opers, rhsxp.lefts, rhsxp.rights, rhsxp.leafkinds, rhsxp.leafstarts, rhsxp.leafends): xxp
-        |> expr-project(text: if(isforline == 1) lk.exprtext else "", base: a.pos + lk.exprstart, xxp.count, xxp.overflow, xxp.opers, xxp.lefts, xxp.rights, xxp.leafkinds, xxp.leafstarts, xxp.leafends): loxp
-        |> expr-project(text: if(isforline == 1) lk.expr2text else "", base: a.pos + lk.expr2start, loxp.count, loxp.overflow, loxp.opers, loxp.lefts, loxp.rights, loxp.leafkinds, loxp.leafstarts, loxp.leafends): hixp
+        |> expr-project(text: if(isforline == 1) (if(abf.isfor == 1) abf.lotext else lk.exprtext) else "", base: a.pos + (if(abf.isfor == 1) abf.lostart else lk.exprstart), xxp.count, xxp.overflow, xxp.opers, xxp.lefts, xxp.rights, xxp.leafkinds, xxp.leafstarts, xxp.leafends): loxp
+        |> expr-project(text: if(isforline == 1) (if(abf.isfor == 1) abf.hitext else lk.expr2text) else "", base: a.pos + (if(abf.isfor == 1) abf.histart else lk.expr2start), loxp.count, loxp.overflow, loxp.opers, loxp.lefts, loxp.rights, loxp.leafkinds, loxp.leafstarts, loxp.leafends): hixp
         |> expr-project(text: if(gs.isguard == 1) gs.lotext else "", base: a.pos + gs.lostart, hixp.count, hixp.overflow, hixp.opers, hixp.lefts, hixp.rights, hixp.leafkinds, hixp.leafstarts, hixp.leafends): gloxp
         |> expr-project(text: if(gs.isguard == 1) gs.hitext else "", base: a.pos + gs.histart, gloxp.count, gloxp.overflow, gloxp.opers, gloxp.lefts, gloxp.rights, gloxp.leafkinds, gloxp.leafstarts, gloxp.leafends): ghixp
         |> captured {
             pos: a.pos + @as(i64, @intCast(line.len)) + 1,
             curitem: owneritem,
             nextitem: a.nextitem + itemhit,
-            storekind: if(lk.kind == 7) 3 else if(lk.kind == 8 or abi.isinsert == 1) 4 else if(lk.kind == 9 or abk == 5) 5 else if(lk.kind == 3) 0 else a.storekind,
+            storekind: if(lk.kind == 7) 3 else if(lk.kind == 8 or abi.isinsert == 1 or ccs.blockkind == 8) 4 else if(lk.kind == 9 or abk == 5 or ccs.blockkind == 5) 5 else if(lk.kind == 3 or lk.kind == 10) ccstorekind else a.storekind,
             storerow: if(lk.kind == 7) a.storecount else if(lk.kind == 8 or lk.kind == 9 or lk.kind == 3) -1 else a.storerow,
-            insertrow: if(lk.kind == 8 or abi.isinsert == 1) a.insertcount else if(lk.kind == 9 or lk.kind == 3) -1 else a.insertrow,
+            insertrow: if(lk.kind == 8 or abi.isinsert == 1 or ccs.blockkind == 8) a.insertcount else if(lk.kind == 9 or lk.kind == 3 or lk.kind == 10) -1 else a.insertrow,
             storeseq: if(lk.kind == 7) 0 else a.storeseq + storefieldpresent,
-            insertseq: if(lk.kind == 8 or abi.isinsert == 1) 0 else a.insertseq + insertfieldpresent,
-            storewriteseq: if(lk.kind == 9 or abk == 5) 0 else a.storewriteseq + storewritepresent,
-            swblockid: a.swblockid + isstoredhead + @as(i64, @intFromBool(abk == 5)),
+            insertseq: if(lk.kind == 8 or abi.isinsert == 1 or ccs.blockkind == 8) 0 else a.insertseq + insertfieldpresent,
+            storewriteseq: if(lk.kind == 9 or abk == 5 or ccs.blockkind == 5) 0 else a.storewriteseq + storewritepresent,
+            swblockid: a.swblockid + isstoredhead + @as(i64, @intFromBool(abk == 5 or ccs.blockkind == 5)),
             storecount: a.storecount + isstorehead,
             storeoverflow: a.storeoverflow + isstorehead * (1 - storefit),
             storefieldcount: a.storefieldcount + storefieldpresent,
             storefieldoverflow: a.storefieldoverflow + storefieldpresent * (1 - storefieldfit),
-            insertcount: a.insertcount + isinserthead + abi.isinsert,
-            insertoverflow: a.insertoverflow + (isinserthead + abi.isinsert) * (1 - insertfit),
+            insertcount: a.insertcount + isinserthead + abi.isinsert + @as(i64, @intFromBool(ccs.blockkind == 8)),
+            insertoverflow: a.insertoverflow + (isinserthead + abi.isinsert + @as(i64, @intFromBool(ccs.blockkind == 8))) * (1 - insertfit),
             insertfieldcount: a.insertfieldcount + insertfieldpresent,
             insertfieldoverflow: a.insertfieldoverflow + insertfieldpresent * (1 - insertfieldfit),
             storewritecount: a.storewritecount + storewritepresent,
@@ -1139,12 +1201,14 @@ parse = aburo/itemizer:itemize(source, mode): items
             |> nested-invocation(line): nestedline
             |> capline-kind(line): lk0
             |> armblock-open-kind(line): abkopen
-            |> scan-ok(shape, cls, nested: nestedline, capkind: lk0.kind): scanokline
+            |> armbody-for-shape(line): abfopen
+            |> scan-ok(shape, cls, nested: nestedline, capkind: lk0.kind): scanokline0
+            |> pass64(n: scanokline0 * (1 - abfopen.isfor)): scanokline
             |> cap16(n: a.nextitem): itemcap
             |> cap32(n: a.nextarm): armcap
             |> item-hit(a.pos, next: a.nextitem, items.count, start:  items.starts[@as(usize, @intCast(itemcap))]): itemhit
             |> item-hit(a.pos, next: a.nextarm, count: items.armcount, start:  items.armstarts[@as(usize, @intCast(armcap))]): armhit
-            |> arm-write-fit(armhit, scanok: scanokline, next: a.nextarm): armwrite
+            |> arm-write-fit(armhit, scanok: scanokline0, next: a.nextarm): armwrite
             |> captured {
                 linestart: a.pos,
                 pos: a.pos + @as(i64, @intCast(line.len)) + 1,

@@ -554,3 +554,34 @@ Each step is independently testable against its lane oracle once spellings
 exist, and no step requires reordering: the dependency order is the lane
 order L02→L08, with L08 parallel after step 5 as the lane-order document
 already rules.
+
+## L07 nested-control expansion-ordering ruling
+
+Nested control instances expand in **lexical completion order inside the
+activation scan**:
+
+1. Evaluate the bounded iteration domain once for the enclosing activation.
+2. Expand the half-open range in ascending index order.
+3. Execute the complete `each` body for one iteration — guards in written
+   order, at most the first true guard's writes, otherwise the default —
+   before starting the next iteration.
+4. Execute the loop `done` body once after the final iteration completes.
+5. Nested writes and continuations inside one body complete before any
+   dependent continuation of that body.
+
+The loop payload is bound only inside `each`; it is absent in `done`. An
+outer arm payload remains bound throughout the loop. Iteration counts above
+the admitted evidence capacity, negative ranges, or unreadable bounds fail
+with the existing iteration/operand failure classes; after the first control
+failure, later control bodies are suppressed rather than exposing latent
+failures.
+
+For this vertical, control body membership is structural lowering evidence
+carried by exact arm provenance spans, guard-to-arm join rows, bounded-for
+rows, and `armcontrolparents` — one parent edge per arm row, derived once by
+lowering from lexical indentation. The evaluator consumes those parent edges
+as ancestry; it does not derive membership from item order, runtime values,
+or its own indentation scan. The `nodecontrols` row schema above remains the
+wider design shape for explicit per-node control ownership, but L07's
+admitted oracle contains only arm-bodied control and therefore needs no
+additional per-node ownership column to execute honestly.

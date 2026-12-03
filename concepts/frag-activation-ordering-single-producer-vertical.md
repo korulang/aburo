@@ -37,3 +37,13 @@ causally interleaved with deliveries in a way the closed batch evidence can
 already represent — in that case ordering ownership belongs in driver
 admission evidence, not in evaluator batch ordering, and the loud-fail
 boundary should narrow rather than the evaluator growing a scheduler.
+
+Nested control refines the same ordering inside one activation instance:
+control bodies are not a second scheduler interleaved with generation
+expansion. A bounded iteration evaluates its domain once at the enclosing
+instance position, expands the half-open index range in ascending order,
+completes each `each` body before the next iteration begins, and runs the
+loop `done` body once after the final iteration. The loop payload exists
+only inside `each`; enclosing arm payloads remain visible throughout. This
+is lexical completion order inside the already-ruled activation scan, never
+a reordering of delivery generations.

@@ -433,25 +433,31 @@ is-default-spell = switch()
 | default -> 1
 
 // One refusal per `default` arm that is not the final arm of its owning item.
-tor nonfinal-inner { i: i64, j: i64, armcount: i64, armitems: [32]i64, item: i64 } -> i64
+tor nonfinal-inner { i: i64, j: i64, armcount: i64, armitems: [32]i64, armstarts: [32]i64, kindstarts: [32]i64, item: i64, indent: i64 } -> i64
 nonfinal-inner = switch()
 | [j >= armcount or j >= 32] -> 0
 | default |> at32(t: armitems, i: j): aj
-    |> if(aj == item and j > i)
-        | then -> 1
-        | else |> nonfinal-inner(i, j: j + 1, armcount, armitems, item): r -> r
+    |> at32(t: armstarts, i: j): astart
+    |> at32(t: kindstarts, i: j): kstart
+    |> if(j > i and kstart - astart < indent)
+        | then -> 0
+        | else |> if(aj == item and j > i and kstart - astart == indent)
+            | then -> 1
+            | else |> nonfinal-inner(i, j: j + 1, armcount, armitems, armstarts, kindstarts, item, indent): r -> r
 
-tor nonfinal-walk { source: string, i: i64, armcount: i64, armitems: [32]i64, namestarts: [32]i64, nameends: [32]i64 } -> i64
+tor nonfinal-walk { source: string, i: i64, armcount: i64, armitems: [32]i64, armstarts: [32]i64, kindstarts: [32]i64, namestarts: [32]i64, nameends: [32]i64 } -> i64
 nonfinal-walk = switch()
 | [i >= armcount or i >= 32] -> 0
 | default |> at32(t: namestarts, i): ns
     |> at32(t: nameends, i): ne
     |> is-default-spell(source, start: ns, end: ne): isdef
     |> at32(t: armitems, i): ai
-    |> nonfinal-inner(i, j: 0, armcount, armitems, item: ai): later
+    |> at32(t: armstarts, i): astart
+    |> at32(t: kindstarts, i): kstart
+    |> nonfinal-inner(i, j: 0, armcount, armitems, armstarts, kindstarts, item: ai, indent: kstart - astart): later
     |> if(isdef == 1 and later == 1)
-        | then |> nonfinal-walk(source, i: i + 1, armcount, armitems, namestarts, nameends): r -> 1 + r
-        | else |> nonfinal-walk(source, i: i + 1, armcount, armitems, namestarts, nameends): r -> r
+        | then |> nonfinal-walk(source, i: i + 1, armcount, armitems, armstarts, kindstarts, namestarts, nameends): r -> 1 + r
+        | else |> nonfinal-walk(source, i: i + 1, armcount, armitems, armstarts, kindstarts, namestarts, nameends): r -> r
 
 // Guard-to-arm join: exact numeric line-span equality against arm rows.
 tor guardarm-walk { gstart: i64, gend: i64, j: i64, armcount: i64, armstarts: [32]i64, armends: [32]i64 } -> i64
@@ -526,7 +532,41 @@ storewrite-carriage = capture {
         }
 | captured r -> { writecount: r.count, r.writeitems, r.writeblocks, r.writeordinals, r.writepathstarts, r.writepathends, r.writeindexexprs, r.writerhsexprs, r.writeroots, r.refusals }
 
-pub tor lower { source: string, mode: i64 } -> { nodecount: i64, nodeitems: [64]i64, nodearms: [64]i64, nodesteps: [64]i64, nodeverbstarts: [64]i64, nodeverbends: [64]i64, nodecallstarts: [64]i64, nodecallends: [64]i64, nodealiasstarts: [64]i64, nodealiasends: [64]i64, nodebindingkinds: [64]i64, nodepipes: [64]i64, nodeedgefrom: [64]i64, argcount: i64, argnodes: [64]i64, arglabelstarts: [64]i64, arglabelends: [64]i64, argsepstarts: [64]i64, argsepends: [64]i64, argvaluekinds: [64]i64, argvaluestarts: [64]i64, argvalueends: [64]i64, argcommastarts: [64]i64, argcommaends: [64]i64, argresolveinvocations: [64]i64, argresolvearms: [64]i64, argresolvestarts: [64]i64, argresolveends: [64]i64, argfieldstarts: [64]i64, argfieldends: [64]i64, argfieldcounts: [64]i64, argfieldsegmentcount: i64, argfieldsegmentarguments: [64]i64, argfieldsegmentordinals: [64]i64, argfieldsegmentstarts: [64]i64, argfieldsegmentends: [64]i64, argfieldsegmentoverflow: i64, armcount: i64, armitems: [32]i64, armkinds: [32]i64, armstarts: [32]i64, armends: [32]i64, kindstarts: [32]i64, kindends: [32]i64, namestarts: [32]i64, nameends: [32]i64, payloadstarts: [32]i64, payloadends: [32]i64, bodystarts: [32]i64, bodyends: [32]i64, armoverflow: i64, refusalcount: i64, nodeoverflow: i64, argoverflow: i64, capcount: i64, capitems: [32]i64, capnamestarts: [32]i64, capnameends: [32]i64, seedcount: i64, seedcaptures: [64]i64, seedordinals: [64]i64, seedfieldstarts: [64]i64, seedfieldends: [64]i64, seedexprs: [64]i64, writecount: i64, writeitems: [64]i64, writeblocks: [64]i64, writeordinals: [64]i64, writepathkinds: [64]i64, writepathstarts: [64]i64, writepathends: [64]i64, writeroots: [64]i64, writerhsexprs: [64]i64, exprcount: i64, expropers: [64]i64, exprlefts: [64]i64, exprrights: [64]i64, exprleafkinds: [64]i64, exprleafstarts: [64]i64, exprleafends: [64]i64, guardcount: i64, guardlinestarts: [32]i64, guardlineends: [32]i64, guardcmpopers: [32]i64, guardlefts: [32]i64, guardrights: [32]i64, guardarms: [32]i64, forcount: i64, foritems: [16]i64, forlinestarts: [16]i64, forlineends: [16]i64, forloexprs: [16]i64, forhiexprs: [16]i64, forblockcount: i64, storecount: i64, storeitems: [16]i64, storenamestarts: [16]i64, storenameends: [16]i64, storecapstarts: [16]i64, storecapends: [16]i64, storefieldcount: i64, storefieldstores: [64]i64, storefieldordinals: [64]i64, storefieldstarts: [64]i64, storefieldends: [64]i64, insertcount: i64, insertitems: [16]i64, insertnamestarts: [16]i64, insertnameends: [16]i64, insertstores: [16]i64, insertfieldcount: i64, insertfieldinserts: [64]i64, insertfieldordinals: [64]i64, insertfieldstarts: [64]i64, insertfieldends: [64]i64, insertfieldexprs: [64]i64, storewritecount: i64, storewriteitems: [64]i64, storewriteblocks: [64]i64, storewriteordinals: [64]i64, storewritepathstarts: [64]i64, storewritepathends: [64]i64, storewriteindexexprs: [64]i64, storewriterhsexprs: [64]i64, storewriteroots: [64]i64 }
+// Control-parent ownership for arm-bodied nested control. The parent edge is
+// structural lowering evidence: the nearest preceding arm in the same item
+// whose marker indentation is strictly smaller. Top-level host arms carry -1.
+tor arm-parent-back { row: i64, scan: i64, item: i64, indent: i64, armcount: i64, armitems: [32]i64, armstarts: [32]i64, kindstarts: [32]i64 } -> i64
+arm-parent-back = switch()
+| [scan < 0 or scan >= armcount or scan >= 32] -> -1
+| default |> cap32(n: scan): sc
+    |> at32(t: armitems, i: sc): si
+    |> at32(t: armstarts, i: sc): ss
+    |> at32(t: kindstarts, i: sc): sk
+    |> pass64(n: sk - ss): sindent
+    |> if(si != item)
+        | then -> -1
+        | else |> if(scan < row and sindent < indent)
+            | then -> scan
+            | else |> arm-parent-back(row, scan: scan - 1, item, indent, armcount, armitems, armstarts, kindstarts): r -> r
+
+tor armparents-all { armcount: i64, armitems: [32]i64, armstarts: [32]i64, kindstarts: [32]i64 } -> [32]i64
+armparents-all = neg32j(): z
+    |> capture { parents: z }
+    ! as a |> for(0..32)
+        ! each ru |> pass64(n: @as(i64, @intCast(ru))): row
+            |> cap32(n: row): rc
+            |> at32(t: armitems, i: rc): item
+            |> at32(t: armstarts, i: rc): astart
+            |> at32(t: kindstarts, i: rc): kstart
+            |> pass64(n: kstart - astart): indent
+            |> pass64(n: if(row < armcount) 1 else 0): live
+            |> arm-parent-back(row, scan: row - 1, item, indent, armcount, armitems, armstarts, kindstarts): parent
+            |> pass64(n: if(live == 1) parent else -1): outv
+            |> set32j(xs: a.parents, index: row, value: outv): parents2
+            |> captured { parents: parents2 }
+    | captured r -> r.parents
+
+pub tor lower { source: string, mode: i64 } -> { nodecount: i64, nodeitems: [64]i64, nodearms: [64]i64, nodesteps: [64]i64, nodeverbstarts: [64]i64, nodeverbends: [64]i64, nodecallstarts: [64]i64, nodecallends: [64]i64, nodealiasstarts: [64]i64, nodealiasends: [64]i64, nodebindingkinds: [64]i64, nodepipes: [64]i64, nodeedgefrom: [64]i64, argcount: i64, argnodes: [64]i64, arglabelstarts: [64]i64, arglabelends: [64]i64, argsepstarts: [64]i64, argsepends: [64]i64, argvaluekinds: [64]i64, argvaluestarts: [64]i64, argvalueends: [64]i64, argcommastarts: [64]i64, argcommaends: [64]i64, argresolveinvocations: [64]i64, argresolvearms: [64]i64, argresolvestarts: [64]i64, argresolveends: [64]i64, argfieldstarts: [64]i64, argfieldends: [64]i64, argfieldcounts: [64]i64, argfieldsegmentcount: i64, argfieldsegmentarguments: [64]i64, argfieldsegmentordinals: [64]i64, argfieldsegmentstarts: [64]i64, argfieldsegmentends: [64]i64, argfieldsegmentoverflow: i64, armcount: i64, armitems: [32]i64, armkinds: [32]i64, armcontrolparents: [32]i64, armstarts: [32]i64, armends: [32]i64, kindstarts: [32]i64, kindends: [32]i64, namestarts: [32]i64, nameends: [32]i64, payloadstarts: [32]i64, payloadends: [32]i64, bodystarts: [32]i64, bodyends: [32]i64, armoverflow: i64, refusalcount: i64, nodeoverflow: i64, argoverflow: i64, capcount: i64, capitems: [32]i64, capnamestarts: [32]i64, capnameends: [32]i64, seedcount: i64, seedcaptures: [64]i64, seedordinals: [64]i64, seedfieldstarts: [64]i64, seedfieldends: [64]i64, seedexprs: [64]i64, writecount: i64, writeitems: [64]i64, writeblocks: [64]i64, writeordinals: [64]i64, writepathkinds: [64]i64, writepathstarts: [64]i64, writepathends: [64]i64, writeroots: [64]i64, writerhsexprs: [64]i64, exprcount: i64, expropers: [64]i64, exprlefts: [64]i64, exprrights: [64]i64, exprleafkinds: [64]i64, exprleafstarts: [64]i64, exprleafends: [64]i64, guardcount: i64, guardlinestarts: [32]i64, guardlineends: [32]i64, guardcmpopers: [32]i64, guardlefts: [32]i64, guardrights: [32]i64, guardarms: [32]i64, forcount: i64, foritems: [16]i64, forlinestarts: [16]i64, forlineends: [16]i64, forloexprs: [16]i64, forhiexprs: [16]i64, forblockcount: i64, storecount: i64, storeitems: [16]i64, storenamestarts: [16]i64, storenameends: [16]i64, storecapstarts: [16]i64, storecapends: [16]i64, storefieldcount: i64, storefieldstores: [64]i64, storefieldordinals: [64]i64, storefieldstarts: [64]i64, storefieldends: [64]i64, insertcount: i64, insertitems: [16]i64, insertnamestarts: [16]i64, insertnameends: [16]i64, insertstores: [16]i64, insertfieldcount: i64, insertfieldinserts: [64]i64, insertfieldordinals: [64]i64, insertfieldstarts: [64]i64, insertfieldends: [64]i64, insertfieldexprs: [64]i64, storewritecount: i64, storewriteitems: [64]i64, storewriteblocks: [64]i64, storewriteordinals: [64]i64, storewritepathstarts: [64]i64, storewritepathends: [64]i64, storewriteindexexprs: [64]i64, storewriterhsexprs: [64]i64, storewriteroots: [64]i64 }
 
 lower = aburo/parse_api:parse(source, mode): p
     |> zero-lowering(): z
@@ -622,9 +662,10 @@ lower = aburo/parse_api:parse(source, mode): p
         |> storewrite-carriage(source, cp.storewritecount, cp.storewriteitems, cp.storewriteblocks, cp.storewriteordinals, cp.storewritepathstarts, cp.storewritepathends, cp.storewritequalifieds, cp.storewriteindexexprs, cp.storewriterhsexprs, cp.storecount, cp.storenamestarts, cp.storenameends): swc
         |> insert-resolve-all(source, cp.insertcount, cp.insertnamestarts, cp.insertnameends, cp.storecount, cp.storenamestarts, cp.storenameends): insr
         |> guard-resolve-all(cp.guardcount, cp.guardlinestarts, cp.guardlineends, p.armcount, p.armstarts, p.armends): gar
-        |> nonfinal-walk(source, i: 0, p.armcount, p.armitems, p.namestarts, p.nameends): nonfinal
+        |> armparents-all(p.armcount, p.armitems, p.armstarts, p.kindstarts): armparents
+        |> nonfinal-walk(source, i: 0, p.armcount, p.armitems, p.armstarts, p.kindstarts, p.namestarts, p.nameends): nonfinal
         |> storecollision-walk(source, i: 0, j: 1, cp.storecount, cp.storenamestarts, cp.storenameends): storecoll
-        |> crosscollision-walk(source, i: 0, j: 0, p.capcount, cp.storecount, p.capnamestarts, p.capnameends, cp.storenamestarts, cp.storenameends): crosscoll -> { r.nodecount, r.nodeitems, r.nodearms, r.nodesteps, r.nodeverbstarts, r.nodeverbends, r.nodecallstarts, r.nodecallends, r.nodealiasstarts, r.nodealiasends, r.nodebindingkinds, r.nodepipes, r.nodeedgefrom, r.argcount, r.argnodes, r.arglabelstarts, r.arglabelends, r.argsepstarts, r.argsepends, r.argvaluekinds, r.argvaluestarts, r.argvalueends, r.argcommastarts, r.argcommaends, r.argresolveinvocations, r.argresolvearms, r.argresolvestarts, r.argresolveends, r.argfieldstarts, r.argfieldends, r.argfieldcounts, r.argfieldsegmentcount, r.argfieldsegmentarguments, r.argfieldsegmentordinals, r.argfieldsegmentstarts, r.argfieldsegmentends, r.argfieldsegmentoverflow, p.armcount, p.armitems, p.armkinds, p.armstarts, p.armends, p.kindstarts, p.kindends, p.namestarts, p.nameends, p.payloadstarts, p.payloadends, p.bodystarts, p.bodyends, p.armoverflow, refusalcount: r.refusalcount + cc.refusals + swc.refusals + nonfinal + storecoll + crosscoll + cp.forblockcount, nodeoverflow: p.invocationoverflow, argoverflow: p.argumentoverflow, p.capcount, p.capitems, p.capnamestarts, p.capnameends, p.seedcount, p.seedcaptures, p.seedordinals, p.seedfieldstarts, p.seedfieldends, p.seedexprs, cc.writecount, cc.writeitems, cc.writeblocks, cc.writeordinals, cc.writepathkinds, cc.writepathstarts, cc.writepathends, cc.writeroots, cc.writerhsexprs, cp.exprcount, cp.expropers, cp.exprlefts, cp.exprrights, cp.exprleafkinds, cp.exprleafstarts, cp.exprleafends, cp.guardcount, cp.guardlinestarts, cp.guardlineends, cp.guardcmpopers, cp.guardlefts, cp.guardrights, guardarms: gar, cp.forcount, cp.foritems, cp.forlinestarts, cp.forlineends, cp.forloexprs, cp.forhiexprs, cp.forblockcount, cp.storecount, cp.storeitems, cp.storenamestarts, cp.storenameends, cp.storecapstarts, cp.storecapends, cp.storefieldcount, cp.storefieldstores, cp.storefieldordinals, cp.storefieldstarts, cp.storefieldends, cp.insertcount, cp.insertitems, cp.insertnamestarts, cp.insertnameends, insertstores: insr, cp.insertfieldcount, cp.insertfieldinserts, cp.insertfieldordinals, cp.insertfieldstarts, cp.insertfieldends, cp.insertfieldexprs, storewritecount: swc.writecount, storewriteitems: swc.writeitems, storewriteblocks: swc.writeblocks, storewriteordinals: swc.writeordinals, storewritepathstarts: swc.writepathstarts, storewritepathends: swc.writepathends, storewriteindexexprs: swc.writeindexexprs, storewriterhsexprs: swc.writerhsexprs, storewriteroots: swc.writeroots }
+        |> crosscollision-walk(source, i: 0, j: 0, p.capcount, cp.storecount, p.capnamestarts, p.capnameends, cp.storenamestarts, cp.storenameends): crosscoll -> { r.nodecount, r.nodeitems, r.nodearms, r.nodesteps, r.nodeverbstarts, r.nodeverbends, r.nodecallstarts, r.nodecallends, r.nodealiasstarts, r.nodealiasends, r.nodebindingkinds, r.nodepipes, r.nodeedgefrom, r.argcount, r.argnodes, r.arglabelstarts, r.arglabelends, r.argsepstarts, r.argsepends, r.argvaluekinds, r.argvaluestarts, r.argvalueends, r.argcommastarts, r.argcommaends, r.argresolveinvocations, r.argresolvearms, r.argresolvestarts, r.argresolveends, r.argfieldstarts, r.argfieldends, r.argfieldcounts, r.argfieldsegmentcount, r.argfieldsegmentarguments, r.argfieldsegmentordinals, r.argfieldsegmentstarts, r.argfieldsegmentends, r.argfieldsegmentoverflow, p.armcount, p.armitems, p.armkinds, armcontrolparents: armparents, p.armstarts, p.armends, p.kindstarts, p.kindends, p.namestarts, p.nameends, p.payloadstarts, p.payloadends, p.bodystarts, p.bodyends, p.armoverflow, refusalcount: r.refusalcount + cc.refusals + swc.refusals + nonfinal + storecoll + crosscoll + cp.forblockcount, nodeoverflow: p.invocationoverflow, argoverflow: p.argumentoverflow, p.capcount, p.capitems, p.capnamestarts, p.capnameends, p.seedcount, p.seedcaptures, p.seedordinals, p.seedfieldstarts, p.seedfieldends, p.seedexprs, cc.writecount, cc.writeitems, cc.writeblocks, cc.writeordinals, cc.writepathkinds, cc.writepathstarts, cc.writepathends, cc.writeroots, cc.writerhsexprs, cp.exprcount, cp.expropers, cp.exprlefts, cp.exprrights, cp.exprleafkinds, cp.exprleafstarts, cp.exprleafends, cp.guardcount, cp.guardlinestarts, cp.guardlineends, cp.guardcmpopers, cp.guardlefts, cp.guardrights, guardarms: gar, cp.forcount, cp.foritems, cp.forlinestarts, cp.forlineends, cp.forloexprs, cp.forhiexprs, cp.forblockcount, cp.storecount, cp.storeitems, cp.storenamestarts, cp.storenameends, cp.storecapstarts, cp.storecapends, cp.storefieldcount, cp.storefieldstores, cp.storefieldordinals, cp.storefieldstarts, cp.storefieldends, cp.insertcount, cp.insertitems, cp.insertnamestarts, cp.insertnameends, insertstores: insr, cp.insertfieldcount, cp.insertfieldinserts, cp.insertfieldordinals, cp.insertfieldstarts, cp.insertfieldends, cp.insertfieldexprs, storewritecount: swc.writecount, storewriteitems: swc.writeitems, storewriteblocks: swc.writeblocks, storewriteordinals: swc.writeordinals, storewritepathstarts: swc.writepathstarts, storewritepathends: swc.writepathends, storewriteindexexprs: swc.writeindexexprs, storewriterhsexprs: swc.writerhsexprs, storewriteroots: swc.writeroots }
 
 // ===== Lowering→evaluator join projection (L05 lane) =====
 // lowerexecution reprojects the lowering record into the exact state/expr/

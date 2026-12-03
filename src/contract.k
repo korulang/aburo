@@ -95,6 +95,7 @@ branch-shape-failure = switch()
 tor branch-state { existingfailure: i64, armkind: i64, caphit: i64, namehit: i64, terminalfit: i64, effectfit: i64, outcomeordinal: i64, effectordinal: i64, payloadbad: i64, currentoutcome: i64, currenteffect: i64 } -> { failureclass: i64, outcomevalue: i64, effectvalue: i64, outcomewrite: i64, effectwrite: i64 }
 branch-state = switch()
         | [existingfailure != 0 or caphit == 0 or namehit == 0] -> { failureclass: existingfailure, outcomevalue: 0, effectvalue: 0, outcomewrite: 0, effectwrite: 0 }
+        | [armkind == 2 or armkind == 3] -> { failureclass: 0, outcomevalue: 0, effectvalue: 0, outcomewrite: 0, effectwrite: 0 }
         | [armkind == 0 and terminalfit != 1] -> { failureclass: 23, outcomevalue: 0, effectvalue: 0, outcomewrite: 0, effectwrite: 0 }
         | [armkind == 1 and effectfit != 1] -> { failureclass: 23, outcomevalue: 0, effectvalue: 0, outcomewrite: 0, effectwrite: 0 }
         | [armkind != 0 and armkind != 1] -> { failureclass: 23, outcomevalue: 0, effectvalue: 0, outcomewrite: 0, effectwrite: 0 }
@@ -114,6 +115,7 @@ initial-failure = switch()
 tor validation-state { existingfailure: i64, armkind: i64, outcome: i64, effect: i64 } -> i64
 validation-state = switch()
 | [existingfailure != 0] -> existingfailure
+| [armkind == 2 or armkind == 3] -> 0
 | [armkind == 0 and outcome == -1] -> 23
 | [armkind == 1 and effect == -1] -> 23
 | [armkind != 0 and armkind != 1] -> 23

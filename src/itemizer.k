@@ -69,6 +69,7 @@ std/parser:grammar(aburo-line)
     | storedhead c -> c
     | storehead c -> c
     | inserthead c -> c
+    | closechain c -> c
     | closebrace c -> c
     | forblockline f -> f
     | forline f -> f
@@ -86,6 +87,8 @@ std/parser:grammar(aburo-line)
     | `captured[ \t]*\{[ \t]*` x -> x
 ! closebrace c |> std/parser:match(c)
     | `[ \t]*\}[ \t]*` x -> x
+! closechain c |> std/parser:match(c)
+    | `[ \t]*\}` x |> std/parser:sub(pipe): p |> std/parser:sub(armblock): k
 ! storedhead c |> std/parser:match(c)
     | `stored[ \t]*\{[ \t]*` x -> x
 ! storehead s |> std/parser:match(s)
@@ -101,13 +104,13 @@ std/parser:grammar(aburo-line)
 ! forblockopen c |> std/parser:match(c)
     | `[ \t]*\)[ \t]*\{[ \t]*` x -> x
 ! forline f |> std/parser:match(f)
-    | `for[ \t]*\([ \t]*` h |> std/parser:sub(expr): lo |> std/parser:sub(rangedots): d |> std/parser:sub(expr): hi |> std/parser:sub(forclose): c
+    | `[ \t]*for[ \t]*\([ \t]*` h |> std/parser:sub(expr): lo |> std/parser:sub(rangedots): d |> std/parser:sub(expr): hi |> std/parser:sub(forclose): c
 ! rangedots d |> std/parser:match(d)
     | `[ \t]*\.\.[ \t]*` x -> x
 ! forclose c |> std/parser:match(c)
     | `[ \t]*\)[ \t]*` x -> x
 ! guardarm g |> std/parser:match(g)
-    | `[|]` k |> std/parser:sub(ws): w |> std/parser:sub(guardopen): o |> std/parser:sub(cmpexpr): c |> std/parser:sub(guardclose): x |> std/parser:sub(armbody): b
+    | `[ \t]*[|]` k |> std/parser:sub(ws): w |> std/parser:sub(guardopen): o |> std/parser:sub(cmpexpr): c |> std/parser:sub(guardclose): x |> std/parser:sub(armbody): b
 ! guardopen o |> std/parser:match(o)
     | `\[[ \t]*` x -> x
 ! guardclose x |> std/parser:match(x)
@@ -214,13 +217,14 @@ std/parser:grammar(aburo-line)
     | armhead h |> std/parser:sub(ws): w |> std/parser:sub(armbind): b |> std/parser:sub(armbody): x
     | armhead h |> std/parser:sub(armbody): x
 ! armhead h |> std/parser:match(h)
-    | `[|!]` k |> std/parser:sub(ws): w |> std/parser:sub(armname): n
-    | `[|!]` k |> std/parser:sub(armname): n
+    | `[ \t]*[|!]` k |> std/parser:sub(ws): w |> std/parser:sub(armname): n
+    | `[ \t]*[|!]` k |> std/parser:sub(armname): n
 ! armname n |> std/parser:match(n)
     | `[a-z][a-z0-9-]*` x -> x
 ! armbind b |> std/parser:match(b)
     | `[a-z_][a-z0-9_]*` x -> x
 ! armbody b |> std/parser:match(b)
+    | pipe p |> std/parser:sub(forline): f
     | pipe p |> std/parser:sub(armblock): k
     | pipe p |> std/parser:sub(call): c |> std/parser:sub(bindsep): s |> std/parser:sub(binding): n |> std/parser:sub(tail): t
     | pipe p |> std/parser:sub(call): c |> std/parser:sub(bindsep): s |> std/parser:sub(binding): n
@@ -274,15 +278,29 @@ tpipe = tpipe-walk(s, end, i: start, quote: 0, escape: 0, depth: 0, candidate: 0
 pub tor trailing-pipe { line: string } -> i64
 trailing-pipe = tpipe(s: line, start: 0, end: @as(i64, @intCast(line.len))): t -> t.trailing
 
+tor first-nonws-walk { line: string, end: i64, i: i64 } -> i64
+first-nonws-walk = switch()
+| [i >= end] -> end
+| [line[@intCast(i)] == 32 or line[@intCast(i)] == 9] |> first-nonws-walk(line, end, i: i + 1): n -> n
+| default -> i
+
 // class: 0 blank, 1 invocation-start, 2 outcome-arm, 3 effect-arm,
 // 4 whitespace-led/open-layout. The tens digit is trailing-pipe.
+// Nested arm recognition is indentation-transparent at this seam: exact
+// four-space ownership is lowering/control structure, while itemization only
+// refuses to drop indented arm evidence silently.
 pub tor classify-line { line: string } -> i64
-classify-line = trailing-pipe(line): t |> switch()
-| [line.len == 0] -> 0
-| [line[0] == '|'] -> 2 + t * 10
-| [line[0] == '!'] -> 3 + t * 10
-| [line[0] == ' ' or line[0] == '\t'] -> 4 + t * 10
-| default -> 1 + t * 10
+classify-line = trailing-pipe(line): t
+    |> first-nonws-walk(line, end: @as(i64, @intCast(line.len)), i: 0): fw
+    |> if(line.len == 0)
+        | then -> 0
+        | else |> if(fw < line.len and line[@intCast(fw)] == '|')
+            | then -> 2 + t * 10
+            | else |> if(fw < line.len and line[@intCast(fw)] == '!')
+                | then -> 3 + t * 10
+                | else |> if(line[0] == ' ' or line[0] == '\t')
+                    | then -> 4 + t * 10
+                    | else -> 1 + t * 10
 
 pub tor closed-state { paren: i64, brace: i64, bracket: i64, quote: i64, backtick: i64 } -> i64
 closed-state = if(paren == 0 and brace == 0 and bracket == 0 and quote == 0 and backtick == 0)
