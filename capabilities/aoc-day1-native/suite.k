@@ -77,6 +77,13 @@ koru/regressions:case(l08 store lowering evidence oracle) {
   "tags": ["aoc-day1-native", "l08", "integer-row-store", "insert-stored-write", "lowering-evidence"]
 }
 
+
+koru/regressions:case(l05 driver capture stream oracle) {
+  "file": "l05_driver_capture_stream_oracle.k",
+  "category": ["execution", "driver", "host-output", "oracle"],
+  "tags": ["aoc-day1-native", "l05", "driver-lowerexecution-join", "stream-state-persistence", "capture"]
+}
+
 koru/regressions:case(l14 day1 end-to-end native oracle) {
   "file": "l14_day1_end_to_end_oracle.k",
   "category": ["execution", "driver", "host-output", "oracle"],
