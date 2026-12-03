@@ -43,6 +43,9 @@ cap64 = switch()
 | [n > 63] -> 63
 | default -> n
 
+tor at64 { t: [64]i64, i: i64 } -> i64
+at64 -> t[@as(usize, @intCast(i))]
+
 tor pass64 { n: i64 } -> i64
 pass64 -> n
 
@@ -666,13 +669,13 @@ bracket-in = bracket-walk(text, end: @as(i64, @intCast(text.len)), i: 0): r -> r
 // same flat expression table; the leaf row's otherwise-unused left slot
 // carries the index tree root row (oper -1 marks leaf rows, so left is free
 // on them). leafkind 4 = indexed store-row read.
-tor expr-indexed-leaf { text: string, base: i64, count: i64, overflow: i64, opers: [64]i64, lefts: [64]i64, rights: [64]i64, leafkinds: [64]i64, leafstarts: [64]i64, leafends: [64]i64 } -> { root: i64, count: i64, overflow: i64, opers: [64]i64, lefts: [64]i64, rights: [64]i64, leafkinds: [64]i64, leafstarts: [64]i64, leafends: [64]i64 }
+tor expr-indexed-leaf { source: string, text: string, base: i64, count: i64, overflow: i64, opers: [64]i64, lefts: [64]i64, rights: [64]i64, leafkinds: [64]i64, leafstarts: [64]i64, leafends: [64]i64 } -> { root: i64, count: i64, overflow: i64, opers: [64]i64, lefts: [64]i64, rights: [64]i64, leafkinds: [64]i64, leafstarts: [64]i64, leafends: [64]i64 }
 expr-indexed-leaf = std/parser:parse(text, grammar: aburo-line)
 | exprpath p |> if(p.kids.len >= 2 and p.kids[1].tag == "exprindex" and p.kids[1].kids.len == 3)
-    | then |> expr-project(text: p.kids[1].kids[1].text, base: base + @as(i64, @intCast(p.kids[1].kids[1].start)), count, overflow, opers, lefts, rights, leafkinds, leafstarts, leafends): xp
-        |> expr-emit(oper: -1, left: xp.root, right: -1, leafkind: 4, leafstart: base, leafend: base + @as(i64, @intCast(text.len)), xp.count, xp.overflow, xp.opers, xp.lefts, xp.rights, xp.leafkinds, xp.leafstarts, xp.leafends): em -> { root: em.row, em.count, em.overflow, em.opers, em.lefts, em.rights, em.leafkinds, em.leafstarts, em.leafends }
-    | else |> expr-emit(oper: -1, left: -1, right: -1, leafkind: 4, leafstart: base, leafend: base + @as(i64, @intCast(text.len)), count, overflow, opers, lefts, rights, leafkinds, leafstarts, leafends): em -> { root: em.row, em.count, em.overflow, em.opers, em.lefts, em.rights, em.leafkinds, em.leafstarts, em.leafends }
-| parse-error _ |> expr-emit(oper: -1, left: -1, right: -1, leafkind: 4, leafstart: base, leafend: base + @as(i64, @intCast(text.len)), count, overflow, opers, lefts, rights, leafkinds, leafstarts, leafends): em -> { root: em.row, em.count, em.overflow, em.opers, em.lefts, em.rights, em.leafkinds, em.leafstarts, em.leafends }
+    | then |> expr-project(source, text: p.kids[1].kids[1].text, base: base + @as(i64, @intCast(p.kids[1].kids[1].start)), count, overflow, opers, lefts, rights, leafkinds, leafstarts, leafends): xp
+        |> expr-emit(source, oper: -1, left: xp.root, right: -1, leafkind: 4, leafstart: base, leafend: base + @as(i64, @intCast(text.len)), xp.count, xp.overflow, xp.opers, xp.lefts, xp.rights, xp.leafkinds, xp.leafstarts, xp.leafends): em -> { root: em.row, em.count, em.overflow, em.opers, em.lefts, em.rights, em.leafkinds, em.leafstarts, em.leafends }
+    | else |> expr-emit(source, oper: -1, left: -1, right: -1, leafkind: 4, leafstart: base, leafend: base + @as(i64, @intCast(text.len)), count, overflow, opers, lefts, rights, leafkinds, leafstarts, leafends): em -> { root: em.row, em.count, em.overflow, em.opers, em.lefts, em.rights, em.leafkinds, em.leafstarts, em.leafends }
+| parse-error _ |> expr-emit(source, oper: -1, left: -1, right: -1, leafkind: 4, leafstart: base, leafend: base + @as(i64, @intCast(text.len)), count, overflow, opers, lefts, rights, leafkinds, leafstarts, leafends): em -> { root: em.row, em.count, em.overflow, em.opers, em.lefts, em.rights, em.leafkinds, em.leafstarts, em.leafends }
 
 // Arm-body block-open detection. An arm whose body is `|> captured {` or
 // `|> stored {` opens a structured write block owned by later field lines.
@@ -831,22 +834,53 @@ over-at = switch()
 | [count >= cap] -> 1
 | default -> 0
 
-tor expr-emit { oper: i64, left: i64, right: i64, leafkind: i64, leafstart: i64, leafend: i64, count: i64, overflow: i64, opers: [64]i64, lefts: [64]i64, rights: [64]i64, leafkinds: [64]i64, leafstarts: [64]i64, leafends: [64]i64 } -> { row: i64, count: i64, overflow: i64, opers: [64]i64, lefts: [64]i64, rights: [64]i64, leafkinds: [64]i64, leafstarts: [64]i64, leafends: [64]i64 }
-expr-emit = capture { count, overflow, opers, lefts, rights, leafkinds, leafstarts, leafends }
-! as a |> cap64(n: a.count): row
-    |> fit-under(a.count, cap: 64): fit
-    |> over-at(a.count, cap: 64): nofit
-    |> captured {
-        count: a.count + 1,
-        overflow: a.overflow + nofit,
-        opers[@as(usize, @intCast(row))]: a.opers[@as(usize, @intCast(row))] * (1 - fit) + oper * fit,
-        lefts[@as(usize, @intCast(row))]: a.lefts[@as(usize, @intCast(row))] * (1 - fit) + left * fit,
-        rights[@as(usize, @intCast(row))]: a.rights[@as(usize, @intCast(row))] * (1 - fit) + right * fit,
-        leafkinds[@as(usize, @intCast(row))]: a.leafkinds[@as(usize, @intCast(row))] * (1 - fit) + leafkind * fit,
-        leafstarts[@as(usize, @intCast(row))]: a.leafstarts[@as(usize, @intCast(row))] * (1 - fit) + leafstart * fit,
-        leafends[@as(usize, @intCast(row))]: a.leafends[@as(usize, @intCast(row))] * (1 - fit) + leafend * fit
-    }
-| captured r -> { row: @min(count, 63), r.count, r.overflow, r.opers, r.lefts, r.rights, r.leafkinds, r.leafstarts, r.leafends }
+tor expr-spans-equal { source: string, astart: i64, aend: i64, bstart: i64, bend: i64 } -> i64
+expr-spans-equal = switch()
+| [astart >= aend and bstart >= bend] -> 1
+| [astart >= aend or bstart >= bend] -> 0
+| [source[@intCast(astart)] != source[@intCast(bstart)]] -> 0
+| default |> expr-spans-equal(source, astart: astart + 1, aend, bstart: bstart + 1, bend): r -> r
+
+// Literal leaves are pure values: one row may witness every occurrence of the
+// same integer spelling in one source. Sharing literals keeps expression-row
+// capacity proportional to distinct evidence rather than repetition count.
+tor expr-literal-find { source: string, leafstart: i64, leafend: i64, row: i64, count: i64, leafkinds: [64]i64, leafstarts: [64]i64, leafends: [64]i64 } -> i64
+expr-literal-find = switch()
+| [leafstart < 0 or leafend <= leafstart] -> -1
+| [row >= count or row >= 64] -> -1
+| default |> cap64(n: row): rc
+    |> at64(t: leafkinds, i: rc): lk
+    |> at64(t: leafstarts, i: rc): ls
+    |> at64(t: leafends, i: rc): le
+    |> expr-spans-equal(source, astart: ls, aend: le, bstart: leafstart, bend: leafend): eq
+    |> if(lk == 2 and eq == 1)
+        | then -> row
+        | else |> expr-literal-find(source, leafstart, leafend, row: row + 1, count, leafkinds, leafstarts, leafends): r -> r
+
+tor expr-emit { source: string, oper: i64, left: i64, right: i64, leafkind: i64, leafstart: i64, leafend: i64, count: i64, overflow: i64, opers: [64]i64, lefts: [64]i64, rights: [64]i64, leafkinds: [64]i64, leafstarts: [64]i64, leafends: [64]i64 } -> { row: i64, count: i64, overflow: i64, opers: [64]i64, lefts: [64]i64, rights: [64]i64, leafkinds: [64]i64, leafstarts: [64]i64, leafends: [64]i64 }
+expr-emit = expr-literal-find(source, leafstart, leafend, row: 0, count, leafkinds, leafstarts, leafends): existing
+    |> pass64(n: if(oper == -1 and leafkind == 2) 1 else 0): litfit
+    |> pass64(n: if(litfit == 1) existing else -1): hit
+    |> pass64(n: if(hit >= 0) hit else @min(count, 63)): retrow
+    |> capture { count, overflow, opers, lefts, rights, leafkinds, leafstarts, leafends }
+    ! as a |> pass64(n: if(hit >= 0) 1 else 0): dupe
+        |> pass64(n: if(hit >= 0) hit else a.count): rawrow
+        |> cap64(n: rawrow): row
+        |> fit-under(a.count, cap: 64): fit0
+        |> pass64(n: fit0 + dupe - fit0 * dupe): fit
+        |> over-at(a.count, cap: 64): nofit0
+        |> pass64(n: nofit0 * (1 - dupe)): nofit
+        |> captured {
+            count: a.count + 1 - dupe,
+            overflow: a.overflow + nofit,
+            opers[@as(usize, @intCast(row))]: a.opers[@as(usize, @intCast(row))] * (1 - fit) + oper * fit,
+            lefts[@as(usize, @intCast(row))]: a.lefts[@as(usize, @intCast(row))] * (1 - fit) + left * fit,
+            rights[@as(usize, @intCast(row))]: a.rights[@as(usize, @intCast(row))] * (1 - fit) + right * fit,
+            leafkinds[@as(usize, @intCast(row))]: a.leafkinds[@as(usize, @intCast(row))] * (1 - fit) + leafkind * fit,
+            leafstarts[@as(usize, @intCast(row))]: a.leafstarts[@as(usize, @intCast(row))] * (1 - fit) + leafstart * fit,
+            leafends[@as(usize, @intCast(row))]: a.leafends[@as(usize, @intCast(row))] * (1 - fit) + leafend * fit
+        }
+    | captured r -> { row: retrow, r.count, r.overflow, r.opers, r.lefts, r.rights, r.leafkinds, r.leafstarts, r.leafends }
 
 tor op-of { text: string } -> i64
 op-of = switch()
@@ -877,48 +911,48 @@ leaf-class-for = switch()
 | [dotted == 1] -> 3
 | default -> 1
 
-tor expr-factor { text: string, base: i64, count: i64, overflow: i64, opers: [64]i64, lefts: [64]i64, rights: [64]i64, leafkinds: [64]i64, leafstarts: [64]i64, leafends: [64]i64 } -> { root: i64, count: i64, overflow: i64, opers: [64]i64, lefts: [64]i64, rights: [64]i64, leafkinds: [64]i64, leafstarts: [64]i64, leafends: [64]i64 }
+tor expr-factor { source: string, text: string, base: i64, count: i64, overflow: i64, opers: [64]i64, lefts: [64]i64, rights: [64]i64, leafkinds: [64]i64, leafstarts: [64]i64, leafends: [64]i64 } -> { root: i64, count: i64, overflow: i64, opers: [64]i64, lefts: [64]i64, rights: [64]i64, leafkinds: [64]i64, leafstarts: [64]i64, leafends: [64]i64 }
 expr-factor = std/parser:parse(text, grammar: aburo-line)
 | factor f |> if(text.len > 0 and text[0] == 40)
-    | then |> expr-project(text: f.kids[0].text, base: base + @as(i64, @intCast(f.kids[0].start)), count, overflow, opers, lefts, rights, leafkinds, leafstarts, leafends): r -> r
+    | then |> expr-project(source, text: f.kids[0].text, base: base + @as(i64, @intCast(f.kids[0].start)), count, overflow, opers, lefts, rights, leafkinds, leafstarts, leafends): r -> r
     | else |> bracket-in(text): brk
         |> if(brk == 1)
-            | then |> expr-indexed-leaf(text, base, count, overflow, opers, lefts, rights, leafkinds, leafstarts, leafends): rr -> rr
+            | then |> expr-indexed-leaf(source, text, base, count, overflow, opers, lefts, rights, leafkinds, leafstarts, leafends): rr -> rr
             | else |> dot-in(text): dotted
                 |> leaf-class-for(text, dotted): lk
-                |> expr-emit(oper: -1, left: -1, right: -1, leafkind: lk, leafstart: base, leafend: base + @as(i64, @intCast(text.len)), count, overflow, opers, lefts, rights, leafkinds, leafstarts, leafends): em -> { root: em.row, em.count, em.overflow, em.opers, em.lefts, em.rights, em.leafkinds, em.leafstarts, em.leafends }
+                |> expr-emit(source, oper: -1, left: -1, right: -1, leafkind: lk, leafstart: base, leafend: base + @as(i64, @intCast(text.len)), count, overflow, opers, lefts, rights, leafkinds, leafstarts, leafends): em -> { root: em.row, em.count, em.overflow, em.opers, em.lefts, em.rights, em.leafkinds, em.leafstarts, em.leafends }
 | parse-error _ -> { root: -1, count, overflow, opers, lefts, rights, leafkinds, leafstarts, leafends }
 
-tor expr-termrest { text: string, base: i64, leftrow: i64, count: i64, overflow: i64, opers: [64]i64, lefts: [64]i64, rights: [64]i64, leafkinds: [64]i64, leafstarts: [64]i64, leafends: [64]i64 } -> { root: i64, count: i64, overflow: i64, opers: [64]i64, lefts: [64]i64, rights: [64]i64, leafkinds: [64]i64, leafstarts: [64]i64, leafends: [64]i64 }
+tor expr-termrest { source: string, text: string, base: i64, leftrow: i64, count: i64, overflow: i64, opers: [64]i64, lefts: [64]i64, rights: [64]i64, leafkinds: [64]i64, leafstarts: [64]i64, leafends: [64]i64 } -> { root: i64, count: i64, overflow: i64, opers: [64]i64, lefts: [64]i64, rights: [64]i64, leafkinds: [64]i64, leafstarts: [64]i64, leafends: [64]i64 }
 expr-termrest = std/parser:parse(text, grammar: aburo-line)
 | termrest r |> if(r.kids.len == 4)
     | then |> op-of(text: r.kids[1].text): oper
-        |> expr-factor(text: r.kids[2].text, base: base + @as(i64, @intCast(r.kids[2].start)), count, overflow, opers, lefts, rights, leafkinds, leafstarts, leafends): f
-        |> expr-emit(oper, left: leftrow, right: f.root, leafkind: 0, leafstart: -1, leafend: -1, f.count, f.overflow, f.opers, f.lefts, f.rights, f.leafkinds, f.leafstarts, f.leafends): em
-        |> expr-termrest(text: r.kids[3].text, base: base + @as(i64, @intCast(r.kids[3].start)), leftrow: em.row, em.count, em.overflow, em.opers, em.lefts, em.rights, em.leafkinds, em.leafstarts, em.leafends): rr -> rr
+        |> expr-factor(source, text: r.kids[2].text, base: base + @as(i64, @intCast(r.kids[2].start)), count, overflow, opers, lefts, rights, leafkinds, leafstarts, leafends): f
+        |> expr-emit(source, oper, left: leftrow, right: f.root, leafkind: 0, leafstart: -1, leafend: -1, f.count, f.overflow, f.opers, f.lefts, f.rights, f.leafkinds, f.leafstarts, f.leafends): em
+        |> expr-termrest(source, text: r.kids[3].text, base: base + @as(i64, @intCast(r.kids[3].start)), leftrow: em.row, em.count, em.overflow, em.opers, em.lefts, em.rights, em.leafkinds, em.leafstarts, em.leafends): rr -> rr
     | else -> { root: leftrow, count, overflow, opers, lefts, rights, leafkinds, leafstarts, leafends }
 | parse-error _ -> { root: leftrow, count, overflow, opers, lefts, rights, leafkinds, leafstarts, leafends }
 
-tor expr-term { text: string, base: i64, count: i64, overflow: i64, opers: [64]i64, lefts: [64]i64, rights: [64]i64, leafkinds: [64]i64, leafstarts: [64]i64, leafends: [64]i64 } -> { root: i64, count: i64, overflow: i64, opers: [64]i64, lefts: [64]i64, rights: [64]i64, leafkinds: [64]i64, leafstarts: [64]i64, leafends: [64]i64 }
+tor expr-term { source: string, text: string, base: i64, count: i64, overflow: i64, opers: [64]i64, lefts: [64]i64, rights: [64]i64, leafkinds: [64]i64, leafstarts: [64]i64, leafends: [64]i64 } -> { root: i64, count: i64, overflow: i64, opers: [64]i64, lefts: [64]i64, rights: [64]i64, leafkinds: [64]i64, leafstarts: [64]i64, leafends: [64]i64 }
 expr-term = std/parser:parse(text, grammar: aburo-line)
-| term t |> expr-factor(text: t.kids[0].text, base: base + @as(i64, @intCast(t.kids[0].start)), count, overflow, opers, lefts, rights, leafkinds, leafstarts, leafends): f
-    |> expr-termrest(text: t.kids[1].text, base: base + @as(i64, @intCast(t.kids[1].start)), leftrow: f.root, f.count, f.overflow, f.opers, f.lefts, f.rights, f.leafkinds, f.leafstarts, f.leafends): r -> r
+| term t |> expr-factor(source, text: t.kids[0].text, base: base + @as(i64, @intCast(t.kids[0].start)), count, overflow, opers, lefts, rights, leafkinds, leafstarts, leafends): f
+    |> expr-termrest(source, text: t.kids[1].text, base: base + @as(i64, @intCast(t.kids[1].start)), leftrow: f.root, f.count, f.overflow, f.opers, f.lefts, f.rights, f.leafkinds, f.leafstarts, f.leafends): r -> r
 | parse-error _ -> { root: -1, count, overflow, opers, lefts, rights, leafkinds, leafstarts, leafends }
 
-tor expr-exprrest { text: string, base: i64, leftrow: i64, count: i64, overflow: i64, opers: [64]i64, lefts: [64]i64, rights: [64]i64, leafkinds: [64]i64, leafstarts: [64]i64, leafends: [64]i64 } -> { root: i64, count: i64, overflow: i64, opers: [64]i64, lefts: [64]i64, rights: [64]i64, leafkinds: [64]i64, leafstarts: [64]i64, leafends: [64]i64 }
+tor expr-exprrest { source: string, text: string, base: i64, leftrow: i64, count: i64, overflow: i64, opers: [64]i64, lefts: [64]i64, rights: [64]i64, leafkinds: [64]i64, leafstarts: [64]i64, leafends: [64]i64 } -> { root: i64, count: i64, overflow: i64, opers: [64]i64, lefts: [64]i64, rights: [64]i64, leafkinds: [64]i64, leafstarts: [64]i64, leafends: [64]i64 }
 expr-exprrest = std/parser:parse(text, grammar: aburo-line)
 | exprrest r |> if(r.kids.len == 4)
     | then |> op-of(text: r.kids[1].text): oper
-        |> expr-term(text: r.kids[2].text, base: base + @as(i64, @intCast(r.kids[2].start)), count, overflow, opers, lefts, rights, leafkinds, leafstarts, leafends): t
-        |> expr-emit(oper, left: leftrow, right: t.root, leafkind: 0, leafstart: -1, leafend: -1, t.count, t.overflow, t.opers, t.lefts, t.rights, t.leafkinds, t.leafstarts, t.leafends): em
-        |> expr-exprrest(text: r.kids[3].text, base: base + @as(i64, @intCast(r.kids[3].start)), leftrow: em.row, em.count, em.overflow, em.opers, em.lefts, em.rights, em.leafkinds, em.leafstarts, em.leafends): rr -> rr
+        |> expr-term(source, text: r.kids[2].text, base: base + @as(i64, @intCast(r.kids[2].start)), count, overflow, opers, lefts, rights, leafkinds, leafstarts, leafends): t
+        |> expr-emit(source, oper, left: leftrow, right: t.root, leafkind: 0, leafstart: -1, leafend: -1, t.count, t.overflow, t.opers, t.lefts, t.rights, t.leafkinds, t.leafstarts, t.leafends): em
+        |> expr-exprrest(source, text: r.kids[3].text, base: base + @as(i64, @intCast(r.kids[3].start)), leftrow: em.row, em.count, em.overflow, em.opers, em.lefts, em.rights, em.leafkinds, em.leafstarts, em.leafends): rr -> rr
     | else -> { root: leftrow, count, overflow, opers, lefts, rights, leafkinds, leafstarts, leafends }
 | parse-error _ -> { root: leftrow, count, overflow, opers, lefts, rights, leafkinds, leafstarts, leafends }
 
-tor expr-project { text: string, base: i64, count: i64, overflow: i64, opers: [64]i64, lefts: [64]i64, rights: [64]i64, leafkinds: [64]i64, leafstarts: [64]i64, leafends: [64]i64 } -> { root: i64, count: i64, overflow: i64, opers: [64]i64, lefts: [64]i64, rights: [64]i64, leafkinds: [64]i64, leafstarts: [64]i64, leafends: [64]i64 }
+tor expr-project { source: string, text: string, base: i64, count: i64, overflow: i64, opers: [64]i64, lefts: [64]i64, rights: [64]i64, leafkinds: [64]i64, leafstarts: [64]i64, leafends: [64]i64 } -> { root: i64, count: i64, overflow: i64, opers: [64]i64, lefts: [64]i64, rights: [64]i64, leafkinds: [64]i64, leafstarts: [64]i64, leafends: [64]i64 }
 expr-project = std/parser:parse(text, grammar: aburo-line)
-| expr e |> expr-term(text: e.kids[0].text, base: base + @as(i64, @intCast(e.kids[0].start)), count, overflow, opers, lefts, rights, leafkinds, leafstarts, leafends): t
-    |> expr-exprrest(text: e.kids[1].text, base: base + @as(i64, @intCast(e.kids[1].start)), leftrow: t.root, t.count, t.overflow, t.opers, t.lefts, t.rights, t.leafkinds, t.leafstarts, t.leafends): r -> r
+| expr e |> expr-term(source, text: e.kids[0].text, base: base + @as(i64, @intCast(e.kids[0].start)), count, overflow, opers, lefts, rights, leafkinds, leafstarts, leafends): t
+    |> expr-exprrest(source, text: e.kids[1].text, base: base + @as(i64, @intCast(e.kids[1].start)), leftrow: t.root, t.count, t.overflow, t.opers, t.lefts, t.rights, t.leafkinds, t.leafstarts, t.leafends): r -> r
 | parse-error _ -> { root: -1, count, overflow, opers, lefts, rights, leafkinds, leafstarts, leafends }
 
 
@@ -950,7 +984,7 @@ cap-second-pass = capture {
         |> item-hit(a.pos, next: a.nextitem, count: itemcount, start: itemstarts[@as(usize, @intCast(itemcap))]): itemhit
         |> owner-for-hit(itemhit, a.nextitem, a.curitem): owneritem
         |> dotted-for(lk.kind, line, lk.pathstart, lk.pathend): realdotted
-        |> expr-project(text: if(lk.kind == 4 and a.blockkind != 0) lk.exprtext else "", base: a.pos + lk.exprstart, count: a.exprcount, overflow: a.exproverflow, opers: a.expropers, lefts: a.exprlefts, rights: a.exprrights, leafkinds: a.exprleafkinds, leafstarts: a.exprleafstarts, leafends: a.exprleafends): xp
+        |> expr-project(source, text: if(lk.kind == 4 and a.blockkind != 0) lk.exprtext else "", base: a.pos + lk.exprstart, count: a.exprcount, overflow: a.exproverflow, opers: a.expropers, lefts: a.exprlefts, rights: a.exprrights, leafkinds: a.exprleafkinds, leafstarts: a.exprleafstarts, leafends: a.exprleafends): xp
         |> kind-is(lk.kind, want: 1): iscaphead
         |> kind-is(lk.kind, want: 2): iscaptured
         |> field-in-block(lk.kind, a.blockkind, wantblock: 1): seedpresent
@@ -1109,12 +1143,12 @@ ctl-second-pass = capture {
         |> cap64(n: a.storewritecount): storewriteslot
         |> cap32(n: a.guardcount): guardslot
         |> cap16(n: a.forcount): forslot
-        |> expr-project(text: if(insertfieldpresent == 1 or storewritepresent == 1) lk.exprtext else "", base: a.pos + lk.exprstart, count: a.exprcount, overflow: a.exproverflow, opers: a.expropers, lefts: a.exprlefts, rights: a.exprrights, leafkinds: a.exprleafkinds, leafstarts: a.exprleafstarts, leafends: a.exprleafends): rhsxp
-        |> expr-project(text: if(storewritepresent == 1 and sps.indexedqualified == 1) sps.indextext else "", base: a.pos + lk.pathstart + sps.indexstart, rhsxp.count, rhsxp.overflow, rhsxp.opers, rhsxp.lefts, rhsxp.rights, rhsxp.leafkinds, rhsxp.leafstarts, rhsxp.leafends): xxp
-        |> expr-project(text: if(isforline == 1) (if(abf.isfor == 1) abf.lotext else lk.exprtext) else "", base: a.pos + (if(abf.isfor == 1) abf.lostart else lk.exprstart), xxp.count, xxp.overflow, xxp.opers, xxp.lefts, xxp.rights, xxp.leafkinds, xxp.leafstarts, xxp.leafends): loxp
-        |> expr-project(text: if(isforline == 1) (if(abf.isfor == 1) abf.hitext else lk.expr2text) else "", base: a.pos + (if(abf.isfor == 1) abf.histart else lk.expr2start), loxp.count, loxp.overflow, loxp.opers, loxp.lefts, loxp.rights, loxp.leafkinds, loxp.leafstarts, loxp.leafends): hixp
-        |> expr-project(text: if(gs.isguard == 1) gs.lotext else "", base: a.pos + gs.lostart, hixp.count, hixp.overflow, hixp.opers, hixp.lefts, hixp.rights, hixp.leafkinds, hixp.leafstarts, hixp.leafends): gloxp
-        |> expr-project(text: if(gs.isguard == 1) gs.hitext else "", base: a.pos + gs.histart, gloxp.count, gloxp.overflow, gloxp.opers, gloxp.lefts, gloxp.rights, gloxp.leafkinds, gloxp.leafstarts, gloxp.leafends): ghixp
+        |> expr-project(source, text: if(insertfieldpresent == 1 or storewritepresent == 1) lk.exprtext else "", base: a.pos + lk.exprstart, count: a.exprcount, overflow: a.exproverflow, opers: a.expropers, lefts: a.exprlefts, rights: a.exprrights, leafkinds: a.exprleafkinds, leafstarts: a.exprleafstarts, leafends: a.exprleafends): rhsxp
+        |> expr-project(source, text: if(storewritepresent == 1 and sps.indexedqualified == 1) sps.indextext else "", base: a.pos + lk.pathstart + sps.indexstart, rhsxp.count, rhsxp.overflow, rhsxp.opers, rhsxp.lefts, rhsxp.rights, rhsxp.leafkinds, rhsxp.leafstarts, rhsxp.leafends): xxp
+        |> expr-project(source, text: if(isforline == 1) (if(abf.isfor == 1) abf.lotext else lk.exprtext) else "", base: a.pos + (if(abf.isfor == 1) abf.lostart else lk.exprstart), xxp.count, xxp.overflow, xxp.opers, xxp.lefts, xxp.rights, xxp.leafkinds, xxp.leafstarts, xxp.leafends): loxp
+        |> expr-project(source, text: if(isforline == 1) (if(abf.isfor == 1) abf.hitext else lk.expr2text) else "", base: a.pos + (if(abf.isfor == 1) abf.histart else lk.expr2start), loxp.count, loxp.overflow, loxp.opers, loxp.lefts, loxp.rights, loxp.leafkinds, loxp.leafstarts, loxp.leafends): hixp
+        |> expr-project(source, text: if(gs.isguard == 1) gs.lotext else "", base: a.pos + gs.lostart, hixp.count, hixp.overflow, hixp.opers, hixp.lefts, hixp.rights, hixp.leafkinds, hixp.leafstarts, hixp.leafends): gloxp
+        |> expr-project(source, text: if(gs.isguard == 1) gs.hitext else "", base: a.pos + gs.histart, gloxp.count, gloxp.overflow, gloxp.opers, gloxp.lefts, gloxp.rights, gloxp.leafkinds, gloxp.leafstarts, gloxp.leafends): ghixp
         |> captured {
             pos: a.pos + @as(i64, @intCast(line.len)) + 1,
             curitem: owneritem,

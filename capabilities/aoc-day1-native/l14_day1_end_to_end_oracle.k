@@ -24,6 +24,7 @@ std/compiler:paths {
 }
 
 import aburo/driver
+import aburo/lowering
 import hostcap/file_lines_day1
 import hostcap/print_int
 import std/runtime
@@ -36,13 +37,15 @@ std/runtime:register(scope: "aoc-day1-l14-native") {
 
 // Aburo program under test. Spellings are exactly the provisional-steelman
 // capture/switch/for/store spellings in SPELLING-PROPOSALS.md. The frequency
-// scan avoids a per-line reset write block: hit_id/hit_index are persistent
-// evidence for the unique ID row they name; a repeated ID necessarily names
-// the same row, while a never-seen ID cannot equal the incoming line payload.
+// scan uses the proven control-stream watermark shape: a hit increments one
+// monotone counter during the row scan, and the done switch compares it with
+// the prior line's watermark to decide update-versus-insert without a reset.
 tor day1-source { } -> string
-day1-source -> "store(freqs, capacity: 21) {\n    id: i64\n    count: i64\n}\n\ncapture(scan) {\n    hit_id: -1\n    hit_index: -1\n}\n\ncapture(best) {\n    first_id: 0\n    first_count: -1\n    second_id: 0\n    second_count: -1\n    third_id: 0\n    third_count: -1\n    product: 0\n}\n\nfile-lines()\n! line l |> for(0..freqs.count)\n    ! each i |> switch()\n        | [freqs[i].id == l] |> captured {\n            scan.hit_id: l\n            scan.hit_index: i\n        }\n    | done |> switch()\n        | [scan.hit_id == l] |> stored {\n            freqs[scan.hit_index].count: freqs[scan.hit_index].count + 1\n        }\n        | default |> insert(freqs) {\n            id: l\n            count: 1\n        }\n| done n |> for(0..freqs.count)\n    ! each i |> switch()\n        | [freqs[i].count > best.first_count] |> captured {\n            best.third_id: best.second_id\n            best.third_count: best.second_count\n            best.second_id: best.first_id\n            best.second_count: best.first_count\n            best.first_id: freqs[i].id\n            best.first_count: freqs[i].count\n            best.product: freqs[i].id * best.first_id * best.second_id\n        }\n        | [freqs[i].count > best.second_count] |> captured {\n            best.third_id: best.second_id\n            best.third_count: best.second_count\n            best.second_id: freqs[i].id\n            best.second_count: freqs[i].count\n            best.product: best.first_id * freqs[i].id * best.second_id\n        }\n        | [freqs[i].count > best.third_count] |> captured {\n            best.third_id: freqs[i].id\n            best.third_count: freqs[i].count\n            best.product: best.first_id * best.second_id * freqs[i].id\n        }\n    | done |> print-int(value: best.product)\n| failed f |> print-int(value: f)"
+day1-source -> "store(freqs, capacity: 21) {\n    id: i64\n    count: i64\n}\n\ncapture(scan) {\n    hit: 0\n    prev: 0\n}\n\ncapture(best) {\n    first_id: 0\n    first_count: 0\n    second_id: 0\n    second_count: 0\n    third_id: 0\n    third_count: 0\n    product: 0\n}\n\nfile-lines()\n! line l |> for(0..freqs.count)\n    ! each i |> switch()\n        | [freqs[i].id == l] |> stored {\n            freqs[i].count: freqs[i].count + 1\n        } |> captured {\n            scan.hit: scan.hit + 1\n        }\n    | done |> switch()\n        | [scan.hit > scan.prev] |> captured {\n            scan.prev: scan.hit\n        }\n        | default |> insert(freqs) {\n            id: l\n            count: 1\n        }\n| done n |> for(0..freqs.count)\n    ! each i |> switch()\n        | [freqs[i].count > best.first_count] |> captured {\n            best.third_id: best.second_id\n            best.third_count: best.second_count\n            best.second_id: best.first_id\n            best.second_count: best.first_count\n            best.first_id: freqs[i].id\n            best.first_count: freqs[i].count\n            best.product: freqs[i].id * best.first_id * best.second_id\n        }\n        | [freqs[i].count > best.second_count] |> captured {\n            best.third_id: best.second_id\n            best.third_count: best.second_count\n            best.second_id: freqs[i].id\n            best.second_count: freqs[i].count\n            best.product: best.first_id * freqs[i].id * best.second_id\n        }\n        | [freqs[i].count > best.third_count] |> captured {\n            best.third_id: freqs[i].id\n            best.third_count: freqs[i].count\n            best.product: best.first_id * best.second_id * freqs[i].id\n        }\n    | done |> print-int(value: best.product)\n| failed f |> print-int(value: f)"
 
-aburo/driver:run(source: day1-source(), scope: "aoc-day1-l14-native"): r
+day1-source(): src
+|> aburo/lowering:lower(source: src, mode: 0): l
+|> aburo/driver:run(source: src, scope: "aoc-day1-l14-native"): r
 |> if(r.complete == 1 and r.parseverdict == 0 and r.evalfailurecount == 0 and r.driverfailurecount == 0)
     | then |> std/io:print.ln("PASS L14-001 native-file-lines-frequency-top-three-print complete no-eval-or-driver-failure")
-    | else |> std/io:print.ln("RED L14-001 driver-parse-eval-or-completion-failure complete={{ r.complete:d }} parse={{ r.parseverdict:d }} evalf={{ r.evalfailurecount:d }} driverf={{ r.driverfailurecount:d }} inv={{ r.invocationcount:d }}")
+    | else |> std/io:print.ln("RED L14-001 driver-parse-eval-or-completion-failure complete={{ r.complete:d }} parse={{ r.parseverdict:d }} evalf={{ r.evalfailurecount:d }} evaln0={{ r.evalfailurenodes[0]:d }} evalc0={{ r.evalfailureclasses[0]:d }} driverf={{ r.driverfailurecount:d }} drivern0={{ r.driverfailurenodes[0]:d }} driverc0={{ r.driverfailureclasses[0]:d }} inv={{ r.invocationcount:d }} invn0={{ r.invocationnodes[0]:d }} invc0={{ r.invocationcaps[0]:d }} inva0={{ r.invocationactivations[0]:d }} nodes={{ r.loweringnodecount:d }} exprs={{ l.exprcount:d }} v4={{ l.nodeverbstarts[4]:d }}..{{ l.nodeverbends[4]:d }} v3={{ l.nodeverbstarts[3]:d }}..{{ l.nodeverbends[3]:d }} v5={{ l.nodeverbstarts[5]:d }}..{{ l.nodeverbends[5]:d }}")
