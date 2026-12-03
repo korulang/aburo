@@ -141,3 +141,19 @@ needs exactly one compiler-resolved admission entry point, not runtime tor
 values. Reentrant safety is a projection contract — invocation-local context,
 single-active-callback guard, and ordinary non-stream nested handler dispatch
 — not a claim that the word "pure" alone proves ABI reentrancy.
+
+Evolved 2026-12-03 (ST03 driver integration): the ruled projection is no
+longer only a design. The real Aburo driver now routes effect-armed programs
+through the compiler-generated streaming admission wrapper, drains each
+generation synchronously through ordinary membrane invocation, retires
+completed generation-local state, and only then allows production to continue.
+Closed-batch admission remains a control surface for programs without effect
+arms, not the streaming architecture and not a fallback. The capacity intent
+is unchanged but its boundary moved: cumulative invocation count is rolling
+evidence rather than a schedule, while the fixed refusal boundary is the
+evaluator's live instance table. Because the current key-base evidence retains
+the newest completed generation while admitting the next, peak occupancy is
+static rows plus at most two generation copies. Overflow there must remain a
+loud evaluator schedule refusal before a partial crossing generation; physical
+evidence-array width is tracer width, not license to reintroduce cumulative
+scheduling.
