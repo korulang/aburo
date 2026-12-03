@@ -111,3 +111,17 @@ OR literal-index store reads of rows >= 3 as bare snapshot RHS OR the
 bare count leaf as write RHS OR multi-write overwrite blocks — the next
 discriminating probe is the green pin shape with the default arm reading
 powers[3]/powers[4] added to the accumulation arithmetic, one compile.
+
+FURTHER same session: pin_rows34.k — pin shape witnessing rows 3 and 4
+in the accumulation arithmetic — GREEN verbatim (48 = 24+8+16, PASS
+ROWS34-001). Doubling rows 0-4 are correct in the pin shape end to end;
+the store rows themselves are exonerated. pin_bareleaf.k — pin shape plus
+two chained single-write overwrite blocks reading bare leaves
+(ev.p4: powers[4].value, ev.pc: powers.count) in the default arm — RED:
+stdout prints only the first chain print (48), invocation count truncates
+to inv=2 against an expected longer chain, verdict evidence r0=5 r1=48.
+The corruption therefore localizes to the snapshot overwrite-block shape
+itself — chained/multi overwrite captured blocks in wide-loop default
+arms — not to rows, not to initializers, not to iteration count. The
+truncated print chain is itself anomalous (later prints missing) and may
+be the same seam or a neighbouring one; unpinned.
