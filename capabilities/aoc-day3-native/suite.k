@@ -14,3 +14,9 @@ koru/regressions:case(aoc day3 end-to-end native oracle) {
   "category": ["execution", "driver", "host-output", "oracle"],
   "tags": ["aoc-day3-native", "l16", "grid-bitmap", "foggy-forest", "print-int", "end-to-end"]
 }
+
+koru/regressions:case(count in index semantics pin) {
+  "file": "count_in_index_pin.k",
+  "category": ["execution", "evaluator", "pin"],
+  "tags": ["aoc-day3-native", "count-in-index", "red-first-pin"]
+}
