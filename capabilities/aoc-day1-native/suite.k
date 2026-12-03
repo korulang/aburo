@@ -35,6 +35,12 @@ koru/regressions:case(aoc day1 receipt schedule overflow oracle) {
   "tags": ["aoc-day1-native", "boundary", "receipt-capacity", "schedule-capacity", "loud-failure"]
 }
 
+koru/regressions:case(expression width overflow oracle) {
+  "file": "expression_width_overflow_oracle.k",
+  "category": ["execution", "driver", "lowering", "oracle"],
+  "tags": ["aoc-day1-native", "boundary", "expression-width", "expression-overflow", "loud-failure", "pre-invocation-refusal"]
+}
+
 koru/regressions:case(l02 capture lowering evidence oracle) {
   "file": "l02_capture_lowering_oracle.k",
   "category": ["execution", "driver", "lowering", "oracle"],
