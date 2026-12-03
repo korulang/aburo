@@ -48,10 +48,66 @@ import std/string
 // evidence rather than vanishing, so exact child indices differ from the
 // frozen oracle probe's whitespace-free expectation; every semantic unit
 // itself carries an exact span.
+// L02/L03 capture-skeleton line shapes and native-position integer
+// expression productions below (provisional spellings, green-lit in
+// capabilities/aoc-day1-native/SPELLING-PROPOSALS.md). These are per-line
+// shape recognitions only: multi-line block membership, seed/write context,
+// qualification, and the unqualified-write/collision refusals are projection
+// and lowering context, never this grammar's call. `capturehead` sits after
+// invocation because `capture(acc)` alone is still invocation-shaped; only
+// the trailing ` {` distinguishes the capture-block head, and complete-input
+// matching makes that separation exact. `fieldline` recognizes both capture
+// seeds (`count: 0`) and structured writes (`acc.count: acc.count + 1`).
+// The expression productions are stratified right-recursive chains: `*`
+// binds tighter than binary `+`/`-`, parentheses override, unary negative is
+// literal spelling only. The chain shape is parse-owned acceptance evidence;
+// left-associative binary tree shape is projected structurally downstream.
 std/parser:grammar(aburo-line)
 ! value v |> std/parser:match(v)
+    | capturehead c -> c
+    | capturedhead c -> c
+    | closebrace c -> c
+    | fieldline f -> f
     | invocation i -> i
     | arm a -> a
+! capturehead c |> std/parser:match(c)
+    | `capture[ \t]*\([ \t]*` h |> std/parser:sub(capturename): r |> std/parser:sub(capopen): o
+! capturename r |> std/parser:match(r)
+    | `[a-z_][a-z0-9_]*` x -> x
+! capopen o |> std/parser:match(o)
+    | `[ \t]*\)[ \t]*\{[ \t]*` x -> x
+! capturedhead c |> std/parser:match(c)
+    | `captured[ \t]*\{[ \t]*` x -> x
+! closebrace c |> std/parser:match(c)
+    | `[ \t]*\}[ \t]*` x -> x
+! fieldline f |> std/parser:match(f)
+    | `[ \t]*` w |> std/parser:sub(exprpath): p |> std/parser:sub(argsep): s |> std/parser:sub(expr): e
+! expr e |> std/parser:match(e)
+    | term t |> std/parser:sub(exprrest): r
+! exprrest r |> std/parser:match(r)
+    | `[ \t]*` w |> std/parser:sub(addop): o |> std/parser:sub(term): t |> std/parser:sub(exprrest): r2
+    | `[ \t]*` w -> w
+! addop o |> std/parser:match(o)
+    | `[+\-][ \t]*` x -> x
+! term t |> std/parser:match(t)
+    | factor f |> std/parser:sub(termrest): r
+! termrest r |> std/parser:match(r)
+    | `[ \t]*` w |> std/parser:sub(mulop): o |> std/parser:sub(factor): f |> std/parser:sub(termrest): r2
+    | `[ \t]*` w -> w
+! mulop o |> std/parser:match(o)
+    | `\*[ \t]*` x -> x
+! factor f |> std/parser:match(f)
+    | `-?[0-9]+` n -> n
+    | exprpath p -> p
+    | `\([ \t]*` l |> std/parser:sub(expr): e |> std/parser:sub(closeparen): x -> e
+! closeparen c |> std/parser:match(c)
+    | `[ \t]*\)` x -> x
+! exprpath p |> std/parser:match(p)
+    | `[a-z_][a-z0-9_]*` r |> std/parser:sub(exprpathrest): t
+    | `[a-z_][a-z0-9_]*` r -> r
+! exprpathrest t |> std/parser:match(t)
+    | `\.[a-z_][a-z0-9_]*` f |> std/parser:sub(exprpathrest): r
+    | `\.[a-z_][a-z0-9_]*` f -> f
 ! invocation v |> std/parser:match(v)
     | call c |> std/parser:sub(bindsep): s |> std/parser:sub(binding): b |> std/parser:sub(tail): t
     | call c |> std/parser:sub(bindsep): s |> std/parser:sub(binding): b

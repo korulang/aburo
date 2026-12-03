@@ -139,9 +139,10 @@ nested-invocation = nest-walk(line, end: @as(i64, @intCast(line.len)), i: 0, dep
 // nested invocation structure never project: the shape is grammatical but
 // ruled illegal (SPEC §10.1), so executable rows would be a lie about what
 // may run.
-tor scan-ok { shape: i64, cls: i64, nested: i64 } -> i64
+tor scan-ok { shape: i64, cls: i64, nested: i64, capkind: i64 } -> i64
 scan-ok = switch()
 | [nested == 1] -> 0
+| [capkind != 0] -> 0
 | [shape == 0] -> 1
 | [@divTrunc(cls, 10) == 1] -> 1
 | default -> 0
@@ -607,7 +608,224 @@ zero-tables -> { itemunboundchain: [16]i64{ 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 
 // item overflow removes root boundary evidence, invocationitems carries -1
 // for unknown ownership while call/verb/argument rows remain present; arm
 // invocations may still carry exact ordinals because armitems owns that join.
-pub tor parse { source: string, mode: i64 } -> { itemcount: i64, itemstarts: [16]i64, itemends: [16]i64, itempartials: [16]i64, itemmalformed: [16]i64, itemunboundchain: [16]i64, verdict: i64, openlayout: i64, itemoverflow: i64, invocationcount: i64, invocationitems: [64]i64, invocationsteps: [64]i64, invocationarms: [64]i64, callstarts: [64]i64, callends: [64]i64, verbstarts: [64]i64, verbends: [64]i64, argstarts: [64]i64, argends: [64]i64, bindstarts: [64]i64, bindends: [64]i64, chainstates: [64]i64, invocationoverflow: i64, argumentcount: i64, argumentinvocations: [64]i64, argumentordinals: [64]i64, argumentlabelstarts: [64]i64, argumentlabelends: [64]i64, argumentseparatorstarts: [64]i64, argumentseparatorends: [64]i64, argumentvaluekinds: [64]i64, argumentvaluestarts: [64]i64, argumentvalueends: [64]i64, argumentreferencestarts: [64]i64, argumentreferenceends: [64]i64, argumentcommastarts: [64]i64, argumentcommaends: [64]i64, argumentdotstarts: [64]i64, argumentdotends: [64]i64, argumentfieldstarts: [64]i64, argumentfieldends: [64]i64, argumentfieldcounts: [64]i64, argumentfieldsegmentcount: i64, argumentfieldsegmentarguments: [64]i64, argumentfieldsegmentordinals: [64]i64, argumentfieldsegmentstarts: [64]i64, argumentfieldsegmentends: [64]i64, argumentfieldsegmentoverflow: i64, argumentoverflow: i64, armcount: i64, armitems: [32]i64, armkinds: [32]i64, armstarts: [32]i64, armends: [32]i64, kindstarts: [32]i64, kindends: [32]i64, namestarts: [32]i64, nameends: [32]i64, payloadstarts: [32]i64, payloadends: [32]i64, bodystarts: [32]i64, bodyends: [32]i64, armoverflow: i64 }
+
+// ===== L02/L03 capture-skeleton and native-expression projection =====
+// Second-pass structural projection over capture-block items. The strict
+// grammar owns per-line acceptance (capturehead/capturedhead/closebrace/
+// fieldline in aburo/itemizer); this pass owns brace-block membership,
+// seed/write row evidence, and left-associative binary expression rows
+// folded from the accepted right-recursive grammar chains. All spans are
+// source-global end-exclusive. Operator identity: 1 `+`, 2 binary `-`,
+// 3 `*`; -1 marks a leaf row. Leaf kinds follow the evaluator-state-
+// arithmetic design: 1 binding reference, 2 literal, 3 capture-field read.
+// Byte classification below only re-slices structure the grammar already
+// accepted inside exact spans; it never decides acceptance.
+
+tor capline-kind { line: string } -> { kind: i64, namestart: i64, nameend: i64, pathstart: i64, pathend: i64, dotted: i64, exprstart: i64, exprend: i64, exprtext: string }
+capline-kind = std/parser:parse(line, grammar: aburo-line)
+| value v |> if(v.kids.len == 1 and v.kids[0].tag == "capturehead" and v.kids[0].kids.len == 3)
+    | then -> { kind: 1, namestart: @as(i64, @intCast(v.kids[0].kids[1].start)), nameend: @as(i64, @intCast(v.kids[0].kids[1].end)), pathstart: -1, pathend: -1, dotted: 0, exprstart: -1, exprend: -1, exprtext: "" }
+    | else |> if(v.kids.len == 1 and v.kids[0].tag == "capturedhead")
+        | then -> { kind: 2, namestart: -1, nameend: -1, pathstart: -1, pathend: -1, dotted: 0, exprstart: -1, exprend: -1, exprtext: "" }
+        | else |> if(v.kids.len == 1 and v.kids[0].tag == "closebrace")
+            | then -> { kind: 3, namestart: -1, nameend: -1, pathstart: -1, pathend: -1, dotted: 0, exprstart: -1, exprend: -1, exprtext: "" }
+            | else |> if(v.kids.len == 1 and v.kids[0].tag == "fieldline" and v.kids[0].kids.len == 4)
+                | then -> { kind: 4, namestart: -1, nameend: -1, pathstart: @as(i64, @intCast(v.kids[0].kids[1].start)), pathend: @as(i64, @intCast(v.kids[0].kids[1].end)), dotted: @min(1, @as(i64, @intCast(v.kids[0].kids[1].kids.len))), exprstart: @as(i64, @intCast(v.kids[0].kids[3].start)), exprend: @as(i64, @intCast(v.kids[0].kids[3].end)), exprtext: v.kids[0].kids[3].text }
+                | else -> { kind: 0, namestart: -1, nameend: -1, pathstart: -1, pathend: -1, dotted: 0, exprstart: -1, exprend: -1, exprtext: "" }
+| parse-error _ -> { kind: 0, namestart: -1, nameend: -1, pathstart: -1, pathend: -1, dotted: 0, exprstart: -1, exprend: -1, exprtext: "" }
+
+tor owner-for-hit { itemhit: i64, nextitem: i64, curitem: i64 } -> i64
+owner-for-hit = switch()
+| [itemhit == 1] -> nextitem
+| default -> curitem
+
+tor kind-is { kind: i64, want: i64 } -> i64
+kind-is = switch()
+| [kind == want] -> 1
+| default -> 0
+
+tor field-in-block { kind: i64, blockkind: i64, wantblock: i64 } -> i64
+field-in-block = switch()
+| [kind == 4 and blockkind == wantblock] -> 1
+| default -> 0
+
+tor fit-under { count: i64, cap: i64 } -> i64
+fit-under = switch()
+| [count < cap] -> 1
+| default -> 0
+
+tor over-at { count: i64, cap: i64 } -> i64
+over-at = switch()
+| [count >= cap] -> 1
+| default -> 0
+
+tor expr-emit { oper: i64, left: i64, right: i64, leafkind: i64, leafstart: i64, leafend: i64, count: i64, overflow: i64, opers: [64]i64, lefts: [64]i64, rights: [64]i64, leafkinds: [64]i64, leafstarts: [64]i64, leafends: [64]i64 } -> { row: i64, count: i64, overflow: i64, opers: [64]i64, lefts: [64]i64, rights: [64]i64, leafkinds: [64]i64, leafstarts: [64]i64, leafends: [64]i64 }
+expr-emit = capture { count, overflow, opers, lefts, rights, leafkinds, leafstarts, leafends }
+! as a |> cap64(n: a.count): row
+    |> fit-under(a.count, cap: 64): fit
+    |> over-at(a.count, cap: 64): nofit
+    |> captured {
+        count: a.count + 1,
+        overflow: a.overflow + nofit,
+        opers[@as(usize, @intCast(row))]: a.opers[@as(usize, @intCast(row))] * (1 - fit) + oper * fit,
+        lefts[@as(usize, @intCast(row))]: a.lefts[@as(usize, @intCast(row))] * (1 - fit) + left * fit,
+        rights[@as(usize, @intCast(row))]: a.rights[@as(usize, @intCast(row))] * (1 - fit) + right * fit,
+        leafkinds[@as(usize, @intCast(row))]: a.leafkinds[@as(usize, @intCast(row))] * (1 - fit) + leafkind * fit,
+        leafstarts[@as(usize, @intCast(row))]: a.leafstarts[@as(usize, @intCast(row))] * (1 - fit) + leafstart * fit,
+        leafends[@as(usize, @intCast(row))]: a.leafends[@as(usize, @intCast(row))] * (1 - fit) + leafend * fit
+    }
+| captured r -> { row: @min(count, 63), r.count, r.overflow, r.opers, r.lefts, r.rights, r.leafkinds, r.leafstarts, r.leafends }
+
+tor op-of { text: string } -> i64
+op-of = switch()
+| [text[0] == 43] -> 1
+| [text[0] == 45] -> 2
+| [text[0] == 42] -> 3
+| default -> -1
+
+tor dot-walk { text: string, end: i64, i: i64 } -> i64
+dot-walk = switch()
+| [i >= end] -> 0
+| [text[@intCast(i)] == 46] -> 1
+| default |> dot-walk(text, end, i: i + 1): r -> r
+
+tor dot-in { text: string } -> i64
+dot-in = dot-walk(text, end: @as(i64, @intCast(text.len)), i: 0): r -> r
+
+tor dotted-for { kind: i64, line: string, pathstart: i64, pathend: i64 } -> i64
+dotted-for = switch()
+| [kind != 4] -> 0
+| default |> dot-walk(text: line, end: pathend, i: pathstart): r -> r
+
+tor leaf-class-for { text: string, dotted: i64 } -> i64
+leaf-class-for = switch()
+| [text.len == 0] -> 0
+| [text[0] >= 48 and text[0] <= 57] -> 2
+| [text[0] == 45] -> 2
+| [dotted == 1] -> 3
+| default -> 1
+
+tor expr-factor { text: string, base: i64, count: i64, overflow: i64, opers: [64]i64, lefts: [64]i64, rights: [64]i64, leafkinds: [64]i64, leafstarts: [64]i64, leafends: [64]i64 } -> { root: i64, count: i64, overflow: i64, opers: [64]i64, lefts: [64]i64, rights: [64]i64, leafkinds: [64]i64, leafstarts: [64]i64, leafends: [64]i64 }
+expr-factor = std/parser:parse(text, grammar: aburo-line)
+| factor f |> if(text.len > 0 and text[0] == 40)
+    | then |> expr-project(text: f.kids[0].text, base: base + @as(i64, @intCast(f.kids[0].start)), count, overflow, opers, lefts, rights, leafkinds, leafstarts, leafends): r -> r
+    | else |> dot-in(text): dotted
+        |> leaf-class-for(text, dotted): lk
+        |> expr-emit(oper: -1, left: -1, right: -1, leafkind: lk, leafstart: base, leafend: base + @as(i64, @intCast(text.len)), count, overflow, opers, lefts, rights, leafkinds, leafstarts, leafends): em -> { root: em.row, em.count, em.overflow, em.opers, em.lefts, em.rights, em.leafkinds, em.leafstarts, em.leafends }
+| parse-error _ -> { root: -1, count, overflow, opers, lefts, rights, leafkinds, leafstarts, leafends }
+
+tor expr-termrest { text: string, base: i64, leftrow: i64, count: i64, overflow: i64, opers: [64]i64, lefts: [64]i64, rights: [64]i64, leafkinds: [64]i64, leafstarts: [64]i64, leafends: [64]i64 } -> { root: i64, count: i64, overflow: i64, opers: [64]i64, lefts: [64]i64, rights: [64]i64, leafkinds: [64]i64, leafstarts: [64]i64, leafends: [64]i64 }
+expr-termrest = std/parser:parse(text, grammar: aburo-line)
+| termrest r |> if(r.kids.len == 4)
+    | then |> op-of(text: r.kids[1].text): oper
+        |> expr-factor(text: r.kids[2].text, base: base + @as(i64, @intCast(r.kids[2].start)), count, overflow, opers, lefts, rights, leafkinds, leafstarts, leafends): f
+        |> expr-emit(oper, left: leftrow, right: f.root, leafkind: 0, leafstart: -1, leafend: -1, f.count, f.overflow, f.opers, f.lefts, f.rights, f.leafkinds, f.leafstarts, f.leafends): em
+        |> expr-termrest(text: r.kids[3].text, base: base + @as(i64, @intCast(r.kids[3].start)), leftrow: em.row, em.count, em.overflow, em.opers, em.lefts, em.rights, em.leafkinds, em.leafstarts, em.leafends): rr -> rr
+    | else -> { root: leftrow, count, overflow, opers, lefts, rights, leafkinds, leafstarts, leafends }
+| parse-error _ -> { root: leftrow, count, overflow, opers, lefts, rights, leafkinds, leafstarts, leafends }
+
+tor expr-term { text: string, base: i64, count: i64, overflow: i64, opers: [64]i64, lefts: [64]i64, rights: [64]i64, leafkinds: [64]i64, leafstarts: [64]i64, leafends: [64]i64 } -> { root: i64, count: i64, overflow: i64, opers: [64]i64, lefts: [64]i64, rights: [64]i64, leafkinds: [64]i64, leafstarts: [64]i64, leafends: [64]i64 }
+expr-term = std/parser:parse(text, grammar: aburo-line)
+| term t |> expr-factor(text: t.kids[0].text, base: base + @as(i64, @intCast(t.kids[0].start)), count, overflow, opers, lefts, rights, leafkinds, leafstarts, leafends): f
+    |> expr-termrest(text: t.kids[1].text, base: base + @as(i64, @intCast(t.kids[1].start)), leftrow: f.root, f.count, f.overflow, f.opers, f.lefts, f.rights, f.leafkinds, f.leafstarts, f.leafends): r -> r
+| parse-error _ -> { root: -1, count, overflow, opers, lefts, rights, leafkinds, leafstarts, leafends }
+
+tor expr-exprrest { text: string, base: i64, leftrow: i64, count: i64, overflow: i64, opers: [64]i64, lefts: [64]i64, rights: [64]i64, leafkinds: [64]i64, leafstarts: [64]i64, leafends: [64]i64 } -> { root: i64, count: i64, overflow: i64, opers: [64]i64, lefts: [64]i64, rights: [64]i64, leafkinds: [64]i64, leafstarts: [64]i64, leafends: [64]i64 }
+expr-exprrest = std/parser:parse(text, grammar: aburo-line)
+| exprrest r |> if(r.kids.len == 4)
+    | then |> op-of(text: r.kids[1].text): oper
+        |> expr-term(text: r.kids[2].text, base: base + @as(i64, @intCast(r.kids[2].start)), count, overflow, opers, lefts, rights, leafkinds, leafstarts, leafends): t
+        |> expr-emit(oper, left: leftrow, right: t.root, leafkind: 0, leafstart: -1, leafend: -1, t.count, t.overflow, t.opers, t.lefts, t.rights, t.leafkinds, t.leafstarts, t.leafends): em
+        |> expr-exprrest(text: r.kids[3].text, base: base + @as(i64, @intCast(r.kids[3].start)), leftrow: em.row, em.count, em.overflow, em.opers, em.lefts, em.rights, em.leafkinds, em.leafstarts, em.leafends): rr -> rr
+    | else -> { root: leftrow, count, overflow, opers, lefts, rights, leafkinds, leafstarts, leafends }
+| parse-error _ -> { root: leftrow, count, overflow, opers, lefts, rights, leafkinds, leafstarts, leafends }
+
+tor expr-project { text: string, base: i64, count: i64, overflow: i64, opers: [64]i64, lefts: [64]i64, rights: [64]i64, leafkinds: [64]i64, leafstarts: [64]i64, leafends: [64]i64 } -> { root: i64, count: i64, overflow: i64, opers: [64]i64, lefts: [64]i64, rights: [64]i64, leafkinds: [64]i64, leafstarts: [64]i64, leafends: [64]i64 }
+expr-project = std/parser:parse(text, grammar: aburo-line)
+| expr e |> expr-term(text: e.kids[0].text, base: base + @as(i64, @intCast(e.kids[0].start)), count, overflow, opers, lefts, rights, leafkinds, leafstarts, leafends): t
+    |> expr-exprrest(text: e.kids[1].text, base: base + @as(i64, @intCast(e.kids[1].start)), leftrow: t.root, t.count, t.overflow, t.opers, t.lefts, t.rights, t.leafkinds, t.leafstarts, t.leafends): r -> r
+| parse-error _ -> { root: -1, count, overflow, opers, lefts, rights, leafkinds, leafstarts, leafends }
+
+
+
+// One capture-structure projection pass over the source lines. Item
+// ownership joins the itemizer's starts table exactly as the invocation
+// projection does; everything else is owned here. blockkind: 0 outside,
+// 1 inside a capture seed block, 2 inside a captured write block. caprow is
+// the open seed block's capture row. blockid counts captured-write blocks
+// from zero, so writes sharing one update block carry one block identity —
+// the evaluator's atomic-snapshot unit. Seeds and writes carry written-order
+// ordinals within their blocks. Malformed or out-of-block field lines project
+// no rows: block membership is the evidence, never partial invention.
+tor cap-second-pass { source: string, itemcount: i64, itemstarts: [16]i64 } -> { capcount: i64, capitems: [32]i64, capnamestarts: [32]i64, capnameends: [32]i64, capoverflow: i64, seedcount: i64, seedcaptures: [64]i64, seedordinals: [64]i64, seedfieldstarts: [64]i64, seedfieldends: [64]i64, seedexprs: [64]i64, seedoverflow: i64, writecount: i64, writeitems: [64]i64, writeblocks: [64]i64, writeordinals: [64]i64, writepathstarts: [64]i64, writepathends: [64]i64, writequalifieds: [64]i64, writerhsexprs: [64]i64, writeoverflow: i64, exprcount: i64, expropers: [64]i64, exprlefts: [64]i64, exprrights: [64]i64, exprleafkinds: [64]i64, exprleafstarts: [64]i64, exprleafends: [64]i64, exproverflow: i64 }
+
+cap-second-pass = capture {
+    pos: 0[i64], curitem: -1[i64], nextitem: 0[i64], blockkind: 0[i64], caprow: -1[i64], blockid: -1[i64], seedseq: 0[i64], writeseq: 0[i64],
+    capcount: 0[i64], capoverflow: 0[i64], seedcount: 0[i64], seedoverflow: 0[i64], writecount: 0[i64], writeoverflow: 0[i64], exprcount: 0[i64], exproverflow: 0[i64],
+    capitems: [32]i64{ 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0 }, capnamestarts: [32]i64{ 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0 }, capnameends: [32]i64{ 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0 },
+    seedcaptures: [64]i64{ 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0 }, seedordinals: [64]i64{ 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0 }, seedfieldstarts: [64]i64{ 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0 }, seedfieldends: [64]i64{ 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0 }, seedexprs: [64]i64{ 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0 },
+    writeitems: [64]i64{ 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0 }, writeblocks: [64]i64{ 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0 }, writeordinals: [64]i64{ 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0 }, writepathstarts: [64]i64{ 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0 }, writepathends: [64]i64{ 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0 }, writequalifieds: [64]i64{ 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0 }, writerhsexprs: [64]i64{ 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0 },
+    expropers: [64]i64{ 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0 }, exprlefts: [64]i64{ 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0 }, exprrights: [64]i64{ 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0 }, exprleafkinds: [64]i64{ 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0 }, exprleafstarts: [64]i64{ 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0 }, exprleafends: [64]i64{ 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0 }
+}
+! as a |> std/string:split(s: source, sep: "\n")
+    ! piece line |> capline-kind(line): lk
+        |> cap16(n: a.nextitem): itemcap
+        |> item-hit(a.pos, next: a.nextitem, count: itemcount, start: itemstarts[@as(usize, @intCast(itemcap))]): itemhit
+        |> owner-for-hit(itemhit, a.nextitem, a.curitem): owneritem
+        |> dotted-for(lk.kind, line, lk.pathstart, lk.pathend): realdotted
+        |> expr-project(text: if(lk.kind == 4 and a.blockkind != 0) lk.exprtext else "", base: a.pos + lk.exprstart, count: a.exprcount, overflow: a.exproverflow, opers: a.expropers, lefts: a.exprlefts, rights: a.exprrights, leafkinds: a.exprleafkinds, leafstarts: a.exprleafstarts, leafends: a.exprleafends): xp
+        |> kind-is(lk.kind, want: 1): iscaphead
+        |> kind-is(lk.kind, want: 2): iscaptured
+        |> field-in-block(lk.kind, a.blockkind, wantblock: 1): seedpresent
+        |> field-in-block(lk.kind, a.blockkind, wantblock: 2): writepresent
+        |> fit-under(count: a.capcount, cap: 32): capfit
+        |> fit-under(count: a.seedcount, cap: 64): seedcapfit
+        |> fit-under(count: a.writecount, cap: 64): writecapfit
+        |> cap32(n: a.capcount): capslot
+        |> cap64(n: a.seedcount): seedslot
+        |> cap64(n: a.writecount): writeslot
+        |> captured {
+            pos: a.pos + @as(i64, @intCast(line.len)) + 1,
+            curitem: owneritem,
+            nextitem: a.nextitem + itemhit,
+            blockkind: if(lk.kind == 1) 1 else if(lk.kind == 2) 2 else if(lk.kind == 3) 0 else a.blockkind,
+            caprow: if(lk.kind == 1) a.capcount else if(lk.kind == 2 or lk.kind == 3) -1 else a.caprow,
+            blockid: a.blockid + iscaptured,
+            seedseq: if(lk.kind == 1) 0 else a.seedseq + seedpresent,
+            writeseq: if(lk.kind == 2) 0 else a.writeseq + writepresent,
+            capcount: a.capcount + iscaphead,
+            capoverflow: a.capoverflow + iscaphead * (1 - capfit),
+            seedcount: a.seedcount + seedpresent,
+            seedoverflow: a.seedoverflow + seedpresent * (1 - seedcapfit),
+            writecount: a.writecount + writepresent,
+            writeoverflow: a.writeoverflow + writepresent * (1 - writecapfit),
+            exprcount: xp.count,
+            exproverflow: xp.overflow,
+            expropers: xp.opers,
+            exprlefts: xp.lefts,
+            exprrights: xp.rights,
+            exprleafkinds: xp.leafkinds,
+            exprleafstarts: xp.leafstarts,
+            exprleafends: xp.leafends,
+            capitems[@as(usize, @intCast(capslot))]: a.capitems[@as(usize, @intCast(capslot))] * (1 - iscaphead * capfit) + owneritem * iscaphead * capfit,
+            capnamestarts[@as(usize, @intCast(capslot))]: a.capnamestarts[@as(usize, @intCast(capslot))] * (1 - iscaphead * capfit) + (a.pos + lk.namestart) * iscaphead * capfit,
+            capnameends[@as(usize, @intCast(capslot))]: a.capnameends[@as(usize, @intCast(capslot))] * (1 - iscaphead * capfit) + (a.pos + lk.nameend) * iscaphead * capfit,
+            seedcaptures[@as(usize, @intCast(seedslot))]: a.seedcaptures[@as(usize, @intCast(seedslot))] * (1 - seedpresent * seedcapfit) + a.caprow * seedpresent * seedcapfit,
+            seedordinals[@as(usize, @intCast(seedslot))]: a.seedordinals[@as(usize, @intCast(seedslot))] * (1 - seedpresent * seedcapfit) + a.seedseq * seedpresent * seedcapfit,
+            seedfieldstarts[@as(usize, @intCast(seedslot))]: a.seedfieldstarts[@as(usize, @intCast(seedslot))] * (1 - seedpresent * seedcapfit) + (a.pos + lk.pathstart) * seedpresent * seedcapfit,
+            seedfieldends[@as(usize, @intCast(seedslot))]: a.seedfieldends[@as(usize, @intCast(seedslot))] * (1 - seedpresent * seedcapfit) + (a.pos + lk.pathend) * seedpresent * seedcapfit,
+            seedexprs[@as(usize, @intCast(seedslot))]: a.seedexprs[@as(usize, @intCast(seedslot))] * (1 - seedpresent * seedcapfit) + xp.root * seedpresent * seedcapfit,
+            writeitems[@as(usize, @intCast(writeslot))]: a.writeitems[@as(usize, @intCast(writeslot))] * (1 - writepresent * writecapfit) + owneritem * writepresent * writecapfit,
+            writeblocks[@as(usize, @intCast(writeslot))]: a.writeblocks[@as(usize, @intCast(writeslot))] * (1 - writepresent * writecapfit) + a.blockid * writepresent * writecapfit,
+            writeordinals[@as(usize, @intCast(writeslot))]: a.writeordinals[@as(usize, @intCast(writeslot))] * (1 - writepresent * writecapfit) + a.writeseq * writepresent * writecapfit,
+            writepathstarts[@as(usize, @intCast(writeslot))]: a.writepathstarts[@as(usize, @intCast(writeslot))] * (1 - writepresent * writecapfit) + (a.pos + lk.pathstart) * writepresent * writecapfit,
+            writepathends[@as(usize, @intCast(writeslot))]: a.writepathends[@as(usize, @intCast(writeslot))] * (1 - writepresent * writecapfit) + (a.pos + lk.pathend) * writepresent * writecapfit,
+            writequalifieds[@as(usize, @intCast(writeslot))]: a.writequalifieds[@as(usize, @intCast(writeslot))] * (1 - writepresent * writecapfit) + realdotted * writepresent * writecapfit,
+            writerhsexprs[@as(usize, @intCast(writeslot))]: a.writerhsexprs[@as(usize, @intCast(writeslot))] * (1 - writepresent * writecapfit) + xp.root * writepresent * writecapfit
+        }
+| captured r -> { r.capcount, r.capitems, r.capnamestarts, r.capnameends, r.capoverflow, r.seedcount, r.seedcaptures, r.seedordinals, r.seedfieldstarts, r.seedfieldends, r.seedexprs, r.seedoverflow, r.writecount, r.writeitems, r.writeblocks, r.writeordinals, r.writepathstarts, r.writepathends, r.writequalifieds, r.writerhsexprs, r.writeoverflow, r.exprcount, r.expropers, r.exprlefts, r.exprrights, r.exprleafkinds, r.exprleafstarts, r.exprleafends, r.exproverflow }
+
+pub tor parse { source: string, mode: i64 } -> { itemcount: i64, itemstarts: [16]i64, itemends: [16]i64, itempartials: [16]i64, itemmalformed: [16]i64, itemunboundchain: [16]i64, verdict: i64, openlayout: i64, itemoverflow: i64, invocationcount: i64, invocationitems: [64]i64, invocationsteps: [64]i64, invocationarms: [64]i64, callstarts: [64]i64, callends: [64]i64, verbstarts: [64]i64, verbends: [64]i64, argstarts: [64]i64, argends: [64]i64, bindstarts: [64]i64, bindends: [64]i64, chainstates: [64]i64, invocationoverflow: i64, argumentcount: i64, argumentinvocations: [64]i64, argumentordinals: [64]i64, argumentlabelstarts: [64]i64, argumentlabelends: [64]i64, argumentseparatorstarts: [64]i64, argumentseparatorends: [64]i64, argumentvaluekinds: [64]i64, argumentvaluestarts: [64]i64, argumentvalueends: [64]i64, argumentreferencestarts: [64]i64, argumentreferenceends: [64]i64, argumentcommastarts: [64]i64, argumentcommaends: [64]i64, argumentdotstarts: [64]i64, argumentdotends: [64]i64, argumentfieldstarts: [64]i64, argumentfieldends: [64]i64, argumentfieldcounts: [64]i64, argumentfieldsegmentcount: i64, argumentfieldsegmentarguments: [64]i64, argumentfieldsegmentordinals: [64]i64, argumentfieldsegmentstarts: [64]i64, argumentfieldsegmentends: [64]i64, argumentfieldsegmentoverflow: i64, argumentoverflow: i64, armcount: i64, armitems: [32]i64, armkinds: [32]i64, armstarts: [32]i64, armends: [32]i64, kindstarts: [32]i64, kindends: [32]i64, namestarts: [32]i64, nameends: [32]i64, payloadstarts: [32]i64, payloadends: [32]i64, bodystarts: [32]i64, bodyends: [32]i64, armoverflow: i64, capcount: i64, capitems: [32]i64, capnamestarts: [32]i64, capnameends: [32]i64, capoverflow: i64, seedcount: i64, seedcaptures: [64]i64, seedordinals: [64]i64, seedfieldstarts: [64]i64, seedfieldends: [64]i64, seedexprs: [64]i64, seedoverflow: i64, writecount: i64, writeitems: [64]i64, writeblocks: [64]i64, writeordinals: [64]i64, writepathstarts: [64]i64, writepathends: [64]i64, writequalifieds: [64]i64, writerhsexprs: [64]i64, writeoverflow: i64, exprcount: i64, expropers: [64]i64, exprlefts: [64]i64, exprrights: [64]i64, exprleafkinds: [64]i64, exprleafstarts: [64]i64, exprleafends: [64]i64, exproverflow: i64 }
 
 parse = aburo/itemizer:itemize(source, mode): items
     |> zero-tables(): z
@@ -619,7 +837,8 @@ parse = aburo/itemizer:itemize(source, mode): items
             |> arm-kind(line): armkind
             |> arm-line(line): isarmline
             |> nested-invocation(line): nestedline
-            |> scan-ok(shape, cls, nested: nestedline): scanokline
+            |> capline-kind(line): lk0
+            |> scan-ok(shape, cls, nested: nestedline, capkind: lk0.kind): scanokline
             |> cap16(n: a.nextitem): itemcap
             |> cap32(n: a.nextarm): armcap
             |> item-hit(a.pos, next: a.nextitem, items.count, start:  items.starts[@as(usize, @intCast(itemcap))]): itemhit
@@ -723,4 +942,4 @@ parse = aburo/itemizer:itemize(source, mode): items
                     bindends[@as(usize, @intCast(row))]: a.bindends[@as(usize, @intCast(row))] * (1 - closefit) + (if(rowbind.end == -1) -1 else a.linestart + rowbind.end) * closefit,
                     chainstates[@as(usize, @intCast(row))]: a.chainstates[@as(usize, @intCast(row))] * (1 - closefit) + (chainstate) * closefit,
                     }
-    | captured r -> { itemcount: items.count, itemstarts: items.starts, itemends: items.ends, itempartials: items.partials, itemmalformed: items.refusals, r.itemunboundchain, items.verdict, openlayout: items.open_layout, itemoverflow: items.overflow, r.invocationcount, r.invocationitems, r.invocationsteps, r.invocationarms, r.callstarts, r.callends, r.verbstarts, r.verbends, r.argstarts, r.argends, r.bindstarts, r.bindends, r.chainstates, r.invocationoverflow, r.argumentcount, r.argumentinvocations, r.argumentordinals, r.argumentlabelstarts, r.argumentlabelends, r.argumentseparatorstarts, r.argumentseparatorends, r.argumentvaluekinds, r.argumentvaluestarts, r.argumentvalueends, r.argumentreferencestarts, r.argumentreferenceends, r.argumentcommastarts, r.argumentcommaends, r.argumentdotstarts, r.argumentdotends, r.argumentfieldstarts, r.argumentfieldends, r.argumentfieldcounts, r.argumentfieldsegmentcount, r.argumentfieldsegmentarguments, r.argumentfieldsegmentordinals, r.argumentfieldsegmentstarts, r.argumentfieldsegmentends, r.argumentfieldsegmentoverflow, r.argumentoverflow, items.armcount, items.armitems, r.armkinds, items.armstarts, items.armends, r.kindstarts, r.kindends, r.namestarts, r.nameends, r.payloadstarts, r.payloadends, r.bodystarts, r.bodyends, items.armoverflow }
+    | captured r |> cap-second-pass(source, itemcount: items.count, itemstarts: items.starts): cp -> { itemcount: items.count, itemstarts: items.starts, itemends: items.ends, itempartials: items.partials, itemmalformed: items.refusals, r.itemunboundchain, items.verdict, openlayout: items.open_layout, itemoverflow: items.overflow, r.invocationcount, r.invocationitems, r.invocationsteps, r.invocationarms, r.callstarts, r.callends, r.verbstarts, r.verbends, r.argstarts, r.argends, r.bindstarts, r.bindends, r.chainstates, r.invocationoverflow, r.argumentcount, r.argumentinvocations, r.argumentordinals, r.argumentlabelstarts, r.argumentlabelends, r.argumentseparatorstarts, r.argumentseparatorends, r.argumentvaluekinds, r.argumentvaluestarts, r.argumentvalueends, r.argumentreferencestarts, r.argumentreferenceends, r.argumentcommastarts, r.argumentcommaends, r.argumentdotstarts, r.argumentdotends, r.argumentfieldstarts, r.argumentfieldends, r.argumentfieldcounts, r.argumentfieldsegmentcount, r.argumentfieldsegmentarguments, r.argumentfieldsegmentordinals, r.argumentfieldsegmentstarts, r.argumentfieldsegmentends, r.argumentfieldsegmentoverflow, r.argumentoverflow, items.armcount, items.armitems, r.armkinds, items.armstarts, items.armends, r.kindstarts, r.kindends, r.namestarts, r.nameends, r.payloadstarts, r.payloadends, r.bodystarts, r.bodyends, items.armoverflow, cp.capcount, cp.capitems, cp.capnamestarts, cp.capnameends, cp.capoverflow, cp.seedcount, cp.seedcaptures, cp.seedordinals, cp.seedfieldstarts, cp.seedfieldends, cp.seedexprs, cp.seedoverflow, cp.writecount, cp.writeitems, cp.writeblocks, cp.writeordinals, cp.writepathstarts, cp.writepathends, cp.writequalifieds, cp.writerhsexprs, cp.writeoverflow, cp.exprcount, cp.expropers, cp.exprlefts, cp.exprrights, cp.exprleafkinds, cp.exprleafstarts, cp.exprleafends, cp.exproverflow }

@@ -1,0 +1,6 @@
+name: parse-lowering-owns-structure-never-values
+kind: inferred
+shape: categorical
+face: in
+membrane: false
+note: capture seed/update/read and integer arithmetic reach the evaluator as flat structural rows whose tree shape is already the precedence ruling and whose block identity is already the snapshot unit; parse and lowering never evaluate a value, never snapshot, never mint state. Measured in the L02/L03 lane (branch l02-l03-parse-lowering): expression rows carry operator identity 1/2/3 and leaf kinds 1/2/3 with exact source spans; writeblocks carries the atomic-update unit; unqualified writes are composition-refused and absent from executable rows.
