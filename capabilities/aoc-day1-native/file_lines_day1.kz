@@ -1,0 +1,78 @@
+// Generic host producer spike for lane L14. The path is host-configured
+// because text values do not cross the current Aburo membrane; the payload
+// contract is decimal plain-int lines only. The producer emits one `line`
+// effect delivery per integer line and terminates `done` with the line count.
+// Input failure terminates `failed` with a lane-local integer class:
+// 1 open failure, 2 read/allocation failure, 3 malformed decimal line.
+// No puzzle logic lives here.
+
+const std = @import("std");
+
+~pub tor file-lines { }
+! line i64
+| done i64
+| failed i64
+
+~proc file-lines|zig {
+    const path = "input/day01.txt";
+    const file = std.fs.cwd().openFile(path, .{}) catch |err| {
+        std.debug.print("file-lines: cannot open {s}: {s}\n", .{ path, @errorName(err) });
+        return .{ .failed = 1 };
+    };
+    defer file.close();
+
+    // Read in chunks and complete one line at a time. Memory follows the
+    // longest line, not file size; parse still needs the whole decimal token.
+    // This keeps the aoc2026 cwd-sidecar shape while avoiding the whole-file
+    // slurp that `std/fs:read-lines` currently marks aspirational.
+    var linebuf: std.ArrayList(u8) = .empty;
+    defer linebuf.deinit(koru_allocator());
+
+    var count: i64 = 0;
+    var chunk: [4096]u8 = undefined;
+    while (true) {
+        const n = file.read(&chunk) catch |err| {
+            std.debug.print("file-lines: cannot read {s}: {s}\n", .{ path, @errorName(err) });
+            return .{ .failed = 2 };
+        };
+        if (n == 0) break;
+
+        for (chunk[0..n]) |ch| {
+            if (ch == '\n') {
+                const raw = linebuf.items;
+                const without_cr = if (raw.len > 0 and raw[raw.len - 1] == '\r') raw[0 .. raw.len - 1] else raw;
+                const text = std.mem.trim(u8, without_cr, " \t");
+                const value = std.fmt.parseInt(i64, text, 10) catch {
+                    std.debug.print("file-lines: malformed integer line: {s}\n", .{text});
+                    return .{ .failed = 3 };
+                };
+                linebuf.clearRetainingCapacity();
+
+                line(value);
+                count += 1;
+            } else {
+                linebuf.append(koru_allocator(), ch) catch {
+                    std.debug.print("file-lines: out of memory reading {s}\n", .{path});
+                    return .{ .failed = 2 };
+                };
+            }
+        }
+    }
+
+    // EOF without a trailing newline terminates the final line. A file whose
+    // last byte was newline has an empty linebuf here, which is not a line.
+    if (linebuf.items.len != 0) {
+        const raw = linebuf.items;
+        const without_cr = if (raw.len > 0 and raw[raw.len - 1] == '\r') raw[0 .. raw.len - 1] else raw;
+        const text = std.mem.trim(u8, without_cr, " \t");
+        const value = std.fmt.parseInt(i64, text, 10) catch {
+            std.debug.print("file-lines: malformed integer line: {s}\n", .{text});
+            return .{ .failed = 3 };
+        };
+
+        line(value);
+        count += 1;
+    }
+
+    return .{ .done = count };
+}
