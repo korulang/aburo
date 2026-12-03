@@ -1,0 +1,35 @@
+// Host producer fixture for the L00 sample-scale effect-transport oracle.
+// Target-native because initial effect production is a host/resource verb
+// surface in this slice; no pure-`.k` emission spelling is implemented or
+// pinned here. It emits the checked-in public Dusty Shed sample's 21 integer
+// lines synchronously in one invocation and terminates `done 900`.
+const std = @import("std");
+
+~pub tor input-lines-21 { }
+! line i64
+| done i64
+
+~proc input-lines-21|zig {
+    line(57);
+    line(57);
+    line(55);
+    line(57);
+    line(76);
+    line(78);
+    line(57);
+    line(45);
+    line(43);
+    line(78);
+    line(43);
+    line(76);
+    line(43);
+    line(78);
+    line(57);
+    line(45);
+    line(57);
+    line(76);
+    line(43);
+    line(43);
+    line(76);
+    return .{ .done = 900 };
+}

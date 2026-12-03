@@ -1,0 +1,29 @@
+// Host producer fixture for fixed-width overflow oracles. Target-native
+// because initial effect production is a host/resource verb surface in this
+// slice; no pure-`.k` emission spelling is implemented or pinned here.
+const std = @import("std");
+
+~pub tor input-lines-split { }
+! line i64
+| done i64
+
+~proc input-lines-split|zig {
+    line(1000);
+    line(1001);
+    line(1002);
+    line(1003);
+    line(1004);
+    line(1005);
+    line(1006);
+    line(1007);
+    line(1008);
+    line(1009);
+    line(1010);
+    line(1011);
+    line(1012);
+    line(1013);
+    line(1014);
+    line(1015);
+    line(1016);
+    return .{ .done = 900 };
+}

@@ -78,3 +78,5 @@ the pair scan at 63 measured as exactly 16 generations completing and five
 silently absent, which was a tracer defect rather than ordering evidence.
 Unbounded producers, paging, and incremental admission still require the
 separate reentrant/streaming design fork.
+
+Evolved 2026-12-03 by the permanent boundary-oracle lane: fixed-width overflow has seam-specific shapes that must not be collapsed into one vocabulary. A single invocation batch beyond 32 deliveries is substrate emission panic before admission; cumulative delivery evidence beyond 32 across admitted batches is driver admission class 6; the canonical two-handler topology fed 32 deliveries would need 66 rows and is evaluator schedule-capacity failure before positive handler dispatch. Driver receipt class 2 is real seam defense but is not reachable in that ruled topology without corrupt evaluator schedule evidence, because receipt rows are one per schedule instance under the same 64-row width. An oracle that labels the substrate panic shape as driver class 6 — or expects class 2 merely because 66 logical receipts were described — is measuring the wrong seam.

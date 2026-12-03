@@ -51,6 +51,35 @@ for 21 ordered deliveries, 42 generation invocations, 44 exact composite
 receipts, terminal completion after all activations, and no capacity
 failure.
 
+## Boundary overflow measurements
+
+The permanent boundary oracles were measure-first against this lane. Their
+pinned shapes are deliberately distinct:
+
+- A single producing invocation emitting 33 line deliveries never reaches
+  driver admission. The substrate aborts the process while recording the
+  33rd emission; measured stderr begins `thread … panic: ordinal effect
+  delivery capacity overflow` and the measured macOS exit status was 134.
+  That is the substrate emission invariant firing loudly, not truncation.
+  The current regression-runner surface scores positive exit-zero runs and
+  compile-time negatives only, so this runtime-panic half is pinned here as
+  measured evidence rather than weakened into a false positive oracle.
+- Two sibling invocations of one producer capability emitting 17 deliveries
+  each stay inside the substrate's per-invocation width but cross the
+  driver's cumulative admission width at 34 rows. The pinned positive oracle
+  evidence is exactly two invocations, then driver admission failure class 6
+  at node 1 with activation key -1. The first batch's 17 unmatched rows are
+  evaluator correlation class 4 evidence; the program does not complete and
+  no third invocation occurs.
+- The canonical consume/count topology fed 32 deliveries would require 66
+  invocation/receipt rows if dispatched positively. The pinned evidence is
+  evaluator schedule-capacity failure class 5 at producer node 0 after
+  exactly the producer invocation/receipt: no handler dispatch, no driver
+  failure, no completion, and no silent receipt drop. Driver receipt class 2
+  remains seam defense, but is unreachable in this ruled topology unless
+  evaluator schedule evidence is corrupt, because receipts are one row per
+  instance under the same 64-row schedule width.
+
 ## Running
 
 From this directory, with the widened Koru substrate compiler first in

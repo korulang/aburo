@@ -22,3 +22,15 @@ koru/regressions:case(aoc day1 sample scale transport oracle) {
   "category": ["execution", "driver", "effect-transport", "oracle"],
   "tags": ["aoc-day1-native", "l00", "sample-scale", "activation", "receipt-feedback"]
 }
+
+koru/regressions:case(aoc day1 delivery capacity overflow oracle) {
+  "file": "delivery_capacity_overflow_oracle.k",
+  "category": ["execution", "driver", "effect-transport", "oracle"],
+  "tags": ["aoc-day1-native", "boundary", "delivery-capacity", "admission-overflow", "loud-failure"]
+}
+
+koru/regressions:case(aoc day1 receipt schedule overflow oracle) {
+  "file": "receipt_schedule_overflow_oracle.k",
+  "category": ["execution", "driver", "effect-transport", "oracle"],
+  "tags": ["aoc-day1-native", "boundary", "receipt-capacity", "schedule-capacity", "loud-failure"]
+}
