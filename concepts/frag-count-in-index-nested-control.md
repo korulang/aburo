@@ -183,3 +183,25 @@ instances cannot skip already-applied writes. Activation keys are
 stable across rounds (keybase threads in streamcontrol index 1), which
 is the join key a dedupe would use. Experiment reverted; driver.k in
 the lane carries no diff.
+
+RESOLVED 2026-12-04 (lane write-dedupe, base 217c4f5): the re-application
+seam was the missing cross-round write-application dedupe, exactly as
+localized. Mutation evidence now threads the streaming driver as cumulative
+stream state: evaluate-stream accepts startmutationcount plus the six
+evidence arrays (zero-defaulted), seed-static-roots initializes the round's
+evidence from them instead of empty, and the driver carries the evaluator's
+output evidence through stream-step/stream-drain/stream-admission/
+compact-stream-state/driver-stream-tail alongside statecells/storecounts/
+seeded. The dedupe itself is evaluator-owned: apply-block scans rows
+[0, mutationstart) — prior-round applications only — for the composite
+(block, ordinal, activation-generation) key and skips re-application on a
+hit. Rows appended inside the live round never participate, so bounded-loop
+iterations of one activation, which share their key honestly within a single
+round, still apply in full. Seed writes needed no dedupe: the seeded array
+already guards re-introduction structurally, and activationless terminal
+writes keyed -1 dedupe correctly on the same mechanism since -1 is stable
+across rounds. Measured green, one compile each: probe_count chained prints
+read 5/5/5 (was 5/10/15) with inv=4 evalf=0; pin_bareleaf prints 48/16/5
+PASS BARELEAF-001. Koru surface facts cost two compiles: call parens hug
+arguments (PARSE003), and bare-argument punning is mandatory — a label whose
+value leaf name matches the field is a parse error, not style (PARSE005).
