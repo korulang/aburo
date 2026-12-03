@@ -1,0 +1,15 @@
+// Host producer fixture for the L04/L06 control-stream oracle: three
+// plain-int line deliveries 40, 41, 40 in order, then done 900. Generic
+// transport machinery — the values are oracle input data, not puzzle logic.
+const std = @import("std");
+
+~pub tor input-lines { }
+! line i64
+| done i64
+
+~proc input-lines|zig {
+    line(40);
+    line(41);
+    line(40);
+    return .{ .done = 900 };
+}
