@@ -622,18 +622,108 @@ zero-tables -> { itemunboundchain: [16]i64{ 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 
 // Byte classification below only re-slices structure the grammar already
 // accepted inside exact spans; it never decides acceptance.
 
-tor capline-kind { line: string } -> { kind: i64, namestart: i64, nameend: i64, pathstart: i64, pathend: i64, dotted: i64, exprstart: i64, exprend: i64, exprtext: string }
+
+// Bracket detection inside an already grammar-accepted factor text. Re-slice
+// only; never acceptance.
+tor bracket-walk { text: string, end: i64, i: i64 } -> i64
+bracket-walk = switch()
+| [i >= end] -> 0
+| [text[@intCast(i)] == 91] -> 1
+| default |> bracket-walk(text, end, i: i + 1): r -> r
+
+tor bracket-in { text: string } -> i64
+bracket-in = bracket-walk(text, end: @as(i64, @intCast(text.len)), i: 0): r -> r
+
+// Indexed store-row read leaf. The index expression is projected into the
+// same flat expression table; the leaf row's otherwise-unused left slot
+// carries the index tree root row (oper -1 marks leaf rows, so left is free
+// on them). leafkind 4 = indexed store-row read.
+tor expr-indexed-leaf { text: string, base: i64, count: i64, overflow: i64, opers: [64]i64, lefts: [64]i64, rights: [64]i64, leafkinds: [64]i64, leafstarts: [64]i64, leafends: [64]i64 } -> { root: i64, count: i64, overflow: i64, opers: [64]i64, lefts: [64]i64, rights: [64]i64, leafkinds: [64]i64, leafstarts: [64]i64, leafends: [64]i64 }
+expr-indexed-leaf = std/parser:parse(text, grammar: aburo-line)
+| exprpath p |> if(p.kids.len >= 2 and p.kids[1].tag == "exprindex" and p.kids[1].kids.len == 3)
+    | then |> expr-project(text: p.kids[1].kids[1].text, base: base + @as(i64, @intCast(p.kids[1].kids[1].start)), count, overflow, opers, lefts, rights, leafkinds, leafstarts, leafends): xp
+        |> expr-emit(oper: -1, left: xp.root, right: -1, leafkind: 4, leafstart: base, leafend: base + @as(i64, @intCast(text.len)), xp.count, xp.overflow, xp.opers, xp.lefts, xp.rights, xp.leafkinds, xp.leafstarts, xp.leafends): em -> { root: em.row, em.count, em.overflow, em.opers, em.lefts, em.rights, em.leafkinds, em.leafstarts, em.leafends }
+    | else |> expr-emit(oper: -1, left: -1, right: -1, leafkind: 4, leafstart: base, leafend: base + @as(i64, @intCast(text.len)), count, overflow, opers, lefts, rights, leafkinds, leafstarts, leafends): em -> { root: em.row, em.count, em.overflow, em.opers, em.lefts, em.rights, em.leafkinds, em.leafstarts, em.leafends }
+| parse-error _ |> expr-emit(oper: -1, left: -1, right: -1, leafkind: 4, leafstart: base, leafend: base + @as(i64, @intCast(text.len)), count, overflow, opers, lefts, rights, leafkinds, leafstarts, leafends): em -> { root: em.row, em.count, em.overflow, em.opers, em.lefts, em.rights, em.leafkinds, em.leafstarts, em.leafends }
+
+// Arm-body block-open detection. An arm whose body is `|> captured {` or
+// `|> stored {` opens a structured write block owned by later field lines.
+// Returns 0 none, 2 captured, 5 stored. Reparse transport only; the line was
+// already accepted by the strict grammar.
+tor armbody-block-kind { text: string } -> i64
+armbody-block-kind = std/parser:parse(text, grammar: aburo-line)
+| armbody b |> if(b.kids.len == 2 and b.kids[1].tag == "armblock")
+    | then |> if(b.kids[1].text.len > 0 and b.kids[1].text[0] == 99)
+        | then -> 2
+        | else -> 5
+    | else -> 0
+| parse-error _ -> 0
+
+tor armblock-open-kind { line: string } -> i64
+armblock-open-kind = std/parser:parse(line, grammar: aburo-line)
+| value v |> if(v.kids.len == 1 and v.kids[0].tag == "arm" and v.kids[0].kids.len == 4 and v.kids[0].kids[3].tag == "armbody")
+    | then |> armbody-block-kind(text: v.kids[0].kids[3].text): r -> r
+    | else |> if(v.kids.len == 1 and v.kids[0].tag == "arm" and v.kids[0].kids.len == 2 and v.kids[0].kids[1].tag == "armbody")
+        | then |> armbody-block-kind(text: v.kids[0].kids[1].text): r -> r
+        | else |> if(v.kids.len == 1 and v.kids[0].tag == "guardarm" and v.kids[0].kids.len == 6 and v.kids[0].kids[5].tag == "armbody")
+            | then |> armbody-block-kind(text: v.kids[0].kids[5].text): r -> r
+            | else -> 0
+| parse-error _ -> 0
+
+// Guard arm structure. Reparse transport over an already strict line. cmpoper
+// 1 `==`, 2 `>`; spans line-local end-exclusive.
+tor absent-guard { } -> { isguard: i64, cmpop: i64, lostart: i64, lotext: string, histart: i64, hitext: string }
+absent-guard -> { isguard: 0, cmpop: 0, lostart: -1, lotext: "", histart: -1, hitext: "" }
+
+tor cmpop-of { text: string } -> i64
+cmpop-of = switch()
+| [text.len == 0] -> 0
+| [text[0] == 61] -> 1
+| [text[0] == 62] -> 2
+| default -> 0
+
+tor guard-shape { line: string } -> { isguard: i64, cmpop: i64, lostart: i64, lotext: string, histart: i64, hitext: string }
+guard-shape = std/parser:parse(line, grammar: aburo-line)
+| value v |> if(v.kids.len == 1 and v.kids[0].tag == "guardarm" and v.kids[0].kids.len == 6 and v.kids[0].kids[3].kids.len == 3)
+    | then |> cmpop-of(text: v.kids[0].kids[3].kids[1].text): cpo -> { isguard: 1, cmpop: cpo, lostart: @as(i64, @intCast(v.kids[0].kids[3].kids[0].start)), lotext: v.kids[0].kids[3].kids[0].text, histart: @as(i64, @intCast(v.kids[0].kids[3].kids[2].start)), hitext: v.kids[0].kids[3].kids[2].text }
+    | else |> absent-guard(): r -> r
+| parse-error _ |> absent-guard(): r -> r
+
+// Indexed-and-qualified shape of an already-accepted write/store path text.
+// qualified means root + index + at least one field segment. Index spans are
+// relative to the path text.
+tor absent-storepath { } -> { indexedqualified: i64, indexstart: i64, indextext: string }
+absent-storepath -> { indexedqualified: 0, indexstart: -1, indextext: "" }
+
+tor storepath-shape { text: string } -> { indexedqualified: i64, indexstart: i64, indextext: string }
+storepath-shape = std/parser:parse(text, grammar: aburo-line)
+| exprpath p |> if(p.kids.len == 3 and p.kids[1].tag == "exprindex" and p.kids[1].kids.len == 3)
+    | then -> { indexedqualified: 1, indexstart: @as(i64, @intCast(p.kids[1].kids[1].start)), indextext: p.kids[1].kids[1].text }
+    | else |> absent-storepath(): r -> r
+| parse-error _ |> absent-storepath(): r -> r
+
+tor capline-kind { line: string } -> { kind: i64, namestart: i64, nameend: i64, pathstart: i64, pathend: i64, pathtext: string, dotted: i64, exprstart: i64, exprend: i64, exprtext: string, expr2start: i64, expr2end: i64, expr2text: string }
 capline-kind = std/parser:parse(line, grammar: aburo-line)
 | value v |> if(v.kids.len == 1 and v.kids[0].tag == "capturehead" and v.kids[0].kids.len == 3)
-    | then -> { kind: 1, namestart: @as(i64, @intCast(v.kids[0].kids[1].start)), nameend: @as(i64, @intCast(v.kids[0].kids[1].end)), pathstart: -1, pathend: -1, dotted: 0, exprstart: -1, exprend: -1, exprtext: "" }
+    | then -> { kind: 1, namestart: @as(i64, @intCast(v.kids[0].kids[1].start)), nameend: @as(i64, @intCast(v.kids[0].kids[1].end)), pathstart: -1, pathend: -1, pathtext: "", dotted: 0, exprstart: -1, exprend: -1, exprtext: "", expr2start: -1, expr2end: -1, expr2text: "" }
     | else |> if(v.kids.len == 1 and v.kids[0].tag == "capturedhead")
-        | then -> { kind: 2, namestart: -1, nameend: -1, pathstart: -1, pathend: -1, dotted: 0, exprstart: -1, exprend: -1, exprtext: "" }
+        | then -> { kind: 2, namestart: -1, nameend: -1, pathstart: -1, pathend: -1, pathtext: "", dotted: 0, exprstart: -1, exprend: -1, exprtext: "", expr2start: -1, expr2end: -1, expr2text: "" }
         | else |> if(v.kids.len == 1 and v.kids[0].tag == "closebrace")
-            | then -> { kind: 3, namestart: -1, nameend: -1, pathstart: -1, pathend: -1, dotted: 0, exprstart: -1, exprend: -1, exprtext: "" }
+            | then -> { kind: 3, namestart: -1, nameend: -1, pathstart: -1, pathend: -1, pathtext: "", dotted: 0, exprstart: -1, exprend: -1, exprtext: "", expr2start: -1, expr2end: -1, expr2text: "" }
             | else |> if(v.kids.len == 1 and v.kids[0].tag == "fieldline" and v.kids[0].kids.len == 4)
-                | then -> { kind: 4, namestart: -1, nameend: -1, pathstart: @as(i64, @intCast(v.kids[0].kids[1].start)), pathend: @as(i64, @intCast(v.kids[0].kids[1].end)), dotted: @min(1, @as(i64, @intCast(v.kids[0].kids[1].kids.len))), exprstart: @as(i64, @intCast(v.kids[0].kids[3].start)), exprend: @as(i64, @intCast(v.kids[0].kids[3].end)), exprtext: v.kids[0].kids[3].text }
-                | else -> { kind: 0, namestart: -1, nameend: -1, pathstart: -1, pathend: -1, dotted: 0, exprstart: -1, exprend: -1, exprtext: "" }
-| parse-error _ -> { kind: 0, namestart: -1, nameend: -1, pathstart: -1, pathend: -1, dotted: 0, exprstart: -1, exprend: -1, exprtext: "" }
+                | then -> { kind: 4, namestart: -1, nameend: -1, pathstart: @as(i64, @intCast(v.kids[0].kids[1].start)), pathend: @as(i64, @intCast(v.kids[0].kids[1].end)), pathtext: v.kids[0].kids[1].text, dotted: @min(1, @as(i64, @intCast(v.kids[0].kids[1].kids.len))), exprstart: @as(i64, @intCast(v.kids[0].kids[3].start)), exprend: @as(i64, @intCast(v.kids[0].kids[3].end)), exprtext: v.kids[0].kids[3].text, expr2start: -1, expr2end: -1, expr2text: "" }
+                | else |> if(v.kids.len == 1 and v.kids[0].tag == "forline" and v.kids[0].kids.len == 5)
+                    | then -> { kind: 5, namestart: -1, nameend: -1, pathstart: -1, pathend: -1, pathtext: "", dotted: 0, exprstart: @as(i64, @intCast(v.kids[0].kids[1].start)), exprend: @as(i64, @intCast(v.kids[0].kids[1].end)), exprtext: v.kids[0].kids[1].text, expr2start: @as(i64, @intCast(v.kids[0].kids[3].start)), expr2end: @as(i64, @intCast(v.kids[0].kids[3].end)), expr2text: v.kids[0].kids[3].text }
+                    | else |> if(v.kids.len == 1 and v.kids[0].tag == "forblockline")
+                        | then -> { kind: 6, namestart: -1, nameend: -1, pathstart: -1, pathend: -1, pathtext: "", dotted: 0, exprstart: -1, exprend: -1, exprtext: "", expr2start: -1, expr2end: -1, expr2text: "" }
+                        | else |> if(v.kids.len == 1 and v.kids[0].tag == "storehead" and v.kids[0].kids.len == 5)
+                            | then -> { kind: 7, namestart: @as(i64, @intCast(v.kids[0].kids[1].start)), nameend: @as(i64, @intCast(v.kids[0].kids[1].end)), pathstart: -1, pathend: -1, pathtext: "", dotted: 0, exprstart: @as(i64, @intCast(v.kids[0].kids[3].start)), exprend: @as(i64, @intCast(v.kids[0].kids[3].end)), exprtext: "", expr2start: -1, expr2end: -1, expr2text: "" }
+                            | else |> if(v.kids.len == 1 and v.kids[0].tag == "inserthead" and v.kids[0].kids.len == 3)
+                                | then -> { kind: 8, namestart: @as(i64, @intCast(v.kids[0].kids[1].start)), nameend: @as(i64, @intCast(v.kids[0].kids[1].end)), pathstart: -1, pathend: -1, pathtext: "", dotted: 0, exprstart: -1, exprend: -1, exprtext: "", expr2start: -1, expr2end: -1, expr2text: "" }
+                                | else |> if(v.kids.len == 1 and v.kids[0].tag == "storedhead")
+                                    | then -> { kind: 9, namestart: -1, nameend: -1, pathstart: -1, pathend: -1, pathtext: "", dotted: 0, exprstart: -1, exprend: -1, exprtext: "", expr2start: -1, expr2end: -1, expr2text: "" }
+                                    | else -> { kind: 0, namestart: -1, nameend: -1, pathstart: -1, pathend: -1, pathtext: "", dotted: 0, exprstart: -1, exprend: -1, exprtext: "", expr2start: -1, expr2end: -1, expr2text: "" }
+| parse-error _ -> { kind: 0, namestart: -1, nameend: -1, pathstart: -1, pathend: -1, pathtext: "", dotted: 0, exprstart: -1, exprend: -1, exprtext: "", expr2start: -1, expr2end: -1, expr2text: "" }
 
 tor owner-for-hit { itemhit: i64, nextitem: i64, curitem: i64 } -> i64
 owner-for-hit = switch()
@@ -710,9 +800,12 @@ tor expr-factor { text: string, base: i64, count: i64, overflow: i64, opers: [64
 expr-factor = std/parser:parse(text, grammar: aburo-line)
 | factor f |> if(text.len > 0 and text[0] == 40)
     | then |> expr-project(text: f.kids[0].text, base: base + @as(i64, @intCast(f.kids[0].start)), count, overflow, opers, lefts, rights, leafkinds, leafstarts, leafends): r -> r
-    | else |> dot-in(text): dotted
-        |> leaf-class-for(text, dotted): lk
-        |> expr-emit(oper: -1, left: -1, right: -1, leafkind: lk, leafstart: base, leafend: base + @as(i64, @intCast(text.len)), count, overflow, opers, lefts, rights, leafkinds, leafstarts, leafends): em -> { root: em.row, em.count, em.overflow, em.opers, em.lefts, em.rights, em.leafkinds, em.leafstarts, em.leafends }
+    | else |> bracket-in(text): brk
+        |> if(brk == 1)
+            | then |> expr-indexed-leaf(text, base, count, overflow, opers, lefts, rights, leafkinds, leafstarts, leafends): rr -> rr
+            | else |> dot-in(text): dotted
+                |> leaf-class-for(text, dotted): lk
+                |> expr-emit(oper: -1, left: -1, right: -1, leafkind: lk, leafstart: base, leafend: base + @as(i64, @intCast(text.len)), count, overflow, opers, lefts, rights, leafkinds, leafstarts, leafends): em -> { root: em.row, em.count, em.overflow, em.opers, em.lefts, em.rights, em.leafkinds, em.leafstarts, em.leafends }
 | parse-error _ -> { root: -1, count, overflow, opers, lefts, rights, leafkinds, leafstarts, leafends }
 
 tor expr-termrest { text: string, base: i64, leftrow: i64, count: i64, overflow: i64, opers: [64]i64, lefts: [64]i64, rights: [64]i64, leafkinds: [64]i64, leafstarts: [64]i64, leafends: [64]i64 } -> { root: i64, count: i64, overflow: i64, opers: [64]i64, lefts: [64]i64, rights: [64]i64, leafkinds: [64]i64, leafstarts: [64]i64, leafends: [64]i64 }
@@ -770,6 +863,7 @@ cap-second-pass = capture {
 }
 ! as a |> std/string:split(s: source, sep: "\n")
     ! piece line |> capline-kind(line): lk
+        |> armblock-open-kind(line): abk
         |> cap16(n: a.nextitem): itemcap
         |> item-hit(a.pos, next: a.nextitem, count: itemcount, start: itemstarts[@as(usize, @intCast(itemcap))]): itemhit
         |> owner-for-hit(itemhit, a.nextitem, a.curitem): owneritem
@@ -789,11 +883,11 @@ cap-second-pass = capture {
             pos: a.pos + @as(i64, @intCast(line.len)) + 1,
             curitem: owneritem,
             nextitem: a.nextitem + itemhit,
-            blockkind: if(lk.kind == 1) 1 else if(lk.kind == 2) 2 else if(lk.kind == 3) 0 else a.blockkind,
+            blockkind: if(lk.kind == 1) 1 else if(lk.kind == 2 or abk == 2) 2 else if(lk.kind == 3) 0 else a.blockkind,
             caprow: if(lk.kind == 1) a.capcount else if(lk.kind == 2 or lk.kind == 3) -1 else a.caprow,
-            blockid: a.blockid + iscaptured,
+            blockid: a.blockid + iscaptured + @as(i64, @intFromBool(abk == 2)),
             seedseq: if(lk.kind == 1) 0 else a.seedseq + seedpresent,
-            writeseq: if(lk.kind == 2) 0 else a.writeseq + writepresent,
+            writeseq: if(lk.kind == 2 or abk == 2) 0 else a.writeseq + writepresent,
             capcount: a.capcount + iscaphead,
             capoverflow: a.capoverflow + iscaphead * (1 - capfit),
             seedcount: a.seedcount + seedpresent,
@@ -825,6 +919,186 @@ cap-second-pass = capture {
             writerhsexprs[@as(usize, @intCast(writeslot))]: a.writerhsexprs[@as(usize, @intCast(writeslot))] * (1 - writepresent * writecapfit) + xp.root * writepresent * writecapfit
         }
 | captured r -> { r.capcount, r.capitems, r.capnamestarts, r.capnameends, r.capoverflow, r.seedcount, r.seedcaptures, r.seedordinals, r.seedfieldstarts, r.seedfieldends, r.seedexprs, r.seedoverflow, r.writecount, r.writeitems, r.writeblocks, r.writeordinals, r.writepathstarts, r.writepathends, r.writequalifieds, r.writerhsexprs, r.writeoverflow, r.exprcount, r.expropers, r.exprlefts, r.exprrights, r.exprleafkinds, r.exprleafstarts, r.exprleafends, r.exproverflow }
+
+
+// ===== L04/L06/L08 control/store projection pass =====
+// One structural projection pass over the same source lines for the control
+// and store surfaces: bounded-for range rows, block-bodied-for refusal
+// evidence, switch guard rows, store construction/field rows, insertion
+// rows, insert field values, and indexed stored-write rows. The strict
+// grammar owns per-line acceptance; block membership, ordinals, exact spans,
+// and expression tree projection are owned here. The expression table is
+// SEEDED from the capture pass output so all expression rows share one index
+// space; rows append in pass order, never scan order — join by row index,
+// never by position. Stored-write qualification is exact re-slicing of the
+// grammar-accepted path: root + index + at least one field segment. Unindexed
+// or unqualified paths project qualified=0 rows; lowering owns the refusal
+// and suppression.
+
+pub tor ctl-second-pass { source: string, itemcount: i64, itemstarts: [16]i64, seedexprcount: i64, seedexproverflow: i64, seedexpropers: [64]i64, seedexprlefts: [64]i64, seedexprrights: [64]i64, seedexprleafkinds: [64]i64, seedexprleafstarts: [64]i64, seedexprleafends: [64]i64 } -> { storecount: i64, storefieldcount: i64, insertcount: i64, insertfieldcount: i64, storewritecount: i64, guardcount: i64, forcount: i64, forblockcount: i64, storeoverflow: i64, storefieldoverflow: i64, insertoverflow: i64, insertfieldoverflow: i64, storewriteoverflow: i64, guardoverflow: i64, foroverflow: i64, storeitems: [16]i64, storenamestarts: [16]i64, storenameends: [16]i64, storecapstarts: [16]i64, storecapends: [16]i64, storefieldstores: [64]i64, storefieldordinals: [64]i64, storefieldstarts: [64]i64, storefieldends: [64]i64, insertitems: [16]i64, insertnamestarts: [16]i64, insertnameends: [16]i64, insertfieldinserts: [64]i64, insertfieldordinals: [64]i64, insertfieldstarts: [64]i64, insertfieldends: [64]i64, insertfieldexprs: [64]i64, storewriteitems: [64]i64, storewriteblocks: [64]i64, storewriteordinals: [64]i64, storewritepathstarts: [64]i64, storewritepathends: [64]i64, storewritequalifieds: [64]i64, storewriteindexexprs: [64]i64, storewriterhsexprs: [64]i64, guardlinestarts: [32]i64, guardlineends: [32]i64, guardcmpopers: [32]i64, guardlefts: [32]i64, guardrights: [32]i64, foritems: [16]i64, forlinestarts: [16]i64, forlineends: [16]i64, forloexprs: [16]i64, forhiexprs: [16]i64, exprcount: i64, exproverflow: i64, expropers: [64]i64, exprlefts: [64]i64, exprrights: [64]i64, exprleafkinds: [64]i64, exprleafstarts: [64]i64, exprleafends: [64]i64 }
+
+ctl-second-pass = capture {
+    pos: 0[i64], curitem: -1[i64], nextitem: 0[i64], storekind: 0[i64], storerow: -1[i64], insertrow: -1[i64], storeseq: 0[i64], insertseq: 0[i64], storewriteseq: 0[i64], swblockid: -1[i64],
+    exprcount: seedexprcount, exproverflow: seedexproverflow,
+    storecount: 0[i64],
+    storefieldcount: 0[i64],
+    insertcount: 0[i64],
+    insertfieldcount: 0[i64],
+    storewritecount: 0[i64],
+    guardcount: 0[i64],
+    forcount: 0[i64],
+    forblockcount: 0[i64],
+    storeoverflow: 0[i64],
+    storefieldoverflow: 0[i64],
+    insertoverflow: 0[i64],
+    insertfieldoverflow: 0[i64],
+    storewriteoverflow: 0[i64],
+    guardoverflow: 0[i64],
+    foroverflow: 0[i64],
+    storeitems: [16]i64{ 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0 },
+    storenamestarts: [16]i64{ 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0 },
+    storenameends: [16]i64{ 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0 },
+    storecapstarts: [16]i64{ 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0 },
+    storecapends: [16]i64{ 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0 },
+    storefieldstores: [64]i64{ 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0 },
+    storefieldordinals: [64]i64{ 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0 },
+    storefieldstarts: [64]i64{ 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0 },
+    storefieldends: [64]i64{ 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0 },
+    insertitems: [16]i64{ 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0 },
+    insertnamestarts: [16]i64{ 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0 },
+    insertnameends: [16]i64{ 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0 },
+    insertfieldinserts: [64]i64{ 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0 },
+    insertfieldordinals: [64]i64{ 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0 },
+    insertfieldstarts: [64]i64{ 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0 },
+    insertfieldends: [64]i64{ 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0 },
+    insertfieldexprs: [64]i64{ 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0 },
+    storewriteitems: [64]i64{ 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0 },
+    storewriteblocks: [64]i64{ 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0 },
+    storewriteordinals: [64]i64{ 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0 },
+    storewritepathstarts: [64]i64{ 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0 },
+    storewritepathends: [64]i64{ 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0 },
+    storewritequalifieds: [64]i64{ 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0 },
+    storewriteindexexprs: [64]i64{ 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0 },
+    storewriterhsexprs: [64]i64{ 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0 },
+    guardlinestarts: [32]i64{ 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0 },
+    guardlineends: [32]i64{ 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0 },
+    guardcmpopers: [32]i64{ 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0 },
+    guardlefts: [32]i64{ 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0 },
+    guardrights: [32]i64{ 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0 },
+    foritems: [16]i64{ 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0 },
+    forlinestarts: [16]i64{ 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0 },
+    forlineends: [16]i64{ 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0 },
+    forloexprs: [16]i64{ 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0 },
+    forhiexprs: [16]i64{ 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0 },
+    expropers: seedexpropers, exprlefts: seedexprlefts, exprrights: seedexprrights, exprleafkinds: seedexprleafkinds, exprleafstarts: seedexprleafstarts, exprleafends: seedexprleafends
+}
+! as a |> std/string:split(s: source, sep: "\n")
+    ! piece line |> capline-kind(line): lk
+        |> armblock-open-kind(line): abk
+        |> guard-shape(line): gs
+        |> cap16(n: a.nextitem): itemcap
+        |> item-hit(a.pos, next: a.nextitem, count: itemcount, start: itemstarts[@as(usize, @intCast(itemcap))]): itemhit
+        |> owner-for-hit(itemhit, a.nextitem, a.curitem): owneritem
+        |> storepath-shape(text: lk.pathtext): sps
+        |> kind-is(lk.kind, want: 7): isstorehead
+        |> kind-is(lk.kind, want: 8): isinserthead
+        |> kind-is(lk.kind, want: 5): isforline
+        |> kind-is(lk.kind, want: 6): isforblock
+        |> kind-is(lk.kind, want: 9): isstoredhead
+        |> field-in-block(lk.kind, blockkind: a.storekind, wantblock: 3): storefieldpresent
+        |> field-in-block(lk.kind, blockkind: a.storekind, wantblock: 4): insertfieldpresent
+        |> field-in-block(lk.kind, blockkind: a.storekind, wantblock: 5): storewritepresent
+        |> fit-under(count: a.storecount, cap: 16): storefit
+        |> fit-under(count: a.storefieldcount, cap: 64): storefieldfit
+        |> fit-under(count: a.insertcount, cap: 16): insertfit
+        |> fit-under(count: a.insertfieldcount, cap: 64): insertfieldfit
+        |> fit-under(count: a.storewritecount, cap: 64): storewritefit
+        |> fit-under(count: a.guardcount, cap: 32): guardfit
+        |> fit-under(count: a.forcount, cap: 16): forfit
+        |> cap16(n: a.storecount): storeslot
+        |> cap64(n: a.storefieldcount): storefieldslot
+        |> cap16(n: a.insertcount): insertslot
+        |> cap64(n: a.insertfieldcount): insertfieldslot
+        |> cap64(n: a.storewritecount): storewriteslot
+        |> cap32(n: a.guardcount): guardslot
+        |> cap16(n: a.forcount): forslot
+        |> expr-project(text: if(insertfieldpresent == 1 or storewritepresent == 1) lk.exprtext else "", base: a.pos + lk.exprstart, count: a.exprcount, overflow: a.exproverflow, opers: a.expropers, lefts: a.exprlefts, rights: a.exprrights, leafkinds: a.exprleafkinds, leafstarts: a.exprleafstarts, leafends: a.exprleafends): rhsxp
+        |> expr-project(text: if(storewritepresent == 1 and sps.indexedqualified == 1) sps.indextext else "", base: a.pos + lk.pathstart + sps.indexstart, rhsxp.count, rhsxp.overflow, rhsxp.opers, rhsxp.lefts, rhsxp.rights, rhsxp.leafkinds, rhsxp.leafstarts, rhsxp.leafends): xxp
+        |> expr-project(text: if(isforline == 1) lk.exprtext else "", base: a.pos + lk.exprstart, xxp.count, xxp.overflow, xxp.opers, xxp.lefts, xxp.rights, xxp.leafkinds, xxp.leafstarts, xxp.leafends): loxp
+        |> expr-project(text: if(isforline == 1) lk.expr2text else "", base: a.pos + lk.expr2start, loxp.count, loxp.overflow, loxp.opers, loxp.lefts, loxp.rights, loxp.leafkinds, loxp.leafstarts, loxp.leafends): hixp
+        |> expr-project(text: if(gs.isguard == 1) gs.lotext else "", base: a.pos + gs.lostart, hixp.count, hixp.overflow, hixp.opers, hixp.lefts, hixp.rights, hixp.leafkinds, hixp.leafstarts, hixp.leafends): gloxp
+        |> expr-project(text: if(gs.isguard == 1) gs.hitext else "", base: a.pos + gs.histart, gloxp.count, gloxp.overflow, gloxp.opers, gloxp.lefts, gloxp.rights, gloxp.leafkinds, gloxp.leafstarts, gloxp.leafends): ghixp
+        |> captured {
+            pos: a.pos + @as(i64, @intCast(line.len)) + 1,
+            curitem: owneritem,
+            nextitem: a.nextitem + itemhit,
+            storekind: if(lk.kind == 7) 3 else if(lk.kind == 8) 4 else if(lk.kind == 9 or abk == 5) 5 else if(lk.kind == 3) 0 else a.storekind,
+            storerow: if(lk.kind == 7) a.storecount else if(lk.kind == 8 or lk.kind == 9 or lk.kind == 3) -1 else a.storerow,
+            insertrow: if(lk.kind == 8) a.insertcount else if(lk.kind == 9 or lk.kind == 3) -1 else a.insertrow,
+            storeseq: if(lk.kind == 7) 0 else a.storeseq + storefieldpresent,
+            insertseq: if(lk.kind == 8) 0 else a.insertseq + insertfieldpresent,
+            storewriteseq: if(lk.kind == 9 or abk == 5) 0 else a.storewriteseq + storewritepresent,
+            swblockid: a.swblockid + isstoredhead + @as(i64, @intFromBool(abk == 5)),
+            storecount: a.storecount + isstorehead,
+            storeoverflow: a.storeoverflow + isstorehead * (1 - storefit),
+            storefieldcount: a.storefieldcount + storefieldpresent,
+            storefieldoverflow: a.storefieldoverflow + storefieldpresent * (1 - storefieldfit),
+            insertcount: a.insertcount + isinserthead,
+            insertoverflow: a.insertoverflow + isinserthead * (1 - insertfit),
+            insertfieldcount: a.insertfieldcount + insertfieldpresent,
+            insertfieldoverflow: a.insertfieldoverflow + insertfieldpresent * (1 - insertfieldfit),
+            storewritecount: a.storewritecount + storewritepresent,
+            storewriteoverflow: a.storewriteoverflow + storewritepresent * (1 - storewritefit),
+            guardcount: a.guardcount + gs.isguard,
+            guardoverflow: a.guardoverflow + gs.isguard * (1 - guardfit),
+            forcount: a.forcount + isforline,
+            foroverflow: a.foroverflow + isforline * (1 - forfit),
+            forblockcount: a.forblockcount + isforblock,
+            exprcount: ghixp.count,
+            exproverflow: ghixp.overflow,
+            expropers: ghixp.opers,
+            exprlefts: ghixp.lefts,
+            exprrights: ghixp.rights,
+            exprleafkinds: ghixp.leafkinds,
+            exprleafstarts: ghixp.leafstarts,
+            exprleafends: ghixp.leafends,
+            storeitems[@as(usize, @intCast(storeslot))]: a.storeitems[@as(usize, @intCast(storeslot))] * (1 - isstorehead * storefit) + (owneritem) * isstorehead * storefit,
+            storenamestarts[@as(usize, @intCast(storeslot))]: a.storenamestarts[@as(usize, @intCast(storeslot))] * (1 - isstorehead * storefit) + (a.pos + lk.namestart) * isstorehead * storefit,
+            storenameends[@as(usize, @intCast(storeslot))]: a.storenameends[@as(usize, @intCast(storeslot))] * (1 - isstorehead * storefit) + (a.pos + lk.nameend) * isstorehead * storefit,
+            storecapstarts[@as(usize, @intCast(storeslot))]: a.storecapstarts[@as(usize, @intCast(storeslot))] * (1 - isstorehead * storefit) + (a.pos + lk.exprstart) * isstorehead * storefit,
+            storecapends[@as(usize, @intCast(storeslot))]: a.storecapends[@as(usize, @intCast(storeslot))] * (1 - isstorehead * storefit) + (a.pos + lk.exprend) * isstorehead * storefit,
+            storefieldstores[@as(usize, @intCast(storefieldslot))]: a.storefieldstores[@as(usize, @intCast(storefieldslot))] * (1 - storefieldpresent * storefieldfit) + (a.storerow) * storefieldpresent * storefieldfit,
+            storefieldordinals[@as(usize, @intCast(storefieldslot))]: a.storefieldordinals[@as(usize, @intCast(storefieldslot))] * (1 - storefieldpresent * storefieldfit) + (a.storeseq) * storefieldpresent * storefieldfit,
+            storefieldstarts[@as(usize, @intCast(storefieldslot))]: a.storefieldstarts[@as(usize, @intCast(storefieldslot))] * (1 - storefieldpresent * storefieldfit) + (a.pos + lk.pathstart) * storefieldpresent * storefieldfit,
+            storefieldends[@as(usize, @intCast(storefieldslot))]: a.storefieldends[@as(usize, @intCast(storefieldslot))] * (1 - storefieldpresent * storefieldfit) + (a.pos + lk.pathend) * storefieldpresent * storefieldfit,
+            insertitems[@as(usize, @intCast(insertslot))]: a.insertitems[@as(usize, @intCast(insertslot))] * (1 - isinserthead * insertfit) + (owneritem) * isinserthead * insertfit,
+            insertnamestarts[@as(usize, @intCast(insertslot))]: a.insertnamestarts[@as(usize, @intCast(insertslot))] * (1 - isinserthead * insertfit) + (a.pos + lk.namestart) * isinserthead * insertfit,
+            insertnameends[@as(usize, @intCast(insertslot))]: a.insertnameends[@as(usize, @intCast(insertslot))] * (1 - isinserthead * insertfit) + (a.pos + lk.nameend) * isinserthead * insertfit,
+            insertfieldinserts[@as(usize, @intCast(insertfieldslot))]: a.insertfieldinserts[@as(usize, @intCast(insertfieldslot))] * (1 - insertfieldpresent * insertfieldfit) + (a.insertrow) * insertfieldpresent * insertfieldfit,
+            insertfieldordinals[@as(usize, @intCast(insertfieldslot))]: a.insertfieldordinals[@as(usize, @intCast(insertfieldslot))] * (1 - insertfieldpresent * insertfieldfit) + (a.insertseq) * insertfieldpresent * insertfieldfit,
+            insertfieldstarts[@as(usize, @intCast(insertfieldslot))]: a.insertfieldstarts[@as(usize, @intCast(insertfieldslot))] * (1 - insertfieldpresent * insertfieldfit) + (a.pos + lk.pathstart) * insertfieldpresent * insertfieldfit,
+            insertfieldends[@as(usize, @intCast(insertfieldslot))]: a.insertfieldends[@as(usize, @intCast(insertfieldslot))] * (1 - insertfieldpresent * insertfieldfit) + (a.pos + lk.pathend) * insertfieldpresent * insertfieldfit,
+            insertfieldexprs[@as(usize, @intCast(insertfieldslot))]: a.insertfieldexprs[@as(usize, @intCast(insertfieldslot))] * (1 - insertfieldpresent * insertfieldfit) + (rhsxp.root) * insertfieldpresent * insertfieldfit,
+            storewriteitems[@as(usize, @intCast(storewriteslot))]: a.storewriteitems[@as(usize, @intCast(storewriteslot))] * (1 - storewritepresent * storewritefit) + (owneritem) * storewritepresent * storewritefit,
+            storewriteblocks[@as(usize, @intCast(storewriteslot))]: a.storewriteblocks[@as(usize, @intCast(storewriteslot))] * (1 - storewritepresent * storewritefit) + (a.swblockid) * storewritepresent * storewritefit,
+            storewriteordinals[@as(usize, @intCast(storewriteslot))]: a.storewriteordinals[@as(usize, @intCast(storewriteslot))] * (1 - storewritepresent * storewritefit) + (a.storewriteseq) * storewritepresent * storewritefit,
+            storewritepathstarts[@as(usize, @intCast(storewriteslot))]: a.storewritepathstarts[@as(usize, @intCast(storewriteslot))] * (1 - storewritepresent * storewritefit) + (a.pos + lk.pathstart) * storewritepresent * storewritefit,
+            storewritepathends[@as(usize, @intCast(storewriteslot))]: a.storewritepathends[@as(usize, @intCast(storewriteslot))] * (1 - storewritepresent * storewritefit) + (a.pos + lk.pathend) * storewritepresent * storewritefit,
+            storewritequalifieds[@as(usize, @intCast(storewriteslot))]: a.storewritequalifieds[@as(usize, @intCast(storewriteslot))] * (1 - storewritepresent * storewritefit) + (sps.indexedqualified) * storewritepresent * storewritefit,
+            storewriteindexexprs[@as(usize, @intCast(storewriteslot))]: a.storewriteindexexprs[@as(usize, @intCast(storewriteslot))] * (1 - storewritepresent * storewritefit) + (xxp.root) * storewritepresent * storewritefit,
+            storewriterhsexprs[@as(usize, @intCast(storewriteslot))]: a.storewriterhsexprs[@as(usize, @intCast(storewriteslot))] * (1 - storewritepresent * storewritefit) + (rhsxp.root) * storewritepresent * storewritefit,
+            guardlinestarts[@as(usize, @intCast(guardslot))]: a.guardlinestarts[@as(usize, @intCast(guardslot))] * (1 - gs.isguard * guardfit) + (a.pos) * gs.isguard * guardfit,
+            guardlineends[@as(usize, @intCast(guardslot))]: a.guardlineends[@as(usize, @intCast(guardslot))] * (1 - gs.isguard * guardfit) + (a.pos + @as(i64, @intCast(line.len))) * gs.isguard * guardfit,
+            guardcmpopers[@as(usize, @intCast(guardslot))]: a.guardcmpopers[@as(usize, @intCast(guardslot))] * (1 - gs.isguard * guardfit) + (gs.cmpop) * gs.isguard * guardfit,
+            guardlefts[@as(usize, @intCast(guardslot))]: a.guardlefts[@as(usize, @intCast(guardslot))] * (1 - gs.isguard * guardfit) + (gloxp.root) * gs.isguard * guardfit,
+            guardrights[@as(usize, @intCast(guardslot))]: a.guardrights[@as(usize, @intCast(guardslot))] * (1 - gs.isguard * guardfit) + (ghixp.root) * gs.isguard * guardfit,
+            foritems[@as(usize, @intCast(forslot))]: a.foritems[@as(usize, @intCast(forslot))] * (1 - isforline * forfit) + (owneritem) * isforline * forfit,
+            forlinestarts[@as(usize, @intCast(forslot))]: a.forlinestarts[@as(usize, @intCast(forslot))] * (1 - isforline * forfit) + (a.pos) * isforline * forfit,
+            forlineends[@as(usize, @intCast(forslot))]: a.forlineends[@as(usize, @intCast(forslot))] * (1 - isforline * forfit) + (a.pos + @as(i64, @intCast(line.len))) * isforline * forfit,
+            forloexprs[@as(usize, @intCast(forslot))]: a.forloexprs[@as(usize, @intCast(forslot))] * (1 - isforline * forfit) + (loxp.root) * isforline * forfit,
+            forhiexprs[@as(usize, @intCast(forslot))]: a.forhiexprs[@as(usize, @intCast(forslot))] * (1 - isforline * forfit) + (hixp.root) * isforline * forfit
+        }
+| captured r -> { r.storecount, r.storefieldcount, r.insertcount, r.insertfieldcount, r.storewritecount, r.guardcount, r.forcount, r.forblockcount, r.storeoverflow, r.storefieldoverflow, r.insertoverflow, r.insertfieldoverflow, r.storewriteoverflow, r.guardoverflow, r.foroverflow, r.storeitems, r.storenamestarts, r.storenameends, r.storecapstarts, r.storecapends, r.storefieldstores, r.storefieldordinals, r.storefieldstarts, r.storefieldends, r.insertitems, r.insertnamestarts, r.insertnameends, r.insertfieldinserts, r.insertfieldordinals, r.insertfieldstarts, r.insertfieldends, r.insertfieldexprs, r.storewriteitems, r.storewriteblocks, r.storewriteordinals, r.storewritepathstarts, r.storewritepathends, r.storewritequalifieds, r.storewriteindexexprs, r.storewriterhsexprs, r.guardlinestarts, r.guardlineends, r.guardcmpopers, r.guardlefts, r.guardrights, r.foritems, r.forlinestarts, r.forlineends, r.forloexprs, r.forhiexprs, r.exprcount, r.exproverflow, r.expropers, r.exprlefts, r.exprrights, r.exprleafkinds, r.exprleafstarts, r.exprleafends }
 
 pub tor parse { source: string, mode: i64 } -> { itemcount: i64, itemstarts: [16]i64, itemends: [16]i64, itempartials: [16]i64, itemmalformed: [16]i64, itemunboundchain: [16]i64, verdict: i64, openlayout: i64, itemoverflow: i64, invocationcount: i64, invocationitems: [64]i64, invocationsteps: [64]i64, invocationarms: [64]i64, callstarts: [64]i64, callends: [64]i64, verbstarts: [64]i64, verbends: [64]i64, argstarts: [64]i64, argends: [64]i64, bindstarts: [64]i64, bindends: [64]i64, chainstates: [64]i64, invocationoverflow: i64, argumentcount: i64, argumentinvocations: [64]i64, argumentordinals: [64]i64, argumentlabelstarts: [64]i64, argumentlabelends: [64]i64, argumentseparatorstarts: [64]i64, argumentseparatorends: [64]i64, argumentvaluekinds: [64]i64, argumentvaluestarts: [64]i64, argumentvalueends: [64]i64, argumentreferencestarts: [64]i64, argumentreferenceends: [64]i64, argumentcommastarts: [64]i64, argumentcommaends: [64]i64, argumentdotstarts: [64]i64, argumentdotends: [64]i64, argumentfieldstarts: [64]i64, argumentfieldends: [64]i64, argumentfieldcounts: [64]i64, argumentfieldsegmentcount: i64, argumentfieldsegmentarguments: [64]i64, argumentfieldsegmentordinals: [64]i64, argumentfieldsegmentstarts: [64]i64, argumentfieldsegmentends: [64]i64, argumentfieldsegmentoverflow: i64, argumentoverflow: i64, armcount: i64, armitems: [32]i64, armkinds: [32]i64, armstarts: [32]i64, armends: [32]i64, kindstarts: [32]i64, kindends: [32]i64, namestarts: [32]i64, nameends: [32]i64, payloadstarts: [32]i64, payloadends: [32]i64, bodystarts: [32]i64, bodyends: [32]i64, armoverflow: i64, capcount: i64, capitems: [32]i64, capnamestarts: [32]i64, capnameends: [32]i64, capoverflow: i64, seedcount: i64, seedcaptures: [64]i64, seedordinals: [64]i64, seedfieldstarts: [64]i64, seedfieldends: [64]i64, seedexprs: [64]i64, seedoverflow: i64, writecount: i64, writeitems: [64]i64, writeblocks: [64]i64, writeordinals: [64]i64, writepathstarts: [64]i64, writepathends: [64]i64, writequalifieds: [64]i64, writerhsexprs: [64]i64, writeoverflow: i64, exprcount: i64, expropers: [64]i64, exprlefts: [64]i64, exprrights: [64]i64, exprleafkinds: [64]i64, exprleafstarts: [64]i64, exprleafends: [64]i64, exproverflow: i64 }
 

@@ -66,9 +66,15 @@ std/parser:grammar(aburo-line)
 ! value v |> std/parser:match(v)
     | capturehead c -> c
     | capturedhead c -> c
+    | storedhead c -> c
+    | storehead c -> c
+    | inserthead c -> c
     | closebrace c -> c
+    | forblockline f -> f
+    | forline f -> f
     | fieldline f -> f
     | invocation i -> i
+    | guardarm g -> g
     | arm a -> a
 ! capturehead c |> std/parser:match(c)
     | `capture[ \t]*\([ \t]*` h |> std/parser:sub(capturename): r |> std/parser:sub(capopen): o
@@ -80,6 +86,40 @@ std/parser:grammar(aburo-line)
     | `captured[ \t]*\{[ \t]*` x -> x
 ! closebrace c |> std/parser:match(c)
     | `[ \t]*\}[ \t]*` x -> x
+! storedhead c |> std/parser:match(c)
+    | `stored[ \t]*\{[ \t]*` x -> x
+! storehead s |> std/parser:match(s)
+    | `store[ \t]*\([ \t]*` h |> std/parser:sub(capturename): r |> std/parser:sub(storemid): m |> std/parser:sub(argint): c |> std/parser:sub(storeopen): o
+! storemid m |> std/parser:match(m)
+    | `[ \t]*,[ \t]*capacity[ \t]*:[ \t]*` x -> x
+! storeopen o |> std/parser:match(o)
+    | `[ \t]*\)[ \t]*\{[ \t]*` x -> x
+! inserthead s |> std/parser:match(s)
+    | `insert[ \t]*\([ \t]*` h |> std/parser:sub(capturename): r |> std/parser:sub(storeopen): o
+! forblockline f |> std/parser:match(f)
+    | `for[ \t]*\([ \t]*` h |> std/parser:sub(expr): lo |> std/parser:sub(rangedots): d |> std/parser:sub(expr): hi |> std/parser:sub(forblockopen): c
+! forblockopen c |> std/parser:match(c)
+    | `[ \t]*\)[ \t]*\{[ \t]*` x -> x
+! forline f |> std/parser:match(f)
+    | `for[ \t]*\([ \t]*` h |> std/parser:sub(expr): lo |> std/parser:sub(rangedots): d |> std/parser:sub(expr): hi |> std/parser:sub(forclose): c
+! rangedots d |> std/parser:match(d)
+    | `[ \t]*\.\.[ \t]*` x -> x
+! forclose c |> std/parser:match(c)
+    | `[ \t]*\)[ \t]*` x -> x
+! guardarm g |> std/parser:match(g)
+    | `[|]` k |> std/parser:sub(ws): w |> std/parser:sub(guardopen): o |> std/parser:sub(cmpexpr): c |> std/parser:sub(guardclose): x |> std/parser:sub(armbody): b
+! guardopen o |> std/parser:match(o)
+    | `\[[ \t]*` x -> x
+! guardclose x |> std/parser:match(x)
+    | `[ \t]*\][ \t]*` x -> x
+! cmpexpr c |> std/parser:match(c)
+    | expr e |> std/parser:sub(cmpop): o |> std/parser:sub(expr): e2
+! cmpop o |> std/parser:match(o)
+    | `[ \t]*==[ \t]*` x -> x
+    | `[ \t]*>[ \t]*` x -> x
+! armblock k |> std/parser:match(k)
+    | `captured[ \t]*\{[ \t]*` x -> x
+    | `stored[ \t]*\{[ \t]*` x -> x
 ! fieldline f |> std/parser:match(f)
     | `[ \t]*` w |> std/parser:sub(exprpath): p |> std/parser:sub(argsep): s |> std/parser:sub(expr): e
 ! expr e |> std/parser:match(e)
@@ -103,8 +143,14 @@ std/parser:grammar(aburo-line)
 ! closeparen c |> std/parser:match(c)
     | `[ \t]*\)` x -> x
 ! exprpath p |> std/parser:match(p)
+    | `[a-z_][a-z0-9_]*` r |> std/parser:sub(exprindex): x |> std/parser:sub(exprpathrest): t
+    | `[a-z_][a-z0-9_]*` r |> std/parser:sub(exprindex): x
     | `[a-z_][a-z0-9_]*` r |> std/parser:sub(exprpathrest): t
     | `[a-z_][a-z0-9_]*` r -> r
+! exprindex x |> std/parser:match(x)
+    | `\[[ \t]*` l |> std/parser:sub(expr): e |> std/parser:sub(closeidx): c
+! closeidx c |> std/parser:match(c)
+    | `[ \t]*\]` x -> x
 ! exprpathrest t |> std/parser:match(t)
     | `\.[a-z_][a-z0-9_]*` f |> std/parser:sub(exprpathrest): r
     | `\.[a-z_][a-z0-9_]*` f -> f
@@ -174,6 +220,7 @@ std/parser:grammar(aburo-line)
 ! armbind b |> std/parser:match(b)
     | `[a-z_][a-z0-9_]*` x -> x
 ! armbody b |> std/parser:match(b)
+    | pipe p |> std/parser:sub(armblock): k
     | pipe p |> std/parser:sub(call): c |> std/parser:sub(bindsep): s |> std/parser:sub(binding): n |> std/parser:sub(tail): t
     | pipe p |> std/parser:sub(call): c |> std/parser:sub(bindsep): s |> std/parser:sub(binding): n
     | pipe p |> std/parser:sub(call): c |> std/parser:sub(tail): t

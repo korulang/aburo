@@ -52,3 +52,21 @@ koru/regressions:case(l03 arithmetic tree oracle) {
   "category": ["execution", "driver", "lowering", "oracle"],
   "tags": ["aoc-day1-native", "l03", "integer-arithmetic", "precedence-tree-shape", "left-associativity"]
 }
+
+koru/regressions:case(l04 switch lowering evidence oracle) {
+  "file": "l04_switch_lowering_oracle.k",
+  "category": ["execution", "driver", "lowering", "oracle"],
+  "tags": ["aoc-day1-native", "l04", "switch-guard", "comparison", "lowering-evidence"]
+}
+
+koru/regressions:case(l06 for lowering evidence oracle) {
+  "file": "l06_for_lowering_oracle.k",
+  "category": ["execution", "driver", "lowering", "oracle"],
+  "tags": ["aoc-day1-native", "l06", "bounded-for", "integer-range", "lowering-evidence"]
+}
+
+koru/regressions:case(l08 store lowering evidence oracle) {
+  "file": "l08_store_lowering_oracle.k",
+  "category": ["execution", "driver", "lowering", "oracle"],
+  "tags": ["aoc-day1-native", "l08", "integer-row-store", "insert-stored-write", "lowering-evidence"]
+}
