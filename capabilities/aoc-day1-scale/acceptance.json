@@ -1,0 +1,46 @@
+{
+  "variants": {
+    "cap256": {
+      "scales": {
+        "21": {
+          "correct": 1,
+          "diag": {
+            "complete": 1,
+            "driverf": 0,
+            "evalf": 0,
+            "parse": 0
+          },
+          "distinct_in_input": 6,
+          "expected_product": 186276,
+          "observed_answer": 186276,
+          "stderr_tail": "[REGISTRY] Creating dispatcher for scope 'aoc-day1-scale'\n[REGISTRY] Found 2 events\n[REGISTRY] Generated 41561 bytes\n\ud83c\udfaf Compiler coordination: Passes: 23 (flow-based: elaborate, analysis, emission)\n",
+          "stdout_head": [
+            "\u2713 Compiled /Users/larsde/src/aburo/.lanes/cell-width/capabilities/aoc-day1-scale/day1_scale_cap256.k \u2192 /Users/larsde/src/aburo/.lanes/cell-width/capabilities/aoc-day1-scale/backend.zig",
+            "\u2713 Generated /Users/larsde/src/aburo/.lanes/cell-width/capabilities/aoc-day1-scale/backend_output_emitted.zig (1574539 bytes)",
+            "\u2713 Found 1 compiler requirement(s) for backend"
+          ],
+          "wall_s": 41.56
+        },
+        "600": {
+          "correct": 1,
+          "diag": {
+            "complete": 1,
+            "driverf": 0,
+            "evalf": 0,
+            "parse": 0
+          },
+          "distinct_in_input": 79,
+          "expected_product": 7920,
+          "observed_answer": 7920,
+          "stderr_tail": "[REGISTRY] Creating dispatcher for scope 'aoc-day1-scale'\n[REGISTRY] Found 2 events\n[REGISTRY] Generated 41561 bytes\n\ud83c\udfaf Compiler coordination: Passes: 23 (flow-based: elaborate, analysis, emission)\n",
+          "stdout_head": [
+            "\u2713 Compiled /Users/larsde/src/aburo/.lanes/cell-width/capabilities/aoc-day1-scale/day1_scale_cap256.k \u2192 /Users/larsde/src/aburo/.lanes/cell-width/capabilities/aoc-day1-scale/backend.zig",
+            "\u2713 Generated /Users/larsde/src/aburo/.lanes/cell-width/capabilities/aoc-day1-scale/backend_output_emitted.zig (1574539 bytes)",
+            "\u2713 Found 1 compiler requirement(s) for backend"
+          ],
+          "wall_s": 55.76
+        }
+      }
+    }
+  }
+}
