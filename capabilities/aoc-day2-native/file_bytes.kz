@@ -1,0 +1,49 @@
+// Generic host producer fixture for the Day 2 native lane. The path is
+// host-configured because text values do not cross the current Aburo membrane.
+// The payload contract is integer byte values for non-whitespace instruction
+// bytes. Whitespace is file framing here, exactly the same input-mechanics
+// class as newline splitting and trimming in the file-lines fixture: it is not
+// color classification and no byte-to-color-index mapping lives in this file.
+// The producer emits one `byte` effect delivery per instruction byte and
+// terminates `done` with the delivered count. Input failure terminates
+// `failed` with a lane-local integer class: 1 open failure, 2 read failure,
+// 3 empty instruction stream.
+
+const std = @import("std");
+
+~pub tor file-bytes { }
+! byte i64
+| done i64
+| failed i64
+
+~proc file-bytes|zig {
+    const path = "input/day02.txt";
+    const file = std.fs.cwd().openFile(path, .{}) catch |err| {
+        std.debug.print("file-bytes: cannot open {s}: {s}\n", .{ path, @errorName(err) });
+        return .{ .failed = 1 };
+    };
+    defer file.close();
+
+    var count: i64 = 0;
+    var chunk: [4096]u8 = undefined;
+    while (true) {
+        const n = file.read(&chunk) catch |err| {
+            std.debug.print("file-bytes: cannot read {s}: {s}\n", .{ path, @errorName(err) });
+            return .{ .failed = 2 };
+        };
+        if (n == 0) break;
+
+        for (chunk[0..n]) |ch| {
+            if (ch == ' ' or ch == '\t' or ch == '\r' or ch == '\n') continue;
+            byte(@as(i64, ch));
+            count += 1;
+        }
+    }
+
+    if (count == 0) {
+        std.debug.print("file-bytes: empty instruction stream in {s}\n", .{path});
+        return .{ .failed = 3 };
+    }
+
+    return .{ .done = count };
+}
