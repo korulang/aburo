@@ -17,13 +17,13 @@
 // Expected invocation order is producer (-1), consume/count generation 0,
 // consume/count generation 1, then terminal done (-1) — identical to the
 // activation-driver oracle, because transport must not change evaluator
-// semantics. The producer emits 701 then 702 in emission order; the membrane
+// semantics. The producer emits 4000 through 4039 in emission order; the membrane
 // mints dense producer-local ordinals; the evaluator preserves them as
 // evidence. No file input, custody, bridge references, text payloads,
 // concurrency, interleaving, budgets, or AoC puzzle logic is pinned here.
 //~ run
 //~ expect: PASS ST40-001 streaming-forty-deliveries complete terminal-after-generation39
-//~ expect: PASS ST40-002 rolling-invocation-count82 ordered-generation-fingerprint
+//~ expect: PASS ST40-002 rolling-invocation-count82 ordered-generation-first-payload-fingerprint
 //~ expect: PASS ST40-003 zero-delivery-and-partial-failure-controls-remain-intact
 
 std/compiler:paths {
@@ -106,8 +106,8 @@ run-probe(): rdiag
     | else -> 0
 
 run-probe(): rdiag
-|> if(rdiag.parseverdict == 0 and rdiag.loweringnodecount == 4 and rdiag.driverfailurecount == 0 and rdiag.evalfailurecount == 0 and rdiag.invocationcount == 82 and rdiag.invocationactivations[1] == 0 and rdiag.receiptplainints[1] != 701)
-    | then |> std/io:print.ln("RED ST40-DIAG diverges-first=payload first-generation-payload-not-701")
+|> if(rdiag.parseverdict == 0 and rdiag.loweringnodecount == 4 and rdiag.driverfailurecount == 0 and rdiag.evalfailurecount == 0 and rdiag.invocationcount == 82 and rdiag.invocationactivations[1] == 0 and rdiag.receiptplainints[1] != 4000)
+    | then |> std/io:print.ln("RED ST40-DIAG diverges-first=payload first-generation-payload-not-4000")
     | else -> 0
 
 run-probe(): r
@@ -116,8 +116,8 @@ run-probe(): r
     | else |> std/io:print.ln("RED ST40-001 streaming-forty-completion-or-terminal-order-wrong")
 
 run-probe(): r
-|> if(r.invocationcount == 82 and r.invocationnodes[0] == 0 and r.invocationactivations[0] == -1 and r.invocationnodes[1] == 1 and r.invocationactivations[1] == 0)
-    | then |> std/io:print.ln("PASS ST40-002 rolling-invocation-count82 ordered-generation-fingerprint")
+|> if(r.invocationcount == 82 and r.invocationnodes[0] == 0 and r.invocationactivations[0] == -1 and r.invocationnodes[1] == 1 and r.invocationactivations[1] == 0 and r.receiptplainints[1] == 4000 and r.receiptplainints[2] == 4000)
+    | then |> std/io:print.ln("PASS ST40-002 rolling-invocation-count82 ordered-generation-first-payload-fingerprint")
     | else |> std/io:print.ln("RED ST40-002 rolling-count-or-generation-order-wrong")
 
 run-probe(): r

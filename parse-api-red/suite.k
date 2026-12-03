@@ -125,3 +125,9 @@ koru/regressions:case(parse api effect arm mixed protocol rows) {
   "category": ["parser", "parse-api", "itemization"],
   "tags": ["parse-api-red", "arms", "effect", "mixed-protocol", "spans", "ownership"]
 }
+
+koru/regressions:case(parse api hyphenated digit capability rows) {
+  "file": "hyphenated_digit_capability_rows.k",
+  "category": ["parser", "parse-api", "itemization"],
+  "tags": ["parse-api-red", "identifier", "hyphenated-digit", "capability-spelling"]
+}

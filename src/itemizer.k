@@ -58,8 +58,8 @@ std/parser:grammar(aburo-line)
     | call c |> std/parser:sub(tail): t
     | call c
 ! call c |> std/parser:match(c)
-    | `[a-z][a-z-]*` x |> std/parser:lit("(") |> std/parser:sub(callargs): a |> std/parser:lit(")")
-    | `[a-z][a-z-]*` x |> std/parser:lit("()")
+    | `[a-z][a-z0-9-]*` x |> std/parser:lit("(") |> std/parser:sub(callargs): a |> std/parser:lit(")")
+    | `[a-z][a-z0-9-]*` x |> std/parser:lit("()")
 ! callargs a |> std/parser:match(a)
     | arglabel l |> std/parser:sub(argsep): s |> std/parser:sub(argnest): n |> std/parser:sub(argcomma): c |> std/parser:sub(callargs): rest
     | arglabel l |> std/parser:sub(argsep): s |> std/parser:sub(argaccess): f |> std/parser:sub(argcomma): c |> std/parser:sub(callargs): rest
@@ -73,7 +73,7 @@ std/parser:grammar(aburo-line)
 ! argcomma c |> std/parser:match(c)
     | `[ \t]*,[ \t]*` x -> x
 ! arglabel l |> std/parser:match(l)
-    | `[a-z][a-z-]*` x -> x
+    | `[a-z][a-z0-9-]*` x -> x
 ! argsep s |> std/parser:match(s)
     | `[ \t]*:[ \t]*` x -> x
 ! argref r |> std/parser:match(r)
@@ -91,8 +91,8 @@ std/parser:grammar(aburo-line)
 ! argfield n |> std/parser:match(n)
     | `[a-z_][a-z0-9_]*` x -> x
 ! argnest n |> std/parser:match(n)
-    | `[a-z][a-z-]*` x |> std/parser:lit("(") |> std/parser:sub(callargs): a |> std/parser:lit(")")
-    | `[a-z][a-z-]*` x |> std/parser:lit("()")
+    | `[a-z][a-z0-9-]*` x |> std/parser:lit("(") |> std/parser:sub(callargs): a |> std/parser:lit(")")
+    | `[a-z][a-z0-9-]*` x |> std/parser:lit("()")
 ! bindsep s |> std/parser:match(s)
     | `[ \t]*:[ \t]*` x -> x
 ! binding b |> std/parser:match(b)
@@ -114,7 +114,7 @@ std/parser:grammar(aburo-line)
     | `[|!]` k |> std/parser:sub(ws): w |> std/parser:sub(armname): n
     | `[|!]` k |> std/parser:sub(armname): n
 ! armname n |> std/parser:match(n)
-    | `[a-z][a-z-]*` x -> x
+    | `[a-z][a-z0-9-]*` x -> x
 ! armbind b |> std/parser:match(b)
     | `[a-z_][a-z0-9_]*` x -> x
 ! armbody b |> std/parser:match(b)
