@@ -66,3 +66,33 @@ T22 post-fix still reads p1=2 p4=0 pc=0. The mechanism is unlocalized;
 leading suspicion is per-iteration state threading in exec-control-loop
 or write-block persistence across chained blocks, both of which narrow
 loops survive. The gap is iteration-count-dependent, not shape-dependent.
+
+CORRECTED 2026-12-06 (lane wide-loop-fix, base 51a35c9): the wide-loop
+degradation is NOT iteration-count-dependent — that claim was inference,
+not measurement, and it is falsified. Measured this lane, all evalf=0:
+probe_t25.k (sibling topology, T22 shape, loop count rows.count *
+forest.width = 25) reads p1=2 p4=0 pc=0 — byte-identical to T22 at count
+130. probe_t6pin.k (same shape, pin's exact narrow bound forest.width + 1
+= 6) reads the identical p1=2 p4=0 pc=0. scan_probe6.k (nested
+done-chained topology, count 6) reads traffic=0 against honest >= 1.
+Count-independent means static: the corruption is shape-dependent
+resolution or write-path semantics, not rolling compaction, not iteration
+budget, not per-iteration overwrite at scale. Compaction is eliminated as
+a suspect by construction: the terminal control loop runs inside one
+evaluate() call and compact-stream-state threads statecells unchanged.
+Measured evidence matrix: pin (count-in-index initializer, count 6)
+GREEN 24; binding-index doubling shapes red at every count with rows
+0-1 correct (powers[0]=1, powers[1]=2) and rows >= 2 reading zero-valued
+at done while powers.count reads 0 despite 5 inserts not failing any
+bounds check — indexed reads of rows that would be out of range MUST
+fail class 10, so the rows exist with wrong values and the bare count
+leaf misreads independently. Unlocalized suspects in order: resolution
+of binding-indexed read rows or their write targets in insert
+initializers inside control loops, bare count-leaf resolution as a write
+RHS, capture overwrite-block slot resolution in multi-write default
+arms. Lane probes committed: scan_probe3.k (capture-accumulation scan),
+scan_probe6.k, probe_t25.k, probe_t6pin.k, micro_probe.k, probe2.k —
+the last two hit an unseparated evalf=1 evalc0=1 evaln0=-1 refusal in
+shapes the scan probes never exercised (bare payload-binding insert
+initializer leaf; literal 130 loop bound with 8+ guard arms), itself
+unpinned evidence worth a separate seam.
