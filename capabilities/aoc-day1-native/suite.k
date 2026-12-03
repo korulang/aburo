@@ -59,6 +59,12 @@ koru/regressions:case(l04 switch lowering evidence oracle) {
   "tags": ["aoc-day1-native", "l04", "switch-guard", "comparison", "lowering-evidence"]
 }
 
+koru/regressions:case(l05 capture join oracle) {
+  "file": "l05_capture_join_oracle.k",
+  "category": ["execution", "driver", "lowering", "oracle"],
+  "tags": ["aoc-day1-native", "l05", "lowering-evaluator-join", "capture-state", "end-to-end"]
+}
+
 koru/regressions:case(l06 for lowering evidence oracle) {
   "file": "l06_for_lowering_oracle.k",
   "category": ["execution", "driver", "lowering", "oracle"],
