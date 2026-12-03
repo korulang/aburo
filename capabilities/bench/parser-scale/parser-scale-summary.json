@@ -1,0 +1,615 @@
+{
+  "correctness": "all rows exact-match generator expectations: verdicts, counts, overflow counters, byte-exact span spot-checks",
+  "estimator": "min ns across process runs; max/min spread reports variance on this noisy host",
+  "rows": 30,
+  "runs": 3,
+  "tree": "1f5d4f4b1bc79e74ce0076af6cf9f28729d715e3",
+  "workloads": {
+    "capture_blocks": {
+      "16": {
+        "armcount": 0,
+        "armoverflow": 0,
+        "capcount": 16,
+        "invocationcount": 0,
+        "invocationoverflow": 0,
+        "itemcount": 32,
+        "itemize_ns": {
+          "max": 32250,
+          "min": 14542,
+          "spread": 17708,
+          "values": [
+            32250,
+            21375,
+            14542
+          ]
+        },
+        "itemoverflow": 16,
+        "lower_inclusive_ns": {
+          "max": 1042167,
+          "min": 939750,
+          "spread": 102417,
+          "values": [
+            939750,
+            1042167,
+            965125
+          ]
+        },
+        "lower_increment_ns": {
+          "max": 335126,
+          "min": 232000,
+          "spread": 103126,
+          "values": [
+            232000,
+            335126,
+            300083
+          ]
+        },
+        "parse_increment_ns": {
+          "max": 685666,
+          "min": 650500,
+          "spread": 35166,
+          "values": [
+            675500,
+            685666,
+            650500
+          ]
+        },
+        "parse_ns": {
+          "max": 707750,
+          "min": 665042,
+          "spread": 42708,
+          "values": [
+            707750,
+            707041,
+            665042
+          ]
+        },
+        "source_bytes": 1249
+      },
+      "4": {
+        "armcount": 0,
+        "armoverflow": 0,
+        "capcount": 4,
+        "invocationcount": 0,
+        "invocationoverflow": 0,
+        "itemcount": 8,
+        "itemize_ns": {
+          "max": 220125,
+          "min": 15833,
+          "spread": 204292,
+          "values": [
+            220125,
+            15833,
+            15916
+          ]
+        },
+        "itemoverflow": 0,
+        "lower_inclusive_ns": {
+          "max": 263209,
+          "min": 232042,
+          "spread": 31167,
+          "values": [
+            232042,
+            263209,
+            234583
+          ]
+        },
+        "lower_increment_ns": {
+          "max": 72584,
+          "min": 42416,
+          "spread": 30168,
+          "values": [
+            44084,
+            72584,
+            42416
+          ]
+        },
+        "parse_increment_ns": {
+          "max": 176251,
+          "min": -32167,
+          "spread": 208418,
+          "values": [
+            -32167,
+            174792,
+            176251
+          ]
+        },
+        "parse_ns": {
+          "max": 192167,
+          "min": 187958,
+          "spread": 4209,
+          "values": [
+            187958,
+            190625,
+            192167
+          ]
+        },
+        "source_bytes": 307
+      },
+      "64": {
+        "armcount": 0,
+        "armoverflow": 0,
+        "capcount": 64,
+        "invocationcount": 0,
+        "invocationoverflow": 0,
+        "itemcount": 128,
+        "itemize_ns": {
+          "max": 66875,
+          "min": 56917,
+          "spread": 9958,
+          "values": [
+            59083,
+            56917,
+            66875
+          ]
+        },
+        "itemoverflow": 112,
+        "lower_inclusive_ns": {
+          "max": 3936166,
+          "min": 3867834,
+          "spread": 68332,
+          "values": [
+            3867834,
+            3895292,
+            3936166
+          ]
+        },
+        "lower_increment_ns": {
+          "max": 1127582,
+          "min": 1012001,
+          "spread": 115581,
+          "values": [
+            1028375,
+            1012001,
+            1127582
+          ]
+        },
+        "parse_increment_ns": {
+          "max": 2826374,
+          "min": 2741709,
+          "spread": 84665,
+          "values": [
+            2780376,
+            2826374,
+            2741709
+          ]
+        },
+        "parse_ns": {
+          "max": 2883291,
+          "min": 2808584,
+          "spread": 74707,
+          "values": [
+            2839459,
+            2883291,
+            2808584
+          ]
+        },
+        "source_bytes": 5089
+      }
+    },
+    "chain_items": {
+      "16": {
+        "armcount": 0,
+        "armoverflow": 0,
+        "capcount": 0,
+        "invocationcount": 32,
+        "invocationoverflow": 0,
+        "itemcount": 16,
+        "itemize_ns": {
+          "max": 14458,
+          "min": 10750,
+          "spread": 3708,
+          "values": [
+            10750,
+            13167,
+            14458
+          ]
+        },
+        "itemoverflow": 0,
+        "lower_inclusive_ns": {
+          "max": 1092042,
+          "min": 1014166,
+          "spread": 77876,
+          "values": [
+            1092042,
+            1033042,
+            1014166
+          ]
+        },
+        "lower_increment_ns": {
+          "max": 578084,
+          "min": 516041,
+          "spread": 62043,
+          "values": [
+            578084,
+            544417,
+            516041
+          ]
+        },
+        "parse_increment_ns": {
+          "max": 503208,
+          "min": 475458,
+          "spread": 27750,
+          "values": [
+            503208,
+            475458,
+            483667
+          ]
+        },
+        "parse_ns": {
+          "max": 513958,
+          "min": 488625,
+          "spread": 25333,
+          "values": [
+            513958,
+            488625,
+            498125
+          ]
+        },
+        "source_bytes": 652
+      },
+      "256": {
+        "armcount": 0,
+        "armoverflow": 0,
+        "capcount": 0,
+        "invocationcount": 512,
+        "invocationoverflow": 448,
+        "itemcount": 256,
+        "itemize_ns": {
+          "max": 173750,
+          "min": 157583,
+          "spread": 16167,
+          "values": [
+            157583,
+            167166,
+            173750
+          ]
+        },
+        "itemoverflow": 240,
+        "lower_inclusive_ns": {
+          "max": 213302250,
+          "min": 212314917,
+          "spread": 987333,
+          "values": [
+            212799375,
+            212314917,
+            213302250
+          ]
+        },
+        "lower_increment_ns": {
+          "max": 205131709,
+          "min": 204440417,
+          "spread": 691292,
+          "values": [
+            205125375,
+            204440417,
+            205131709
+          ]
+        },
+        "parse_increment_ns": {
+          "max": 7996791,
+          "min": 7516417,
+          "spread": 480374,
+          "values": [
+            7516417,
+            7707334,
+            7996791
+          ]
+        },
+        "parse_ns": {
+          "max": 8170541,
+          "min": 7674000,
+          "spread": 496541,
+          "values": [
+            7674000,
+            7874500,
+            8170541
+          ]
+        },
+        "source_bytes": 11044
+      },
+      "4": {
+        "armcount": 0,
+        "armoverflow": 0,
+        "capcount": 0,
+        "invocationcount": 8,
+        "invocationoverflow": 0,
+        "itemcount": 4,
+        "itemize_ns": {
+          "max": 4917,
+          "min": 2792,
+          "spread": 2125,
+          "values": [
+            2875,
+            4917,
+            2792
+          ]
+        },
+        "itemoverflow": 0,
+        "lower_inclusive_ns": {
+          "max": 210625,
+          "min": 197875,
+          "spread": 12750,
+          "values": [
+            210625,
+            197875,
+            203208
+          ]
+        },
+        "lower_increment_ns": {
+          "max": 87041,
+          "min": 66542,
+          "spread": 20499,
+          "values": [
+            87041,
+            66542,
+            75624
+          ]
+        },
+        "parse_increment_ns": {
+          "max": 126416,
+          "min": 120709,
+          "spread": 5707,
+          "values": [
+            120709,
+            126416,
+            124792
+          ]
+        },
+        "parse_ns": {
+          "max": 131333,
+          "min": 123584,
+          "spread": 7749,
+          "values": [
+            123584,
+            131333,
+            127584
+          ]
+        },
+        "source_bytes": 160
+      },
+      "64": {
+        "armcount": 0,
+        "armoverflow": 0,
+        "capcount": 0,
+        "invocationcount": 128,
+        "invocationoverflow": 64,
+        "itemcount": 64,
+        "itemize_ns": {
+          "max": 42875,
+          "min": 39542,
+          "spread": 3333,
+          "values": [
+            41083,
+            42875,
+            39542
+          ]
+        },
+        "itemoverflow": 48,
+        "lower_inclusive_ns": {
+          "max": 13739959,
+          "min": 13304625,
+          "spread": 435334,
+          "values": [
+            13739959,
+            13304625,
+            13367875
+          ]
+        },
+        "lower_increment_ns": {
+          "max": 11716126,
+          "min": 11347875,
+          "spread": 368251,
+          "values": [
+            11716126,
+            11347875,
+            11385541
+          ]
+        },
+        "parse_increment_ns": {
+          "max": 1982750,
+          "min": 1913875,
+          "spread": 68875,
+          "values": [
+            1982750,
+            1913875,
+            1942792
+          ]
+        },
+        "parse_ns": {
+          "max": 2023833,
+          "min": 1956750,
+          "spread": 67083,
+          "values": [
+            2023833,
+            1956750,
+            1982334
+          ]
+        },
+        "source_bytes": 2668
+      }
+    },
+    "handler_arms": {
+      "16": {
+        "armcount": 16,
+        "armoverflow": 0,
+        "capcount": 0,
+        "invocationcount": 17,
+        "invocationoverflow": 0,
+        "itemcount": 1,
+        "itemize_ns": {
+          "max": 14167,
+          "min": 12042,
+          "spread": 2125,
+          "values": [
+            12042,
+            14167,
+            12500
+          ]
+        },
+        "itemoverflow": 0,
+        "lower_inclusive_ns": {
+          "max": 930000,
+          "min": 859084,
+          "spread": 70916,
+          "values": [
+            900583,
+            930000,
+            859084
+          ]
+        },
+        "lower_increment_ns": {
+          "max": 412750,
+          "min": 269334,
+          "spread": 143416,
+          "values": [
+            349417,
+            412750,
+            269334
+          ]
+        },
+        "parse_increment_ns": {
+          "max": 577250,
+          "min": 503083,
+          "spread": 74167,
+          "values": [
+            539124,
+            503083,
+            577250
+          ]
+        },
+        "parse_ns": {
+          "max": 589750,
+          "min": 517250,
+          "spread": 72500,
+          "values": [
+            551166,
+            517250,
+            589750
+          ]
+        },
+        "source_bytes": 566
+      },
+      "4": {
+        "armcount": 4,
+        "armoverflow": 0,
+        "capcount": 0,
+        "invocationcount": 5,
+        "invocationoverflow": 0,
+        "itemcount": 1,
+        "itemize_ns": {
+          "max": 353958,
+          "min": 17208,
+          "spread": 336750,
+          "values": [
+            353958,
+            17208,
+            18417
+          ]
+        },
+        "itemoverflow": 0,
+        "lower_inclusive_ns": {
+          "max": 222666,
+          "min": 208166,
+          "spread": 14500,
+          "values": [
+            208166,
+            222666,
+            218708
+          ]
+        },
+        "lower_increment_ns": {
+          "max": 54416,
+          "min": 40958,
+          "spread": 13458,
+          "values": [
+            40958,
+            54416,
+            43791
+          ]
+        },
+        "parse_increment_ns": {
+          "max": 156500,
+          "min": -186750,
+          "spread": 343250,
+          "values": [
+            -186750,
+            151042,
+            156500
+          ]
+        },
+        "parse_ns": {
+          "max": 174917,
+          "min": 167208,
+          "spread": 7709,
+          "values": [
+            167208,
+            168250,
+            174917
+          ]
+        },
+        "source_bytes": 146
+      },
+      "64": {
+        "armcount": 64,
+        "armoverflow": 32,
+        "capcount": 0,
+        "invocationcount": 65,
+        "invocationoverflow": 1,
+        "itemcount": 1,
+        "itemize_ns": {
+          "max": 42625,
+          "min": 38000,
+          "spread": 4625,
+          "values": [
+            38000,
+            40416,
+            42625
+          ]
+        },
+        "itemoverflow": 0,
+        "lower_inclusive_ns": {
+          "max": 7097625,
+          "min": 6908041,
+          "spread": 189584,
+          "values": [
+            7097625,
+            6972500,
+            6908041
+          ]
+        },
+        "lower_increment_ns": {
+          "max": 5069792,
+          "min": 4736250,
+          "spread": 333542,
+          "values": [
+            5069792,
+            4736250,
+            4918791
+          ]
+        },
+        "parse_increment_ns": {
+          "max": 2195834,
+          "min": 1946625,
+          "spread": 249209,
+          "values": [
+            1989833,
+            2195834,
+            1946625
+          ]
+        },
+        "parse_ns": {
+          "max": 2236250,
+          "min": 1989250,
+          "spread": 247000,
+          "values": [
+            2027833,
+            2236250,
+            1989250
+          ]
+        },
+        "source_bytes": 2294
+      }
+    }
+  }
+}
