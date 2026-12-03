@@ -108,3 +108,20 @@ transport-order evidence only. The closed-batch `evaluate` remains as a
 control surface over the same shared evaluation core. Belief unchanged for
 the driver/membrane: transport there is still closed-batch — ST03 owns the
 sink trampoline, ST04 the evidence compaction the key base anticipates.
+
+Evolved 2026-12-03 (ST03 host-seam probe): a registered `.kz` host
+capability can mechanically construct and own the streaming admission sink,
+run `input-lines-40` through `invoke-ordinal-stream`, and reenter ordinal
+dispatch synchronously for consume/count handlers — measured 40 dense
+deliveries, 80 generation activations in exact consume/count order, and the
+terminal finish activation after generation 39. This does not rescind the
+pure-`.k` sink-construction wall and does not make wholesale host delegation
+the honest ST03 driver architecture. The probe closes only because host Zig
+owns a static canonical chain and its dataflow; the real driver's admission
+context is evaluator-owned pure evidence state (stream cursor, receipt
+context, generation keys, failure evidence). Moving that orchestration into
+the host seam would be the rejected shadow driver/evaluator shape. ST03
+still needs a substrate/compiler entry-point projection that represents
+driver-owned admission state and reentrant logic explicitly, or an explicit
+architecture ruling that delegates a narrowed, non-evaluative mechanical
+slice without interpreting evaluator topology in Zig.

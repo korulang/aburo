@@ -1,0 +1,148 @@
+// ST03 host-trampoline measurement fixture. This is deliberately a host
+// capability seam probe, not an evaluator or driver implementation: it asks
+// whether a .kz capability can construct and own the streaming admission sink
+// whose callback reenters ordinal dispatch on the same synchronous stack.
+// The scope and capability names are inputs; their ordinals are derived from
+// the served registration order at runtime.
+const std = @import("std");
+const rt = @import("root").koru_std.koru_runtime;
+
+const delivery_len = 40;
+const activation_len = 81;
+
+fn eventOrdinal(events: []const []const u8, name: []const u8) !usize {
+    for (events, 0..) |event_name, i| {
+        if (std.mem.eql(u8, event_name, name)) return i;
+    }
+    return error.CapabilityNotRegistered;
+}
+
+fn invokePlainOrdinal(dispatcher: rt.OrdinalDispatchFn, capability: usize, value: i64) !i64 {
+    var plainints = [_]i64{0} ** 8;
+    plainints[0] = value;
+    const nested = rt.invoke_ordinal_event.handler(.{
+        .dispatcher = dispatcher,
+        .capability = @intCast(capability),
+        .argcount = 1,
+        .fieldrows = [_]i64{0} ** 8,
+        .kinds = [_]i64{1} ** 8,
+        .plainints = plainints,
+    });
+    if (nested.outcome != -1) return error.HandlerOutcomeNotAnonymous;
+    if (nested.kind != 1) return error.HandlerPayloadMissing;
+    if (nested.deliverycount != 0) return error.HandlerEmittedEffect;
+    return nested.plainint;
+}
+
+const TrampolineContext = struct {
+    ordinal_dispatcher: rt.OrdinalDispatchFn,
+    producer_ordinal: usize,
+    consume_ordinal: usize,
+    count_ordinal: usize,
+    finish_ordinal: usize,
+    deliverycount: i64 = 0,
+    activationcount: i64 = 0,
+    deliveryordinals: [delivery_len]i64 = [_]i64{-1} ** delivery_len,
+    deliverypayloads: [delivery_len]i64 = [_]i64{-1} ** delivery_len,
+    activationcapabilities: [activation_len]i64 = [_]i64{-1} ** activation_len,
+    activationgenerations: [activation_len]i64 = [_]i64{-2} ** activation_len,
+    activationinputs: [activation_len]i64 = [_]i64{-1} ** activation_len,
+    activationreceipts: [activation_len]i64 = [_]i64{-1} ** activation_len,
+};
+
+fn recordActivation(ctx: *TrampolineContext, capability: usize, generation: i64, input: i64, receipt: i64) !void {
+    if (ctx.activationcount >= activation_len) return error.ActivationEvidenceOverflow;
+    const row: usize = @intCast(ctx.activationcount);
+    ctx.activationcapabilities[row] = @intCast(capability);
+    ctx.activationgenerations[row] = generation;
+    ctx.activationinputs[row] = input;
+    ctx.activationreceipts[row] = receipt;
+    ctx.activationcount += 1;
+}
+
+fn admitStreamingDelivery(ctx_ptr: *anyopaque, delivery: rt.EffectDelivery) anyerror!void {
+    const ctx = @as(*TrampolineContext, @ptrCast(@alignCast(ctx_ptr)));
+    if (delivery.effect != 0) return error.ForeignEffectIdentity;
+    if (delivery.kind != 1) return error.UnsupportedPayloadKind;
+    if (delivery.ordinal != ctx.deliverycount) return error.NonDenseOrdinal;
+    if (ctx.deliverycount >= delivery_len) return error.DeliveryEvidenceOverflow;
+
+    const generation = delivery.ordinal;
+    const row: usize = @intCast(ctx.deliverycount);
+    ctx.deliveryordinals[row] = delivery.ordinal;
+    ctx.deliverypayloads[row] = delivery.plainint;
+
+    const consumed = try invokePlainOrdinal(ctx.ordinal_dispatcher, ctx.consume_ordinal, delivery.plainint);
+    try recordActivation(ctx, ctx.consume_ordinal, generation, delivery.plainint, consumed);
+    const counted = try invokePlainOrdinal(ctx.ordinal_dispatcher, ctx.count_ordinal, consumed);
+    try recordActivation(ctx, ctx.count_ordinal, generation, consumed, counted);
+    ctx.deliverycount += 1;
+}
+
+fn runStreamingTrampoline(scope_name: []const u8, producer_name: []const u8, consume_name: []const u8, count_name: []const u8, finish_name: []const u8) !TrampolineContext {
+    const scope_result = rt.get_scope_event.handler(.{ .name = scope_name });
+    const s = switch (scope_result) {
+        .scope => |scope| scope,
+        .not_found => return error.ScopeNotFound,
+    };
+    const events_fn = s.events_fn orelse return error.ScopeEventsMissing;
+    const events = events_fn();
+    const producer_ordinal = try eventOrdinal(events, producer_name);
+    const consume_ordinal = try eventOrdinal(events, consume_name);
+    const count_ordinal = try eventOrdinal(events, count_name);
+    const finish_ordinal = try eventOrdinal(events, finish_name);
+    const ordinal_dispatcher = s.ordinal_dispatcher orelse return error.OrdinalDispatcherMissing;
+    const streaming_dispatcher = s.streaming_ordinal_dispatcher orelse return error.StreamingDispatcherMissing;
+
+    var ctx: TrampolineContext = .{
+        .ordinal_dispatcher = ordinal_dispatcher,
+        .producer_ordinal = producer_ordinal,
+        .consume_ordinal = consume_ordinal,
+        .count_ordinal = count_ordinal,
+        .finish_ordinal = finish_ordinal,
+    };
+    const sink = rt.DeliveryAdmissionSink{
+        .ctx = @as(*anyopaque, @ptrCast(&ctx)),
+        .admit = &admitStreamingDelivery,
+    };
+    const terminal = rt.invoke_ordinal_stream_event.handler(.{
+        .dispatcher = streaming_dispatcher,
+        .sink = sink,
+        .capability = @intCast(producer_ordinal),
+        .argcount = 0,
+        .fieldrows = [_]i64{0} ** 8,
+        .kinds = [_]i64{1} ** 8,
+        .plainints = [_]i64{0} ** 8,
+    });
+    if (terminal.outcome != 0) return error.ProducerOutcomeMismatch;
+    if (terminal.kind != 1) return error.ProducerTerminalPayloadMissing;
+    if (ctx.deliverycount != delivery_len) return error.DeliveryCountMismatch;
+    if (ctx.activationcount != delivery_len * 2) return error.HandlerActivationCountMismatch;
+
+    const finished = try invokePlainOrdinal(ordinal_dispatcher, finish_ordinal, terminal.plainint);
+    try recordActivation(&ctx, finish_ordinal, -1, terminal.plainint, finished);
+    return ctx;
+}
+
+~pub tor stream-trampoline-40 { scope: string, producer: string, consume: string, count: string, finish: string } -> { producerordinal: i64, consumeordinal: i64, countordinal: i64, finishordinal: i64, deliverycount: i64, activationcount: i64, deliveryordinals: [40]i64, deliverypayloads: [40]i64, activationcapabilities: [81]i64, activationgenerations: [81]i64, activationinputs: [81]i64, activationreceipts: [81]i64 }
+
+~proc stream-trampoline-40|zig {
+    const evidence = runStreamingTrampoline(scope, producer, consume, count, finish) catch |err| {
+        std.debug.print("stream-trampoline-40 structural failure: {s}\n", .{@errorName(err)});
+        @panic("stream-trampoline-40 failed");
+    };
+    return .{
+        .producerordinal = @intCast(evidence.producer_ordinal),
+        .consumeordinal = @intCast(evidence.consume_ordinal),
+        .countordinal = @intCast(evidence.count_ordinal),
+        .finishordinal = @intCast(evidence.finish_ordinal),
+        .deliverycount = evidence.deliverycount,
+        .activationcount = evidence.activationcount,
+        .deliveryordinals = evidence.deliveryordinals,
+        .deliverypayloads = evidence.deliverypayloads,
+        .activationcapabilities = evidence.activationcapabilities,
+        .activationgenerations = evidence.activationgenerations,
+        .activationinputs = evidence.activationinputs,
+        .activationreceipts = evidence.activationreceipts,
+    };
+}
