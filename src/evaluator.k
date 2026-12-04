@@ -1915,7 +1915,7 @@ take-failure = switch()
 
 tor valid-itercount { count: i64 } -> i64
 valid-itercount = switch()
-| [count >= 0 and count <= 1024] -> 1
+| [count >= 0 and count <= 65536] -> 1
 | default -> 0
 
 tor enabled-row { enabled: i64, row: i64 } -> i64
