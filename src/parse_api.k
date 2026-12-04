@@ -947,14 +947,71 @@ expr-factor = std/parser:parse(text, grammar: aburo-line)
 | parse-error _ -> { root: -1, count, overflow, opers, lefts, rights, leafkinds, leafstarts, leafends }
 
 tor expr-termrest { source: string, text: string, base: i64, leftrow: i64, count: i64, overflow: i64, opers: [512]i64, lefts: [512]i64, rights: [512]i64, leafkinds: [512]i64, leafstarts: [512]i64, leafends: [512]i64 } -> { root: i64, count: i64, overflow: i64, opers: [512]i64, lefts: [512]i64, rights: [512]i64, leafkinds: [512]i64, leafstarts: [512]i64, leafends: [512]i64 }
-expr-termrest = std/parser:parse(text, grammar: aburo-line)
-| termrest r |> if(r.kids.len == 4)
-    | then |> op-of(text: r.kids[1].text): oper
-        |> expr-factor(source, text: r.kids[2].text, base: base + @as(i64, @intCast(r.kids[2].start)), count, overflow, opers, lefts, rights, leafkinds, leafstarts, leafends): t
-        |> expr-emit(source, oper, left: leftrow, right: t.root, leafkind: 0, leafstart: -1, leafend: -1, t.count, t.overflow, t.opers, t.lefts, t.rights, t.leafkinds, t.leafstarts, t.leafends): em
-        |> expr-termrest(source, text: r.kids[3].text, base: base + @as(i64, @intCast(r.kids[3].start)), leftrow: em.row, em.count, em.overflow, em.opers, em.lefts, em.rights, em.leafkinds, em.leafstarts, em.leafends): rr -> rr
-    | else -> { root: leftrow, count, overflow, opers, lefts, rights, leafkinds, leafstarts, leafends }
-| parse-error _ -> { root: leftrow, count, overflow, opers, lefts, rights, leafkinds, leafstarts, leafends }
+expr-termrest = capture { root: leftrow, count, overflow, opers, lefts, rights, leafkinds, leafstarts, leafends, resttext: text, restbase: base, active: 1[i64] }
+    ! as a |> for(0..512)
+        ! each _ |> if(a.active == 1)
+            | then |> std/parser:parse(a.resttext, grammar: aburo-line)
+                | termrest r |> if(r.kids.len == 4)
+                    | then |> op-of(text: r.kids[1].text): oper
+                        |> expr-factor(source, text: r.kids[2].text, base: a.restbase + @as(i64, @intCast(r.kids[2].start)), a.count, a.overflow, a.opers, a.lefts, a.rights, a.leafkinds, a.leafstarts, a.leafends): t
+                        |> expr-emit(source, oper, left: a.root, right: t.root, leafkind: 0, leafstart: -1, leafend: -1, t.count, t.overflow, t.opers, t.lefts, t.rights, t.leafkinds, t.leafstarts, t.leafends): em
+                        |> captured {
+                            root: em.row,
+                            em.count,
+                            em.overflow,
+                            em.opers,
+                            em.lefts,
+                            em.rights,
+                            em.leafkinds,
+                            em.leafstarts,
+                            em.leafends,
+                            resttext: r.kids[3].text,
+                            restbase: a.restbase + @as(i64, @intCast(r.kids[3].start)),
+                            active: 1
+                        }
+                    | else |> captured {
+                        a.root,
+                        a.count,
+                        a.overflow,
+                        a.opers,
+                        a.lefts,
+                        a.rights,
+                        a.leafkinds,
+                        a.leafstarts,
+                        a.leafends,
+                        a.resttext,
+                        a.restbase,
+                        active: 0
+                    }
+                | parse-error _ |> captured {
+                    a.root,
+                    a.count,
+                    a.overflow,
+                    a.opers,
+                    a.lefts,
+                    a.rights,
+                    a.leafkinds,
+                    a.leafstarts,
+                    a.leafends,
+                    a.resttext,
+                    a.restbase,
+                    active: 0
+                }
+            | else |> captured {
+                a.root,
+                a.count,
+                a.overflow,
+                a.opers,
+                a.lefts,
+                a.rights,
+                a.leafkinds,
+                a.leafstarts,
+                a.leafends,
+                a.resttext,
+                a.restbase,
+                a.active
+            }
+    | captured z -> { z.root, z.count, z.overflow, z.opers, z.lefts, z.rights, z.leafkinds, z.leafstarts, z.leafends }
 
 tor expr-term { source: string, text: string, base: i64, count: i64, overflow: i64, opers: [512]i64, lefts: [512]i64, rights: [512]i64, leafkinds: [512]i64, leafstarts: [512]i64, leafends: [512]i64 } -> { root: i64, count: i64, overflow: i64, opers: [512]i64, lefts: [512]i64, rights: [512]i64, leafkinds: [512]i64, leafstarts: [512]i64, leafends: [512]i64 }
 expr-term = std/parser:parse(text, grammar: aburo-line)
@@ -963,14 +1020,71 @@ expr-term = std/parser:parse(text, grammar: aburo-line)
 | parse-error _ -> { root: -1, count, overflow, opers, lefts, rights, leafkinds, leafstarts, leafends }
 
 tor expr-addexprrest { source: string, text: string, base: i64, leftrow: i64, count: i64, overflow: i64, opers: [512]i64, lefts: [512]i64, rights: [512]i64, leafkinds: [512]i64, leafstarts: [512]i64, leafends: [512]i64 } -> { root: i64, count: i64, overflow: i64, opers: [512]i64, lefts: [512]i64, rights: [512]i64, leafkinds: [512]i64, leafstarts: [512]i64, leafends: [512]i64 }
-expr-addexprrest = std/parser:parse(text, grammar: aburo-line)
-| addexprrest r |> if(r.kids.len == 4)
-    | then |> op-of(text: r.kids[1].text): oper
-        |> expr-term(source, text: r.kids[2].text, base: base + @as(i64, @intCast(r.kids[2].start)), count, overflow, opers, lefts, rights, leafkinds, leafstarts, leafends): t
-        |> expr-emit(source, oper, left: leftrow, right: t.root, leafkind: 0, leafstart: -1, leafend: -1, t.count, t.overflow, t.opers, t.lefts, t.rights, t.leafkinds, t.leafstarts, t.leafends): em
-        |> expr-addexprrest(source, text: r.kids[3].text, base: base + @as(i64, @intCast(r.kids[3].start)), leftrow: em.row, em.count, em.overflow, em.opers, em.lefts, em.rights, em.leafkinds, em.leafstarts, em.leafends): rr -> rr
-    | else -> { root: leftrow, count, overflow, opers, lefts, rights, leafkinds, leafstarts, leafends }
-| parse-error _ -> { root: leftrow, count, overflow, opers, lefts, rights, leafkinds, leafstarts, leafends }
+expr-addexprrest = capture { root: leftrow, count, overflow, opers, lefts, rights, leafkinds, leafstarts, leafends, resttext: text, restbase: base, active: 1[i64] }
+    ! as a |> for(0..512)
+        ! each _ |> if(a.active == 1)
+            | then |> std/parser:parse(a.resttext, grammar: aburo-line)
+                | addexprrest r |> if(r.kids.len == 4)
+                    | then |> op-of(text: r.kids[1].text): oper
+                        |> expr-term(source, text: r.kids[2].text, base: a.restbase + @as(i64, @intCast(r.kids[2].start)), a.count, a.overflow, a.opers, a.lefts, a.rights, a.leafkinds, a.leafstarts, a.leafends): t
+                        |> expr-emit(source, oper, left: a.root, right: t.root, leafkind: 0, leafstart: -1, leafend: -1, t.count, t.overflow, t.opers, t.lefts, t.rights, t.leafkinds, t.leafstarts, t.leafends): em
+                        |> captured {
+                            root: em.row,
+                            em.count,
+                            em.overflow,
+                            em.opers,
+                            em.lefts,
+                            em.rights,
+                            em.leafkinds,
+                            em.leafstarts,
+                            em.leafends,
+                            resttext: r.kids[3].text,
+                            restbase: a.restbase + @as(i64, @intCast(r.kids[3].start)),
+                            active: 1
+                        }
+                    | else |> captured {
+                        a.root,
+                        a.count,
+                        a.overflow,
+                        a.opers,
+                        a.lefts,
+                        a.rights,
+                        a.leafkinds,
+                        a.leafstarts,
+                        a.leafends,
+                        a.resttext,
+                        a.restbase,
+                        active: 0
+                    }
+                | parse-error _ |> captured {
+                    a.root,
+                    a.count,
+                    a.overflow,
+                    a.opers,
+                    a.lefts,
+                    a.rights,
+                    a.leafkinds,
+                    a.leafstarts,
+                    a.leafends,
+                    a.resttext,
+                    a.restbase,
+                    active: 0
+                }
+            | else |> captured {
+                a.root,
+                a.count,
+                a.overflow,
+                a.opers,
+                a.lefts,
+                a.rights,
+                a.leafkinds,
+                a.leafstarts,
+                a.leafends,
+                a.resttext,
+                a.restbase,
+                a.active
+            }
+    | captured z -> { z.root, z.count, z.overflow, z.opers, z.lefts, z.rights, z.leafkinds, z.leafstarts, z.leafends }
 
 tor expr-addexpr { source: string, text: string, base: i64, count: i64, overflow: i64, opers: [512]i64, lefts: [512]i64, rights: [512]i64, leafkinds: [512]i64, leafstarts: [512]i64, leafends: [512]i64 } -> { root: i64, count: i64, overflow: i64, opers: [512]i64, lefts: [512]i64, rights: [512]i64, leafkinds: [512]i64, leafstarts: [512]i64, leafends: [512]i64 }
 expr-addexpr = std/parser:parse(text, grammar: aburo-line)
@@ -979,14 +1093,71 @@ expr-addexpr = std/parser:parse(text, grammar: aburo-line)
 | parse-error _ -> { root: -1, count, overflow, opers, lefts, rights, leafkinds, leafstarts, leafends }
 
 tor expr-shiftrest { source: string, text: string, base: i64, leftrow: i64, count: i64, overflow: i64, opers: [512]i64, lefts: [512]i64, rights: [512]i64, leafkinds: [512]i64, leafstarts: [512]i64, leafends: [512]i64 } -> { root: i64, count: i64, overflow: i64, opers: [512]i64, lefts: [512]i64, rights: [512]i64, leafkinds: [512]i64, leafstarts: [512]i64, leafends: [512]i64 }
-expr-shiftrest = std/parser:parse(text, grammar: aburo-line)
-| shiftrest r |> if(r.kids.len == 4)
-    | then |> op-of(text: r.kids[1].text): oper
-        |> expr-addexpr(source, text: r.kids[2].text, base: base + @as(i64, @intCast(r.kids[2].start)), count, overflow, opers, lefts, rights, leafkinds, leafstarts, leafends): t
-        |> expr-emit(source, oper, left: leftrow, right: t.root, leafkind: 0, leafstart: -1, leafend: -1, t.count, t.overflow, t.opers, t.lefts, t.rights, t.leafkinds, t.leafstarts, t.leafends): em
-        |> expr-shiftrest(source, text: r.kids[3].text, base: base + @as(i64, @intCast(r.kids[3].start)), leftrow: em.row, em.count, em.overflow, em.opers, em.lefts, em.rights, em.leafkinds, em.leafstarts, em.leafends): rr -> rr
-    | else -> { root: leftrow, count, overflow, opers, lefts, rights, leafkinds, leafstarts, leafends }
-| parse-error _ -> { root: leftrow, count, overflow, opers, lefts, rights, leafkinds, leafstarts, leafends }
+expr-shiftrest = capture { root: leftrow, count, overflow, opers, lefts, rights, leafkinds, leafstarts, leafends, resttext: text, restbase: base, active: 1[i64] }
+    ! as a |> for(0..512)
+        ! each _ |> if(a.active == 1)
+            | then |> std/parser:parse(a.resttext, grammar: aburo-line)
+                | shiftrest r |> if(r.kids.len == 4)
+                    | then |> op-of(text: r.kids[1].text): oper
+                        |> expr-addexpr(source, text: r.kids[2].text, base: a.restbase + @as(i64, @intCast(r.kids[2].start)), a.count, a.overflow, a.opers, a.lefts, a.rights, a.leafkinds, a.leafstarts, a.leafends): t
+                        |> expr-emit(source, oper, left: a.root, right: t.root, leafkind: 0, leafstart: -1, leafend: -1, t.count, t.overflow, t.opers, t.lefts, t.rights, t.leafkinds, t.leafstarts, t.leafends): em
+                        |> captured {
+                            root: em.row,
+                            em.count,
+                            em.overflow,
+                            em.opers,
+                            em.lefts,
+                            em.rights,
+                            em.leafkinds,
+                            em.leafstarts,
+                            em.leafends,
+                            resttext: r.kids[3].text,
+                            restbase: a.restbase + @as(i64, @intCast(r.kids[3].start)),
+                            active: 1
+                        }
+                    | else |> captured {
+                        a.root,
+                        a.count,
+                        a.overflow,
+                        a.opers,
+                        a.lefts,
+                        a.rights,
+                        a.leafkinds,
+                        a.leafstarts,
+                        a.leafends,
+                        a.resttext,
+                        a.restbase,
+                        active: 0
+                    }
+                | parse-error _ |> captured {
+                    a.root,
+                    a.count,
+                    a.overflow,
+                    a.opers,
+                    a.lefts,
+                    a.rights,
+                    a.leafkinds,
+                    a.leafstarts,
+                    a.leafends,
+                    a.resttext,
+                    a.restbase,
+                    active: 0
+                }
+            | else |> captured {
+                a.root,
+                a.count,
+                a.overflow,
+                a.opers,
+                a.lefts,
+                a.rights,
+                a.leafkinds,
+                a.leafstarts,
+                a.leafends,
+                a.resttext,
+                a.restbase,
+                a.active
+            }
+    | captured z -> { z.root, z.count, z.overflow, z.opers, z.lefts, z.rights, z.leafkinds, z.leafstarts, z.leafends }
 
 tor expr-shiftexpr { source: string, text: string, base: i64, count: i64, overflow: i64, opers: [512]i64, lefts: [512]i64, rights: [512]i64, leafkinds: [512]i64, leafstarts: [512]i64, leafends: [512]i64 } -> { root: i64, count: i64, overflow: i64, opers: [512]i64, lefts: [512]i64, rights: [512]i64, leafkinds: [512]i64, leafstarts: [512]i64, leafends: [512]i64 }
 expr-shiftexpr = std/parser:parse(text, grammar: aburo-line)
@@ -995,14 +1166,71 @@ expr-shiftexpr = std/parser:parse(text, grammar: aburo-line)
 | parse-error _ -> { root: -1, count, overflow, opers, lefts, rights, leafkinds, leafstarts, leafends }
 
 tor expr-bitandrest { source: string, text: string, base: i64, leftrow: i64, count: i64, overflow: i64, opers: [512]i64, lefts: [512]i64, rights: [512]i64, leafkinds: [512]i64, leafstarts: [512]i64, leafends: [512]i64 } -> { root: i64, count: i64, overflow: i64, opers: [512]i64, lefts: [512]i64, rights: [512]i64, leafkinds: [512]i64, leafstarts: [512]i64, leafends: [512]i64 }
-expr-bitandrest = std/parser:parse(text, grammar: aburo-line)
-| bitandrest r |> if(r.kids.len == 4)
-    | then |> op-of(text: r.kids[1].text): oper
-        |> expr-shiftexpr(source, text: r.kids[2].text, base: base + @as(i64, @intCast(r.kids[2].start)), count, overflow, opers, lefts, rights, leafkinds, leafstarts, leafends): t
-        |> expr-emit(source, oper, left: leftrow, right: t.root, leafkind: 0, leafstart: -1, leafend: -1, t.count, t.overflow, t.opers, t.lefts, t.rights, t.leafkinds, t.leafstarts, t.leafends): em
-        |> expr-bitandrest(source, text: r.kids[3].text, base: base + @as(i64, @intCast(r.kids[3].start)), leftrow: em.row, em.count, em.overflow, em.opers, em.lefts, em.rights, em.leafkinds, em.leafstarts, em.leafends): rr -> rr
-    | else -> { root: leftrow, count, overflow, opers, lefts, rights, leafkinds, leafstarts, leafends }
-| parse-error _ -> { root: leftrow, count, overflow, opers, lefts, rights, leafkinds, leafstarts, leafends }
+expr-bitandrest = capture { root: leftrow, count, overflow, opers, lefts, rights, leafkinds, leafstarts, leafends, resttext: text, restbase: base, active: 1[i64] }
+    ! as a |> for(0..512)
+        ! each _ |> if(a.active == 1)
+            | then |> std/parser:parse(a.resttext, grammar: aburo-line)
+                | bitandrest r |> if(r.kids.len == 4)
+                    | then |> op-of(text: r.kids[1].text): oper
+                        |> expr-shiftexpr(source, text: r.kids[2].text, base: a.restbase + @as(i64, @intCast(r.kids[2].start)), a.count, a.overflow, a.opers, a.lefts, a.rights, a.leafkinds, a.leafstarts, a.leafends): t
+                        |> expr-emit(source, oper, left: a.root, right: t.root, leafkind: 0, leafstart: -1, leafend: -1, t.count, t.overflow, t.opers, t.lefts, t.rights, t.leafkinds, t.leafstarts, t.leafends): em
+                        |> captured {
+                            root: em.row,
+                            em.count,
+                            em.overflow,
+                            em.opers,
+                            em.lefts,
+                            em.rights,
+                            em.leafkinds,
+                            em.leafstarts,
+                            em.leafends,
+                            resttext: r.kids[3].text,
+                            restbase: a.restbase + @as(i64, @intCast(r.kids[3].start)),
+                            active: 1
+                        }
+                    | else |> captured {
+                        a.root,
+                        a.count,
+                        a.overflow,
+                        a.opers,
+                        a.lefts,
+                        a.rights,
+                        a.leafkinds,
+                        a.leafstarts,
+                        a.leafends,
+                        a.resttext,
+                        a.restbase,
+                        active: 0
+                    }
+                | parse-error _ |> captured {
+                    a.root,
+                    a.count,
+                    a.overflow,
+                    a.opers,
+                    a.lefts,
+                    a.rights,
+                    a.leafkinds,
+                    a.leafstarts,
+                    a.leafends,
+                    a.resttext,
+                    a.restbase,
+                    active: 0
+                }
+            | else |> captured {
+                a.root,
+                a.count,
+                a.overflow,
+                a.opers,
+                a.lefts,
+                a.rights,
+                a.leafkinds,
+                a.leafstarts,
+                a.leafends,
+                a.resttext,
+                a.restbase,
+                a.active
+            }
+    | captured z -> { z.root, z.count, z.overflow, z.opers, z.lefts, z.rights, z.leafkinds, z.leafstarts, z.leafends }
 
 tor expr-bitand { source: string, text: string, base: i64, count: i64, overflow: i64, opers: [512]i64, lefts: [512]i64, rights: [512]i64, leafkinds: [512]i64, leafstarts: [512]i64, leafends: [512]i64 } -> { root: i64, count: i64, overflow: i64, opers: [512]i64, lefts: [512]i64, rights: [512]i64, leafkinds: [512]i64, leafstarts: [512]i64, leafends: [512]i64 }
 expr-bitand = std/parser:parse(text, grammar: aburo-line)
@@ -1011,14 +1239,71 @@ expr-bitand = std/parser:parse(text, grammar: aburo-line)
 | parse-error _ -> { root: -1, count, overflow, opers, lefts, rights, leafkinds, leafstarts, leafends }
 
 tor expr-bitxorrest { source: string, text: string, base: i64, leftrow: i64, count: i64, overflow: i64, opers: [512]i64, lefts: [512]i64, rights: [512]i64, leafkinds: [512]i64, leafstarts: [512]i64, leafends: [512]i64 } -> { root: i64, count: i64, overflow: i64, opers: [512]i64, lefts: [512]i64, rights: [512]i64, leafkinds: [512]i64, leafstarts: [512]i64, leafends: [512]i64 }
-expr-bitxorrest = std/parser:parse(text, grammar: aburo-line)
-| bitxorrest r |> if(r.kids.len == 4)
-    | then |> op-of(text: r.kids[1].text): oper
-        |> expr-bitand(source, text: r.kids[2].text, base: base + @as(i64, @intCast(r.kids[2].start)), count, overflow, opers, lefts, rights, leafkinds, leafstarts, leafends): t
-        |> expr-emit(source, oper, left: leftrow, right: t.root, leafkind: 0, leafstart: -1, leafend: -1, t.count, t.overflow, t.opers, t.lefts, t.rights, t.leafkinds, t.leafstarts, t.leafends): em
-        |> expr-bitxorrest(source, text: r.kids[3].text, base: base + @as(i64, @intCast(r.kids[3].start)), leftrow: em.row, em.count, em.overflow, em.opers, em.lefts, em.rights, em.leafkinds, em.leafstarts, em.leafends): rr -> rr
-    | else -> { root: leftrow, count, overflow, opers, lefts, rights, leafkinds, leafstarts, leafends }
-| parse-error _ -> { root: leftrow, count, overflow, opers, lefts, rights, leafkinds, leafstarts, leafends }
+expr-bitxorrest = capture { root: leftrow, count, overflow, opers, lefts, rights, leafkinds, leafstarts, leafends, resttext: text, restbase: base, active: 1[i64] }
+    ! as a |> for(0..512)
+        ! each _ |> if(a.active == 1)
+            | then |> std/parser:parse(a.resttext, grammar: aburo-line)
+                | bitxorrest r |> if(r.kids.len == 4)
+                    | then |> op-of(text: r.kids[1].text): oper
+                        |> expr-bitand(source, text: r.kids[2].text, base: a.restbase + @as(i64, @intCast(r.kids[2].start)), a.count, a.overflow, a.opers, a.lefts, a.rights, a.leafkinds, a.leafstarts, a.leafends): t
+                        |> expr-emit(source, oper, left: a.root, right: t.root, leafkind: 0, leafstart: -1, leafend: -1, t.count, t.overflow, t.opers, t.lefts, t.rights, t.leafkinds, t.leafstarts, t.leafends): em
+                        |> captured {
+                            root: em.row,
+                            em.count,
+                            em.overflow,
+                            em.opers,
+                            em.lefts,
+                            em.rights,
+                            em.leafkinds,
+                            em.leafstarts,
+                            em.leafends,
+                            resttext: r.kids[3].text,
+                            restbase: a.restbase + @as(i64, @intCast(r.kids[3].start)),
+                            active: 1
+                        }
+                    | else |> captured {
+                        a.root,
+                        a.count,
+                        a.overflow,
+                        a.opers,
+                        a.lefts,
+                        a.rights,
+                        a.leafkinds,
+                        a.leafstarts,
+                        a.leafends,
+                        a.resttext,
+                        a.restbase,
+                        active: 0
+                    }
+                | parse-error _ |> captured {
+                    a.root,
+                    a.count,
+                    a.overflow,
+                    a.opers,
+                    a.lefts,
+                    a.rights,
+                    a.leafkinds,
+                    a.leafstarts,
+                    a.leafends,
+                    a.resttext,
+                    a.restbase,
+                    active: 0
+                }
+            | else |> captured {
+                a.root,
+                a.count,
+                a.overflow,
+                a.opers,
+                a.lefts,
+                a.rights,
+                a.leafkinds,
+                a.leafstarts,
+                a.leafends,
+                a.resttext,
+                a.restbase,
+                a.active
+            }
+    | captured z -> { z.root, z.count, z.overflow, z.opers, z.lefts, z.rights, z.leafkinds, z.leafstarts, z.leafends }
 
 tor expr-bitxor { source: string, text: string, base: i64, count: i64, overflow: i64, opers: [512]i64, lefts: [512]i64, rights: [512]i64, leafkinds: [512]i64, leafstarts: [512]i64, leafends: [512]i64 } -> { root: i64, count: i64, overflow: i64, opers: [512]i64, lefts: [512]i64, rights: [512]i64, leafkinds: [512]i64, leafstarts: [512]i64, leafends: [512]i64 }
 expr-bitxor = std/parser:parse(text, grammar: aburo-line)
@@ -1027,14 +1312,71 @@ expr-bitxor = std/parser:parse(text, grammar: aburo-line)
 | parse-error _ -> { root: -1, count, overflow, opers, lefts, rights, leafkinds, leafstarts, leafends }
 
 tor expr-exprrest { source: string, text: string, base: i64, leftrow: i64, count: i64, overflow: i64, opers: [512]i64, lefts: [512]i64, rights: [512]i64, leafkinds: [512]i64, leafstarts: [512]i64, leafends: [512]i64 } -> { root: i64, count: i64, overflow: i64, opers: [512]i64, lefts: [512]i64, rights: [512]i64, leafkinds: [512]i64, leafstarts: [512]i64, leafends: [512]i64 }
-expr-exprrest = std/parser:parse(text, grammar: aburo-line)
-| exprrest r |> if(r.kids.len == 4)
-    | then |> op-of(text: r.kids[1].text): oper
-        |> expr-bitxor(source, text: r.kids[2].text, base: base + @as(i64, @intCast(r.kids[2].start)), count, overflow, opers, lefts, rights, leafkinds, leafstarts, leafends): t
-        |> expr-emit(source, oper, left: leftrow, right: t.root, leafkind: 0, leafstart: -1, leafend: -1, t.count, t.overflow, t.opers, t.lefts, t.rights, t.leafkinds, t.leafstarts, t.leafends): em
-        |> expr-exprrest(source, text: r.kids[3].text, base: base + @as(i64, @intCast(r.kids[3].start)), leftrow: em.row, em.count, em.overflow, em.opers, em.lefts, em.rights, em.leafkinds, em.leafstarts, em.leafends): rr -> rr
-    | else -> { root: leftrow, count, overflow, opers, lefts, rights, leafkinds, leafstarts, leafends }
-| parse-error _ -> { root: leftrow, count, overflow, opers, lefts, rights, leafkinds, leafstarts, leafends }
+expr-exprrest = capture { root: leftrow, count, overflow, opers, lefts, rights, leafkinds, leafstarts, leafends, resttext: text, restbase: base, active: 1[i64] }
+    ! as a |> for(0..512)
+        ! each _ |> if(a.active == 1)
+            | then |> std/parser:parse(a.resttext, grammar: aburo-line)
+                | exprrest r |> if(r.kids.len == 4)
+                    | then |> op-of(text: r.kids[1].text): oper
+                        |> expr-bitxor(source, text: r.kids[2].text, base: a.restbase + @as(i64, @intCast(r.kids[2].start)), a.count, a.overflow, a.opers, a.lefts, a.rights, a.leafkinds, a.leafstarts, a.leafends): t
+                        |> expr-emit(source, oper, left: a.root, right: t.root, leafkind: 0, leafstart: -1, leafend: -1, t.count, t.overflow, t.opers, t.lefts, t.rights, t.leafkinds, t.leafstarts, t.leafends): em
+                        |> captured {
+                            root: em.row,
+                            em.count,
+                            em.overflow,
+                            em.opers,
+                            em.lefts,
+                            em.rights,
+                            em.leafkinds,
+                            em.leafstarts,
+                            em.leafends,
+                            resttext: r.kids[3].text,
+                            restbase: a.restbase + @as(i64, @intCast(r.kids[3].start)),
+                            active: 1
+                        }
+                    | else |> captured {
+                        a.root,
+                        a.count,
+                        a.overflow,
+                        a.opers,
+                        a.lefts,
+                        a.rights,
+                        a.leafkinds,
+                        a.leafstarts,
+                        a.leafends,
+                        a.resttext,
+                        a.restbase,
+                        active: 0
+                    }
+                | parse-error _ |> captured {
+                    a.root,
+                    a.count,
+                    a.overflow,
+                    a.opers,
+                    a.lefts,
+                    a.rights,
+                    a.leafkinds,
+                    a.leafstarts,
+                    a.leafends,
+                    a.resttext,
+                    a.restbase,
+                    active: 0
+                }
+            | else |> captured {
+                a.root,
+                a.count,
+                a.overflow,
+                a.opers,
+                a.lefts,
+                a.rights,
+                a.leafkinds,
+                a.leafstarts,
+                a.leafends,
+                a.resttext,
+                a.restbase,
+                a.active
+            }
+    | captured z -> { z.root, z.count, z.overflow, z.opers, z.lefts, z.rights, z.leafkinds, z.leafstarts, z.leafends }
 
 tor expr-project { source: string, text: string, base: i64, count: i64, overflow: i64, opers: [512]i64, lefts: [512]i64, rights: [512]i64, leafkinds: [512]i64, leafstarts: [512]i64, leafends: [512]i64 } -> { root: i64, count: i64, overflow: i64, opers: [512]i64, lefts: [512]i64, rights: [512]i64, leafkinds: [512]i64, leafstarts: [512]i64, leafends: [512]i64 }
 expr-project = std/parser:parse(text, grammar: aburo-line)

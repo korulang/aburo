@@ -8,3 +8,12 @@ Implemented red-first `l30_day6_end_to_end_oracle.k`: single store one field; di
 First compile before ybase correction: Koru front end and backend emission completed, Zig output compile failed with five backend type errors in emitted Aburo runtime callsites: output_emitted.zig:5119 expected `*const [32]i64` found `[32]i64`; 7215 `*const [16]i64`; 8842/14778 `*const [64]i64`; 109561 `*const [8]i64`. Logs copied to `l30-backend-compile-2026-12-04.log` and `l30-koruc-2026-12-04.log`. No execution or semantic verdict measured yet. Recompile after ybase correction running to `l30.runlog2`.
 
 Controls: L14 already green this lane verbatim `186276` + PASS. Day24 compile running to `/tmp/day6lane-day24.runlog`.
+
+## 2026-12-04 clean-compiler run + iterative parser rest
+
+- Compiler: `/tmp/substrate-clean/zig-out/bin/koruc`; oracle compile rc 0.
+- Runtime: `Illegal instruction: 4`, rc 132, zero oracle lines. LLDB evidence: `l30-clean-lldb.log`.
+- Landed root parser change: operator tails iterate through captured loop state instead of recursing per operator.
+- Remaining blocker: recursive precedence/parenthesis descent copies the 512-row expression plane by value; depth-12 generated arithmetic exhausts the main-thread stack before lowering. ReleaseFast output crashes too.
+- Controls after the parser change: L14 green `186276`; day24 green `99` and `44` with both PASS lines.
+- No part answers claimed.

@@ -1,0 +1,42 @@
+(lldb) target create "./a.out"
+Current executable set to '/Users/larsde/src/aburo/.lanes/aoc-day6-oracle/capabilities/aoc-day6-native/a.out' (arm64).
+(lldb) run
+Process 39064 launched: '/Users/larsde/src/aburo/.lanes/aoc-day6-oracle/capabilities/aoc-day6-native/a.out' (arm64)
+Process 39064 stopped
+* thread #1, queue = 'com.apple.main-thread', stop reason = EXC_BAD_ACCESS (code=1, address=0x16edd41b8)
+    frame #0: 0x000000010023b4fc a.out`output_emitted.koru_aburo.koru_parse_api.expr_addexpr_event.handler(__koru_event_input=<unavailable>) at output_emitted.zig:12901
+   12898	                leafends: [512]i64,
+   12899	            };
+   12900	            pub const Output = struct { root: i64, count: i64, overflow: i64, opers: [512]i64, lefts: [512]i64, rights: [512]i64, leafkinds: [512]i64, leafstarts: [512]i64, leafends: [512]i64 };
+-> 12901	            pub fn handler(__koru_event_input: @This().Input) @This().Output {
+   12902	                // >>> SUBFLOW: /Users/larsde/src/aburo/.lanes/aoc-day6-oracle/src/parse_api.k:1090
+   12903	                const source = __koru_event_input.source;
+   12904	                const text = __koru_event_input.text;
+Target 0: (a.out) stopped.
+(lldb) bt 24
+* thread #1, queue = 'com.apple.main-thread', stop reason = EXC_BAD_ACCESS (code=1, address=0x16edd41b8)
+  * frame #0: 0x000000010023b4fc a.out`output_emitted.koru_aburo.koru_parse_api.expr_addexpr_event.handler(__koru_event_input=<unavailable>) at output_emitted.zig:12901
+    frame #1: 0x00000001001dbf68 a.out`output_emitted.koru_aburo.koru_parse_api.expr_shiftexpr_event.handler(__koru_event_input=output_emitted.koru_aburo.koru_parse_api.expr_shiftexpr_event.Input @ 0x000000016ee53320) at output_emitted.zig:13283:366
+    frame #2: 0x000000010014d3f8 a.out`output_emitted.koru_aburo.koru_parse_api.expr_bitand_event.handler(__koru_event_input=output_emitted.koru_aburo.koru_parse_api.expr_bitand_event.Input @ 0x000000016ee899f0) at output_emitted.zig:13637:368
+    frame #3: 0x0000000100105c14 a.out`output_emitted.koru_aburo.koru_parse_api.expr_bitxor_event.handler(__koru_event_input=output_emitted.koru_aburo.koru_parse_api.expr_bitxor_event.Input @ 0x000000016eec00c0) at output_emitted.zig:13991:365
+    frame #4: 0x00000001000d5c58 a.out`output_emitted.koru_aburo.koru_parse_api.expr_project_event.handler(__koru_event_input=output_emitted.koru_aburo.koru_parse_api.expr_project_event.Input @ 0x000000016eef67a8) at output_emitted.zig:14345:365
+    frame #5: 0x00000001002aadc8 a.out`output_emitted.koru_aburo.koru_parse_api.expr_factor_event.handler(__koru_event_input=output_emitted.koru_aburo.koru_parse_api.expr_factor_event.Input @ 0x000000016ef3eef0) at output_emitted.zig:12201:89
+    frame #6: 0x0000000100280c1c a.out`output_emitted.koru_aburo.koru_parse_api.expr_term_event.handler(__koru_event_input=output_emitted.koru_aburo.koru_parse_api.expr_term_event.Input @ 0x000000016ef755c0) at output_emitted.zig:12575:365
+    frame #7: 0x000000010023ba14 a.out`output_emitted.koru_aburo.koru_parse_api.expr_addexpr_event.handler(__koru_event_input=output_emitted.koru_aburo.koru_parse_api.expr_addexpr_event.Input @ 0x000000016efabc90) at output_emitted.zig:12929:363
+    frame #8: 0x00000001001dbf68 a.out`output_emitted.koru_aburo.koru_parse_api.expr_shiftexpr_event.handler(__koru_event_input=output_emitted.koru_aburo.koru_parse_api.expr_shiftexpr_event.Input @ 0x000000016efe2360) at output_emitted.zig:13283:366
+    frame #9: 0x000000010014d3f8 a.out`output_emitted.koru_aburo.koru_parse_api.expr_bitand_event.handler(__koru_event_input=output_emitted.koru_aburo.koru_parse_api.expr_bitand_event.Input @ 0x000000016f018a30) at output_emitted.zig:13637:368
+    frame #10: 0x0000000100105c14 a.out`output_emitted.koru_aburo.koru_parse_api.expr_bitxor_event.handler(__koru_event_input=output_emitted.koru_aburo.koru_parse_api.expr_bitxor_event.Input @ 0x000000016f04f100) at output_emitted.zig:13991:365
+    frame #11: 0x00000001000d5c58 a.out`output_emitted.koru_aburo.koru_parse_api.expr_project_event.handler(__koru_event_input=output_emitted.koru_aburo.koru_parse_api.expr_project_event.Input @ 0x000000016f0857e8) at output_emitted.zig:14345:365
+    frame #12: 0x00000001002aadc8 a.out`output_emitted.koru_aburo.koru_parse_api.expr_factor_event.handler(__koru_event_input=output_emitted.koru_aburo.koru_parse_api.expr_factor_event.Input @ 0x000000016f0cdf30) at output_emitted.zig:12201:89
+    frame #13: 0x0000000100280c1c a.out`output_emitted.koru_aburo.koru_parse_api.expr_term_event.handler(__koru_event_input=output_emitted.koru_aburo.koru_parse_api.expr_term_event.Input @ 0x000000016f104600) at output_emitted.zig:12575:365
+    frame #14: 0x000000010023ba14 a.out`output_emitted.koru_aburo.koru_parse_api.expr_addexpr_event.handler(__koru_event_input=output_emitted.koru_aburo.koru_parse_api.expr_addexpr_event.Input @ 0x000000016f13acd0) at output_emitted.zig:12929:363
+    frame #15: 0x00000001001dbf68 a.out`output_emitted.koru_aburo.koru_parse_api.expr_shiftexpr_event.handler(__koru_event_input=output_emitted.koru_aburo.koru_parse_api.expr_shiftexpr_event.Input @ 0x000000016f1713a0) at output_emitted.zig:13283:366
+    frame #16: 0x000000010014d3f8 a.out`output_emitted.koru_aburo.koru_parse_api.expr_bitand_event.handler(__koru_event_input=output_emitted.koru_aburo.koru_parse_api.expr_bitand_event.Input @ 0x000000016f1a7a70) at output_emitted.zig:13637:368
+    frame #17: 0x0000000100105c14 a.out`output_emitted.koru_aburo.koru_parse_api.expr_bitxor_event.handler(__koru_event_input=output_emitted.koru_aburo.koru_parse_api.expr_bitxor_event.Input @ 0x000000016f1de140) at output_emitted.zig:13991:365
+    frame #18: 0x00000001000d5c58 a.out`output_emitted.koru_aburo.koru_parse_api.expr_project_event.handler(__koru_event_input=output_emitted.koru_aburo.koru_parse_api.expr_project_event.Input @ 0x000000016f214828) at output_emitted.zig:14345:365
+    frame #19: 0x00000001002aadc8 a.out`output_emitted.koru_aburo.koru_parse_api.expr_factor_event.handler(__koru_event_input=output_emitted.koru_aburo.koru_parse_api.expr_factor_event.Input @ 0x000000016f263788) at output_emitted.zig:12201:89
+    frame #20: 0x00000001002ac94c a.out`output_emitted.koru_aburo.koru_parse_api.expr_termrest_event.handler(__koru_event_input=output_emitted.koru_aburo.koru_parse_api.expr_termrest_event.Input @ 0x000000016f2cff08) at output_emitted.zig:12308:78
+    frame #21: 0x0000000100280e8c a.out`output_emitted.koru_aburo.koru_parse_api.expr_term_event.handler(__koru_event_input=output_emitted.koru_aburo.koru_parse_api.expr_term_event.Input @ 0x000000016f2f4570) at output_emitted.zig:12577:80
+    frame #22: 0x000000010023ba14 a.out`output_emitted.koru_aburo.koru_parse_api.expr_addexpr_event.handler(__koru_event_input=output_emitted.koru_aburo.koru_parse_api.expr_addexpr_event.Input @ 0x000000016f32ac40) at output_emitted.zig:12929:363
+    frame #23: 0x00000001001dbf68 a.out`output_emitted.koru_aburo.koru_parse_api.expr_shiftexpr_event.handler(__koru_event_input=output_emitted.koru_aburo.koru_parse_api.expr_shiftexpr_event.Input @ 0x000000016f361310) at output_emitted.zig:13283:366
+(lldb) quit

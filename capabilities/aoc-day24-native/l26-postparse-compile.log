@@ -1,0 +1,19 @@
+✓ Compiled l26_day24_end_to_end_oracle.k → ./backend.zig
+✓ Generated ./backend_output_emitted.zig (1572903 bytes)
+✓ Found 1 compiler requirement(s) for backend
+✓ Generated ./build_backend.zig
+✓ Generated ./build.zig (for backend compilation)
+✓ Found 1 build requirement(s) for output binary
+✓ Generated ./build_output.zig (for output binary)
+Building executable...
+✓ Backend cache hit (skipped zig build)
+[REGISTRY] Creating dispatcher for scope 'aoc-day24-l26-part1'
+[REGISTRY] Found 2 events
+[REGISTRY] Generated 41949 bytes
+[REGISTRY] Creating dispatcher for scope 'aoc-day24-l26-part2'
+[REGISTRY] Found 2 events
+[REGISTRY] Generated 31724 bytes
+✓ Generated output_emitted.zig (15481537 bytes)
+✓ Compiled to a.out (Debug)
+🎯 Compiler coordination: Passes: 23 (flow-based: elaborate, analysis, emission)
+✓ Built executable: a.out (Debug)

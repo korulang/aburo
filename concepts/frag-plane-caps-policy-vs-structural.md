@@ -68,3 +68,22 @@ separate receipts, never one: representation fits the plane; emitted Zig
 typechecks; produced binary executes the oracle semantics. Day 6 measured
 the first receipt decisively and failed at the second before any semantic
 answer could be claimed.
+
+## Recursive descent converts structural plane width into a depth ceiling
+
+Evolved 2026-12-04 by the Day 6 clean-compiler measurement: widening a
+structural plane does not merely add compile-time copy traffic when the
+consumer recursively threads that plane by value. The expression parser's
+operator-tail walkers were corrected to iterate rather than recurse once per
+operator, yet the remaining precedence/parenthesis descent still crashed
+before evaluation. LLDB pinned the cycle `expr-factor -> expr-project ->
+expr-bitxor -> expr-bitand -> expr-shiftexpr -> expr-addexpr -> expr-term ->
+expr-factor`; each activation carried six `[512]i64` expression arrays in
+Input/Output structs, consuming roughly 300 KB per nested parenthesis cycle
+in Debug output, so depth-12 generated arithmetic exhausted the macOS main
+thread's 8 MB stack. ReleaseFast output crashed too. The general ruling is
+therefore sharper than "measure copy cost": an algorithm over a widened
+structural plane must be iterative, heap-resident, or otherwise avoid
+plane-by-value recursion before the widened width can count as admitted for
+deep inputs. Smaller controls staying green do not refute the ceiling; they
+only show that shallow workloads fit beneath it.
