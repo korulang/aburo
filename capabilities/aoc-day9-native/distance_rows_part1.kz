@@ -1,0 +1,138 @@
+// Generic host producer fixture for the AoC 2015 Day 9 native lane,
+// part 1. Input mechanics only: read lines of the statement shape
+// `A to B = D`, intern city names dynamically as small integer ids, decimal-
+// decode D, validate unique complete unordered pairs, and emit one metadata
+// tuple `-2 N` followed by one canonically ordered `-1 LO HI D` tuple per
+// source row. Name interning
+// and tuple framing are transport mechanics; canonical packed keys, factorial
+// permutation search, distance lookup, route costs, min/max selection, and all
+// other puzzle semantics are Aburo program logic, never host logic. Malformed
+// input fails loudly. Failure classes: 1 open failure, 2 read failure, 3 empty
+// input, 4 malformed line or city-name shape, 5 malformed/nonpositive distance,
+// 6 excess cities or same-city pair, 7 duplicate unordered pair, 8 incomplete
+// pair set.
+const std = @import("std");
+
+~pub tor distance-rows-part1 { }
+! cell i64
+| done i64
+| failed i64
+
+~proc distance-rows-part1|zig {
+    const path = "input/day09-part1.txt";
+    const file = std.fs.cwd().openFile(path, .{}) catch |err| {
+        std.debug.print("distance-rows-part1: cannot open {s}: {s}\n", .{ path, @errorName(err) });
+        return .{ .failed = 1 };
+    };
+    defer file.close();
+
+    const content = file.readToEndAlloc(std.heap.page_allocator, std.math.maxInt(usize)) catch |err| {
+        std.debug.print("distance-rows-part1: cannot read {s}: {s}\n", .{ path, @errorName(err) });
+        return .{ .failed = 2 };
+    };
+    defer std.heap.page_allocator.free(content);
+
+    const text = std.mem.trim(u8, content, "\r\n");
+    if (text.len == 0) return .{ .failed = 3 };
+
+    var names: [16][]const u8 = undefined;
+    var namecount: usize = 0;
+    var aval: [120]i64 = undefined;
+    var bval: [120]i64 = undefined;
+    var dval: [120]i64 = undefined;
+    var seen = [_]bool{false} ** 256;
+    var count: usize = 0;
+
+    var lines = std.mem.splitScalar(u8, text, '\n');
+    while (lines.next()) |raw_line| {
+        const line = std.mem.trimEnd(u8, raw_line, "\r");
+        if (line.len == 0) return .{ .failed = 4 };
+
+        var fields: [5][]const u8 = undefined;
+        var fieldcount: usize = 0;
+        var words = std.mem.tokenizeScalar(u8, line, ' ');
+        while (words.next()) |word| {
+            if (fieldcount >= 5) return .{ .failed = 4 };
+            fields[fieldcount] = word;
+            fieldcount += 1;
+        }
+        if (fieldcount != 5) return .{ .failed = 4 };
+        if (!std.mem.eql(u8, fields[1], "to")) return .{ .failed = 4 };
+        if (!std.mem.eql(u8, fields[3], "=")) return .{ .failed = 4 };
+        if (fields[0].len == 0 or fields[2].len == 0) return .{ .failed = 4 };
+
+        var ca: usize = 0;
+        while (ca < fields[0].len) : (ca += 1) {
+            const ch = fields[0][ca];
+            if ((ch < 'A' or ch > 'Z') and (ch < 'a' or ch > 'z')) return .{ .failed = 4 };
+        }
+        var cb: usize = 0;
+        while (cb < fields[2].len) : (cb += 1) {
+            const ch = fields[2][cb];
+            if ((ch < 'A' or ch > 'Z') and (ch < 'a' or ch > 'z')) return .{ .failed = 4 };
+        }
+
+        var ai: usize = namecount;
+        var afound = false;
+        var ia: usize = 0;
+        while (ia < namecount) : (ia += 1) {
+            if (std.mem.eql(u8, names[ia], fields[0])) {
+                ai = ia;
+                afound = true;
+            }
+        }
+        if (!afound) {
+            if (namecount >= 16) return .{ .failed = 6 };
+            ai = namecount;
+            names[namecount] = fields[0];
+            namecount += 1;
+        }
+
+        var bi: usize = namecount;
+        var bfound = false;
+        var ib: usize = 0;
+        while (ib < namecount) : (ib += 1) {
+            if (std.mem.eql(u8, names[ib], fields[2])) {
+                bi = ib;
+                bfound = true;
+            }
+        }
+        if (!bfound) {
+            if (namecount >= 16) return .{ .failed = 6 };
+            bi = namecount;
+            names[namecount] = fields[2];
+            namecount += 1;
+        }
+
+        if (ai == bi) return .{ .failed = 6 };
+        const dist = std.fmt.parseInt(i64, fields[4], 10) catch return .{ .failed = 5 };
+        if (dist <= 0) return .{ .failed = 5 };
+
+        const lo = @min(ai, bi);
+        const hi = @max(ai, bi);
+        const pairkey = lo * 16 + hi;
+        if (seen[pairkey]) return .{ .failed = 7 };
+        seen[pairkey] = true;
+
+        if (count >= 120) return .{ .failed = 8 };
+        aval[count] = @as(i64, @intCast(lo));
+        bval[count] = @as(i64, @intCast(hi));
+        dval[count] = dist;
+        count += 1;
+    }
+
+    if (count == 0) return .{ .failed = 3 };
+    const expected = namecount * (namecount - 1) / 2;
+    if (count != expected) return .{ .failed = 8 };
+
+    cell(-2);
+    cell(@as(i64, @intCast(namecount)));
+    var out: usize = 0;
+    while (out < count) : (out += 1) {
+        cell(-1);
+        cell(aval[out]);
+        cell(bval[out]);
+        cell(dval[out]);
+    }
+    return .{ .done = @as(i64, @intCast(count + 1)) };
+}

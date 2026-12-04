@@ -1,7 +1,7 @@
 ---
 type: belief
 id: frag-arithmetic-is-host-parity-loud-never-degraded
-provenance: division/modulo arithmetic lane, evolved bitwise lane, 2026-12-04
+provenance: division/modulo arithmetic lane, evolved bitwise lane, evolved signed-literal lane, 2026-12-04
 ts: 2026-12-04
 tags: [aburo, evaluator, arithmetic, division, remainder, failure-evidence]
 ---
@@ -67,6 +67,24 @@ and class-13 rows for shift amounts 64 and -1. Infix `|` is not ambiguous
 in the admitted expression positions because none are pipe-terminated;
 chain/arm pipes live outside expression grammar. A future same-line
 expression-to-chain surface would require a separate Lars ruling.
+
+Evolved the same day by the AoC 2015 Day 9 lane: signed integer literals are
+part of the same host-parity evidence plane. When the expression lexer admits
+a leading minus as part of an integer literal leaf, that minus is sign
+evidence, never a digit. Evaluation therefore scans the digit tail unsigned
+and applies the sign exactly once; reading the minus through the digit recurrence
+is not a permissible approximation because it manufactures a different integer
+(`-1` measured as `-29`) and can convert an ordinary sentinel into a loud
+shift-domain failure downstream. The corrected seam covers literal denotation
+in both plain and binding-aware expression evaluation and the invocation
+literal-int path.
+
+Measured end-to-end in `capabilities/aoc-day9-native/l24_day9_end_to_end_oracle.k`:
+negative capture-write sentinels now carry their written values through the
+factoradic permutation scan, and the statement corpus emits exactly 605 for
+the shortest route and 982 for the longest route with zero evaluation or
+driver failures. Controls measured green after the evaluator change: Day 1
+L14 emitted 186276 and Day 25 emitted 27995004, each with its pinned PASS.
 
 This belief would be wrong if Lars rules a value model with flooring or
 Euclidean division semantics — in which case `/` and `%` either change
