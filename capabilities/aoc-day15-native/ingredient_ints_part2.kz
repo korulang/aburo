@@ -1,0 +1,85 @@
+// Generic host producer fixture for the AoC 2015 Day 15 native lane,
+// part 2. Input mechanics only: read one ingredient-specification line of
+// the statement shape `NAME: capacity C, durability D, flavor F, texture T,
+// calories E`, emit each specification as capacity durability flavor texture
+// calories as signed integer cells in fixed positional order — five cells per
+// row, no tag cells, because signed property values legitimately include
+// negative integers and no out-of-band sentinel exists — and terminate done
+// with the row count. Tuple packing is positional
+// transport representation; teaspoon allocation, property summation, score
+// products, calorie gating, and maximum selection are Aburo program logic,
+// never host logic. Malformed lines fail loudly.
+// Failure classes: 1 open failure, 2 read failure, 3 empty input, 4 malformed
+// specification text.
+
+const std = @import("std");
+
+~pub tor ingredient-ints-part2 { }
+! cell i64
+| done i64
+| failed i64
+
+~proc ingredient-ints-part2|zig {
+    const path = "input/day15-part2.txt";
+    const file = std.fs.cwd().openFile(path, .{}) catch |err| {
+        std.debug.print("ingredient-ints-part2: cannot open {s}: {s}\n", .{ path, @errorName(err) });
+        return .{ .failed = 1 };
+    };
+    defer file.close();
+
+    const content = file.readToEndAlloc(std.heap.page_allocator, std.math.maxInt(usize)) catch |err| {
+        std.debug.print("ingredient-ints-part2: cannot read {s}: {s}\n", .{ path, @errorName(err) });
+        return .{ .failed = 2 };
+    };
+    defer std.heap.page_allocator.free(content);
+
+    const text = std.mem.trim(u8, content, "\r\n");
+    if (text.len == 0) return .{ .failed = 3 };
+
+    var count: i64 = 0;
+    var lines = std.mem.splitScalar(u8, text, '\n');
+    while (lines.next()) |raw_line| {
+        const line = std.mem.trimEnd(u8, raw_line, "\r");
+        if (line.len == 0) continue;
+
+        var fields: [11][]const u8 = undefined;
+        var n: usize = 0;
+        var words = std.mem.tokenizeScalar(u8, line, ' ');
+        while (words.next()) |word| {
+            if (n >= 11) return .{ .failed = 4 };
+            fields[n] = word;
+            n += 1;
+        }
+        if (n != 11) return .{ .failed = 4 };
+        if (!std.mem.eql(u8, fields[1], "capacity")) return .{ .failed = 4 };
+        if (!std.mem.eql(u8, fields[3], "durability")) return .{ .failed = 4 };
+        if (!std.mem.eql(u8, fields[5], "flavor")) return .{ .failed = 4 };
+        if (!std.mem.eql(u8, fields[7], "texture")) return .{ .failed = 4 };
+        if (!std.mem.eql(u8, fields[9], "calories")) return .{ .failed = 4 };
+        if (fields[0].len < 2) return .{ .failed = 4 };
+        if (fields[0][fields[0].len - 1] != ':') return .{ .failed = 4 };
+        for (fields[0][0 .. fields[0].len - 1]) |ch| {
+            if ((ch < 'A' or ch > 'Z') and (ch < 'a' or ch > 'z')) return .{ .failed = 4 };
+        }
+        if (fields[2].len < 2 or fields[2][fields[2].len - 1] != ',') return .{ .failed = 4 };
+        if (fields[4].len < 2 or fields[4][fields[4].len - 1] != ',') return .{ .failed = 4 };
+        if (fields[6].len < 2 or fields[6][fields[6].len - 1] != ',') return .{ .failed = 4 };
+        if (fields[8].len < 2 or fields[8][fields[8].len - 1] != ',') return .{ .failed = 4 };
+
+        const cap = std.fmt.parseInt(i64, fields[2][0 .. fields[2].len - 1], 10) catch return .{ .failed = 4 };
+        const dur = std.fmt.parseInt(i64, fields[4][0 .. fields[4].len - 1], 10) catch return .{ .failed = 4 };
+        const fla = std.fmt.parseInt(i64, fields[6][0 .. fields[6].len - 1], 10) catch return .{ .failed = 4 };
+        const tex = std.fmt.parseInt(i64, fields[8][0 .. fields[8].len - 1], 10) catch return .{ .failed = 4 };
+        const cal = std.fmt.parseInt(i64, fields[10], 10) catch return .{ .failed = 4 };
+
+        cell(cap);
+        cell(dur);
+        cell(fla);
+        cell(tex);
+        cell(cal);
+        count += 1;
+    }
+
+    if (count == 0) return .{ .failed = 3 };
+    return .{ .done = count };
+}
