@@ -1,0 +1,46 @@
+// Generic host producer fixture for the AoC 2015 Day 17 native lane,
+// part 1. Input mechanics only: read one positive decimal container capacity
+// per line and emit each capacity as the tagged integer tuple -1 then\n// capacity in source order. Tuple framing is positional transport only. No
+// subset enumeration, bitmask selection, target comparison, cardinality
+// tracking, counting, or other puzzle logic lives here. Malformed input fails
+// loudly. Failure classes: 1 open failure, 2 read failure, 3 empty input,
+// 4 malformed or nonpositive capacity.
+const std = @import("std");
+
+~pub tor container-ints-part1 { }
+! cell i64
+| done i64
+| failed i64
+
+~proc container-ints-part1|zig {
+    const path = "input/day17-part1.txt";
+    const file = std.fs.cwd().openFile(path, .{}) catch |err| {
+        std.debug.print("container-ints-part1: cannot open {s}: {s}\n", .{ path, @errorName(err) });
+        return .{ .failed = 1 };
+    };
+    defer file.close();
+
+    const content = file.readToEndAlloc(std.heap.page_allocator, std.math.maxInt(usize)) catch |err| {
+        std.debug.print("container-ints-part1: cannot read {s}: {s}\n", .{ path, @errorName(err) });
+        return .{ .failed = 2 };
+    };
+    defer std.heap.page_allocator.free(content);
+
+    const text = std.mem.trim(u8, content, "\r\n");
+    if (text.len == 0) return .{ .failed = 3 };
+
+    var count: i64 = 0;
+    var lines = std.mem.splitScalar(u8, text, '\n');
+    while (lines.next()) |raw_line| {
+        const line = std.mem.trim(u8, raw_line, " \t\r");
+        if (line.len == 0) return .{ .failed = 4 };
+        const capacity = std.fmt.parseInt(i64, line, 10) catch return .{ .failed = 4 };
+        if (capacity <= 0) return .{ .failed = 4 };
+        cell(-1);
+        cell(capacity);
+        count += 1;
+    }
+
+    if (count == 0) return .{ .failed = 3 };
+    return .{ .done = count };
+}
