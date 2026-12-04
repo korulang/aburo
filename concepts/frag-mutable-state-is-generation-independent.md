@@ -45,3 +45,12 @@ per-write staging order scatters one row's fields across consecutive rows
 (measured: count 4 where 2 was true), which is the same class of error as
 reading post-update RHS values would be for capture writes — the block is
 the unit, and nothing inside it may observe its own partial application.
+
+Evolved 2026-12-04 by the AoC 2015 day17 native oracle: insertion field
+ownership is nominal in the target store declaration, never positional in the
+insertion block. The written order of fields inside `insert(store)` is program
+order only; each field name resolves to the declared store slot before unified
+write evidence is carried. Treating the written ordinal as the slot is correct
+only by coincidence when insertion order matches declaration order, and it
+misleads every later indexed-row read of the same generation-independent
+store.

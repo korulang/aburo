@@ -1,6 +1,6 @@
 ---
 artifact: aoc2015-day17-native-blocked-analysis
-status: precisely-blocked-measured-stream-control-plane
+status: resolved-measured-stream-control-plane
 created: 2026-12-04
 lane: .lanes/aoc2015-day17 (branch lane/aoc2015-day17, based on main c5ff9c0)
 ---
@@ -82,3 +82,33 @@ PASS L14-001 native-file-lines-frequency-top-three-print complete no-eval-or-dri
 ```
 
 No compiler, evaluator, driver, or Koru source was edited.
+
+## Resolution measured 2026-12-04
+
+Two separate seams were measured apart. First, the duplicate activationless
+producer dispatch was program-shape evidence, not a driver defect: the final
+loop print continuation was flattened to column zero, where the arm parser
+honestly classifies `|` as a protocol outcome arm (kind 0). Control-owned
+`done` continuations are member arms and must be indented; deeper indentation
+denotes control membership. Indenting the final continuation to the same shape
+as the green day14 control removed the duplicate producer schedule with
+pristine driver/evaluator sources.
+
+Second, with ownership spelled correctly the oracle reached the nested loop
+and printed 0. State evidence isolated the fault to insertion field ownership:
+`cups.liters` read back ordinal-valued data. `merge-write-rows` used the
+insertion field's written ordinal as the store field slot. That is correct
+only when insertion order accidentally matches declaration order (as day14's
+control does); day17 writes `ordinal` before `liters` while the store declares
+`liters` first. The lowering now resolves each insertion field name against
+the target store's declared field rows and carries that declared slot into the
+unified write table.
+
+Measured oracle stdout after the repair:
+
+```text
+4
+PASS L22-001 native-container-bitmask-part1 complete-no-failure
+3
+PASS L22-002 native-container-minimum-part2 complete-no-failure
+```
