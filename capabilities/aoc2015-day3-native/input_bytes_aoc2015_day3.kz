@@ -1,0 +1,301 @@
+// Byte-stream host fixture for the AoC 2015 Day 3 native lane. Target-native
+// because file input and initial effect production are host/resource surfaces
+// in this slice. The fixture owns only cwd file reading, sample-record line
+// framing, selection of one independent sample line per capability, and plain-int
+// byte delivery: every selected direction byte crosses as its byte value
+// (94 `^`, 118 `v`, 60 `<`, or 62 `>`). Newline bytes never cross; they are
+// framing between the independent walks pinned by the Koru reference tests.
+// No direction meaning, coordinate arithmetic, alternating-actor selection,
+// visited-set membership, or puzzle logic lives here.
+//
+// Failure classes: 1 open failure, 2 read/allocation failure, 3 non-input byte,
+// 4 empty or missing selected sample line.
+const std = @import("std");
+
+~pub tor input-bytes-p1-line0 { }
+! byte i64
+| done i64
+| failed i64
+
+~proc input-bytes-p1-line0|zig {
+    const path = "input/part1.txt";
+    const file = std.fs.cwd().openFile(path, .{}) catch |err| {
+        std.debug.print("input-bytes-p1-line0: cannot open {s}: {s}\n", .{ path, @errorName(err) });
+        return .{ .failed = 1 };
+    };
+    defer file.close();
+
+    var count: i64 = 0;
+    var line_index: i64 = 0;
+    var chunk: [4096]u8 = undefined;
+    while (true) {
+        const n = file.read(&chunk) catch |err| {
+            std.debug.print("input-bytes-p1-line0: cannot read {s}: {s}\n", .{ path, @errorName(err) });
+            return .{ .failed = 2 };
+        };
+        if (n == 0) break;
+
+        for (chunk[0..n]) |ch| {
+            if (ch == '\n') {
+                line_index += 1;
+            } else if (ch == '\r') {
+                // CR is half of line-ending framing, never a puzzle move.
+            } else if (ch == 94 or ch == 118 or ch == 60 or ch == 62) {
+                if (line_index == 0) {
+                    byte(ch);
+                    count += 1;
+                }
+            } else {
+                std.debug.print("input-bytes-p1-line0: non-input byte {d} in {s}\n", .{ ch, path });
+                return .{ .failed = 3 };
+            }
+        }
+    }
+
+    if (count == 0) {
+        std.debug.print("input-bytes-p1-line0: empty or missing sample line {d} in {s}\n", .{ line_index, path });
+        return .{ .failed = 4 };
+    }
+
+    return .{ .done = count };
+}
+
+~pub tor input-bytes-p1-line1 { }
+! byte i64
+| done i64
+| failed i64
+
+~proc input-bytes-p1-line1|zig {
+    const path = "input/part1.txt";
+    const file = std.fs.cwd().openFile(path, .{}) catch |err| {
+        std.debug.print("input-bytes-p1-line1: cannot open {s}: {s}\n", .{ path, @errorName(err) });
+        return .{ .failed = 1 };
+    };
+    defer file.close();
+
+    var count: i64 = 0;
+    var line_index: i64 = 0;
+    var chunk: [4096]u8 = undefined;
+    while (true) {
+        const n = file.read(&chunk) catch |err| {
+            std.debug.print("input-bytes-p1-line1: cannot read {s}: {s}\n", .{ path, @errorName(err) });
+            return .{ .failed = 2 };
+        };
+        if (n == 0) break;
+
+        for (chunk[0..n]) |ch| {
+            if (ch == '\n') {
+                line_index += 1;
+            } else if (ch == '\r') {
+                // CR is half of line-ending framing, never a puzzle move.
+            } else if (ch == 94 or ch == 118 or ch == 60 or ch == 62) {
+                if (line_index == 1) {
+                    byte(ch);
+                    count += 1;
+                }
+            } else {
+                std.debug.print("input-bytes-p1-line1: non-input byte {d} in {s}\n", .{ ch, path });
+                return .{ .failed = 3 };
+            }
+        }
+    }
+
+    if (count == 0) {
+        std.debug.print("input-bytes-p1-line1: empty or missing sample line {d} in {s}\n", .{ line_index, path });
+        return .{ .failed = 4 };
+    }
+
+    return .{ .done = count };
+}
+
+~pub tor input-bytes-p1-line2 { }
+! byte i64
+| done i64
+| failed i64
+
+~proc input-bytes-p1-line2|zig {
+    const path = "input/part1.txt";
+    const file = std.fs.cwd().openFile(path, .{}) catch |err| {
+        std.debug.print("input-bytes-p1-line2: cannot open {s}: {s}\n", .{ path, @errorName(err) });
+        return .{ .failed = 1 };
+    };
+    defer file.close();
+
+    var count: i64 = 0;
+    var line_index: i64 = 0;
+    var chunk: [4096]u8 = undefined;
+    while (true) {
+        const n = file.read(&chunk) catch |err| {
+            std.debug.print("input-bytes-p1-line2: cannot read {s}: {s}\n", .{ path, @errorName(err) });
+            return .{ .failed = 2 };
+        };
+        if (n == 0) break;
+
+        for (chunk[0..n]) |ch| {
+            if (ch == '\n') {
+                line_index += 1;
+            } else if (ch == '\r') {
+                // CR is half of line-ending framing, never a puzzle move.
+            } else if (ch == 94 or ch == 118 or ch == 60 or ch == 62) {
+                if (line_index == 2) {
+                    byte(ch);
+                    count += 1;
+                }
+            } else {
+                std.debug.print("input-bytes-p1-line2: non-input byte {d} in {s}\n", .{ ch, path });
+                return .{ .failed = 3 };
+            }
+        }
+    }
+
+    if (count == 0) {
+        std.debug.print("input-bytes-p1-line2: empty or missing sample line {d} in {s}\n", .{ line_index, path });
+        return .{ .failed = 4 };
+    }
+
+    return .{ .done = count };
+}
+
+~pub tor input-bytes-p2-line0 { }
+! byte i64
+| done i64
+| failed i64
+
+~proc input-bytes-p2-line0|zig {
+    const path = "input/part2.txt";
+    const file = std.fs.cwd().openFile(path, .{}) catch |err| {
+        std.debug.print("input-bytes-p2-line0: cannot open {s}: {s}\n", .{ path, @errorName(err) });
+        return .{ .failed = 1 };
+    };
+    defer file.close();
+
+    var count: i64 = 0;
+    var line_index: i64 = 0;
+    var chunk: [4096]u8 = undefined;
+    while (true) {
+        const n = file.read(&chunk) catch |err| {
+            std.debug.print("input-bytes-p2-line0: cannot read {s}: {s}\n", .{ path, @errorName(err) });
+            return .{ .failed = 2 };
+        };
+        if (n == 0) break;
+
+        for (chunk[0..n]) |ch| {
+            if (ch == '\n') {
+                line_index += 1;
+            } else if (ch == '\r') {
+                // CR is half of line-ending framing, never a puzzle move.
+            } else if (ch == 94 or ch == 118 or ch == 60 or ch == 62) {
+                if (line_index == 0) {
+                    byte(ch);
+                    count += 1;
+                }
+            } else {
+                std.debug.print("input-bytes-p2-line0: non-input byte {d} in {s}\n", .{ ch, path });
+                return .{ .failed = 3 };
+            }
+        }
+    }
+
+    if (count == 0) {
+        std.debug.print("input-bytes-p2-line0: empty or missing sample line {d} in {s}\n", .{ line_index, path });
+        return .{ .failed = 4 };
+    }
+
+    return .{ .done = count };
+}
+
+~pub tor input-bytes-p2-line1 { }
+! byte i64
+| done i64
+| failed i64
+
+~proc input-bytes-p2-line1|zig {
+    const path = "input/part2.txt";
+    const file = std.fs.cwd().openFile(path, .{}) catch |err| {
+        std.debug.print("input-bytes-p2-line1: cannot open {s}: {s}\n", .{ path, @errorName(err) });
+        return .{ .failed = 1 };
+    };
+    defer file.close();
+
+    var count: i64 = 0;
+    var line_index: i64 = 0;
+    var chunk: [4096]u8 = undefined;
+    while (true) {
+        const n = file.read(&chunk) catch |err| {
+            std.debug.print("input-bytes-p2-line1: cannot read {s}: {s}\n", .{ path, @errorName(err) });
+            return .{ .failed = 2 };
+        };
+        if (n == 0) break;
+
+        for (chunk[0..n]) |ch| {
+            if (ch == '\n') {
+                line_index += 1;
+            } else if (ch == '\r') {
+                // CR is half of line-ending framing, never a puzzle move.
+            } else if (ch == 94 or ch == 118 or ch == 60 or ch == 62) {
+                if (line_index == 1) {
+                    byte(ch);
+                    count += 1;
+                }
+            } else {
+                std.debug.print("input-bytes-p2-line1: non-input byte {d} in {s}\n", .{ ch, path });
+                return .{ .failed = 3 };
+            }
+        }
+    }
+
+    if (count == 0) {
+        std.debug.print("input-bytes-p2-line1: empty or missing sample line {d} in {s}\n", .{ line_index, path });
+        return .{ .failed = 4 };
+    }
+
+    return .{ .done = count };
+}
+
+~pub tor input-bytes-p2-line2 { }
+! byte i64
+| done i64
+| failed i64
+
+~proc input-bytes-p2-line2|zig {
+    const path = "input/part2.txt";
+    const file = std.fs.cwd().openFile(path, .{}) catch |err| {
+        std.debug.print("input-bytes-p2-line2: cannot open {s}: {s}\n", .{ path, @errorName(err) });
+        return .{ .failed = 1 };
+    };
+    defer file.close();
+
+    var count: i64 = 0;
+    var line_index: i64 = 0;
+    var chunk: [4096]u8 = undefined;
+    while (true) {
+        const n = file.read(&chunk) catch |err| {
+            std.debug.print("input-bytes-p2-line2: cannot read {s}: {s}\n", .{ path, @errorName(err) });
+            return .{ .failed = 2 };
+        };
+        if (n == 0) break;
+
+        for (chunk[0..n]) |ch| {
+            if (ch == '\n') {
+                line_index += 1;
+            } else if (ch == '\r') {
+                // CR is half of line-ending framing, never a puzzle move.
+            } else if (ch == 94 or ch == 118 or ch == 60 or ch == 62) {
+                if (line_index == 2) {
+                    byte(ch);
+                    count += 1;
+                }
+            } else {
+                std.debug.print("input-bytes-p2-line2: non-input byte {d} in {s}\n", .{ ch, path });
+                return .{ .failed = 3 };
+            }
+        }
+    }
+
+    if (count == 0) {
+        std.debug.print("input-bytes-p2-line2: empty or missing sample line {d} in {s}\n", .{ line_index, path });
+        return .{ .failed = 4 };
+    }
+
+    return .{ .done = count };
+}
