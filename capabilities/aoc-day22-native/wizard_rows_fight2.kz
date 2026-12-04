@@ -1,0 +1,70 @@
+// Host producer fixture for the AoC 2015 Day 22 native lane, part 1.
+// Input mechanics only, mirroring the day13 lane's integer-cell transport:
+// read the checked-in reference corpus, validate its transport shape
+// (exactly two newline-terminated lines; each line is two decimal boss
+// stats followed by one or more whitespace-separated exact spell-name
+// tokens), and stream integer cells: boss stats as value + 1000 in line
+// order, spell-token bytes as raw positive byte values, -1 at each spell
+// token start, -2 at each line boundary. Spell recognition, script
+// packing, battle rules, answer formation, and all other puzzle semantics
+// are Aburo program logic, never host logic. Malformed input fails loudly.
+// Failure classes: 1 open failure, 2 read failure, 3 empty input,
+// 4 malformed transport shape, 5 reference-corpus cardinality mismatch,
+// 6 unrecognized spell token spelling.
+
+const std = @import("std");
+
+~pub tor wizard-rows-fight2 { }
+! cell i64
+| done i64
+| failed i64
+
+~proc wizard-rows-fight2|zig {
+    const path = "input/day22-fight2.txt";
+    const file = std.fs.cwd().openFile(path, .{}) catch |err| {
+        std.debug.print("wizard-rows-fight2: cannot open {s}: {s}\n", .{ path, @errorName(err) });
+        return .{ .failed = 1 };
+    };
+    defer file.close();
+
+    const content = file.readToEndAlloc(std.heap.page_allocator, std.math.maxInt(usize)) catch |err| {
+        std.debug.print("wizard-rows-fight2: cannot read {s}: {s}\n", .{ path, @errorName(err) });
+        return .{ .failed = 2 };
+    };
+    defer std.heap.page_allocator.free(content);
+
+    if (content.len == 0) return .{ .failed = 3 };
+    if (content[content.len - 1] != '\n') return .{ .failed = 4 };
+    const text = std.mem.trimEnd(u8, content, "\n");
+    if (text.len == 0) return .{ .failed = 3 };
+
+    var lines: usize = 0;
+    var it = std.mem.splitScalar(u8, text, '\n');
+    while (it.next()) |line| {
+        if (line.len == 0 or line.len > 256) return .{ .failed = 4 };
+        var tok = std.mem.tokenizeScalar(u8, line, ' ');
+        const bh = tok.next() orelse return .{ .failed = 4 };
+        const bd = tok.next() orelse return .{ .failed = 4 };
+        const bhv = std.fmt.parseInt(i64, bh, 10) catch return .{ .failed = 4 };
+        const bdv = std.fmt.parseInt(i64, bd, 10) catch return .{ .failed = 4 };
+        cell(bhv + 1000);
+        cell(bdv + 1000);
+        var spells: usize = 0;
+        while (tok.next()) |t| {
+            const names = [_][]const u8{ "missile", "drain", "shield", "poison", "recharge" };
+            var ok = false;
+            for (names) |nm| {
+                if (std.mem.eql(u8, t, nm)) ok = true;
+            }
+            if (!ok) return .{ .failed = 6 };
+            cell(-1);
+            cell(@as(i64, t[0]));
+            spells += 1;
+        }
+        if (spells == 0) return .{ .failed = 4 };
+        cell(-2);
+        lines += 1;
+    }
+    if (lines != 1) return .{ .failed = 5 };
+    return .{ .done = @as(i64, @intCast(lines)) };
+}
