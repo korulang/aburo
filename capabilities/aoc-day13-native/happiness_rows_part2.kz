@@ -1,0 +1,149 @@
+// Generic host producer fixture for the AoC 2015 Day 13 native lane,
+// part 2. Input mechanics only: read lines of the statement shape
+// `A would gain|lose N happiness units by sitting next to B.`, intern person
+// names dynamically as small integer ids, decimal-decode N, apply the surface
+// gain/lose sign, bias signed deltas by +1000000 for nonnegative cell
+// transport, validate the complete directed pair corpus, and emit one
+// metadata tuple `-2 N` followed by one `-1 A B DELTA` tuple per source row.
+// Name interning, sign decoding, and tuple framing are transport mechanics;
+// packed keys, dense lookup-table construction, circular permutation search,
+// happiness accumulation, max selection, and all other puzzle semantics are
+// Aburo program logic, never host logic. Malformed input fails loudly.
+// Failure classes: 1 open failure, 2 read failure, 3 empty input, 4 malformed
+// line or person-name shape, 5 malformed amount, 6 excess people or self-pair,
+// 7 duplicate directed pair, 8 excess rows or incomplete directed pair set.
+
+const std = @import("std");
+
+~pub tor happiness-rows-part2 { }
+! cell i64
+| done i64
+| failed i64
+
+~proc happiness-rows-part2|zig {
+    const path = "input/day13-part2.txt";
+    const file = std.fs.cwd().openFile(path, .{}) catch |err| {
+        std.debug.print("happiness-rows-part2: cannot open {s}: {s}\n", .{ path, @errorName(err) });
+        return .{ .failed = 1 };
+    };
+    defer file.close();
+
+    const content = file.readToEndAlloc(std.heap.page_allocator, std.math.maxInt(usize)) catch |err| {
+        std.debug.print("happiness-rows-part2: cannot read {s}: {s}\n", .{ path, @errorName(err) });
+        return .{ .failed = 2 };
+    };
+    defer std.heap.page_allocator.free(content);
+
+    const text = std.mem.trim(u8, content, "\r\n");
+    if (text.len == 0) return .{ .failed = 3 };
+
+    var names: [16][]const u8 = undefined;
+    var namecount: usize = 0;
+    var aval: [16]i64 = undefined;
+    var bval: [16]i64 = undefined;
+    var dval: [16]i64 = undefined;
+    var seen = [_]bool{false} ** 256;
+    var count: usize = 0;
+
+    var lines = std.mem.splitScalar(u8, text, '\n');
+    while (lines.next()) |raw_line| {
+        const line = std.mem.trimEnd(u8, raw_line, "\r");
+        if (line.len == 0) return .{ .failed = 4 };
+
+        var fields: [11][]const u8 = undefined;
+        var fieldcount: usize = 0;
+        var words = std.mem.tokenizeScalar(u8, line, ' ');
+        while (words.next()) |word| {
+            if (fieldcount >= 11) return .{ .failed = 4 };
+            fields[fieldcount] = word;
+            fieldcount += 1;
+        }
+        if (fieldcount != 11) return .{ .failed = 4 };
+        if (!std.mem.eql(u8, fields[1], "would")) return .{ .failed = 4 };
+        if (!std.mem.eql(u8, fields[4], "happiness")) return .{ .failed = 4 };
+        if (!std.mem.eql(u8, fields[5], "units")) return .{ .failed = 4 };
+        if (!std.mem.eql(u8, fields[6], "by")) return .{ .failed = 4 };
+        if (!std.mem.eql(u8, fields[7], "sitting")) return .{ .failed = 4 };
+        if (!std.mem.eql(u8, fields[8], "next")) return .{ .failed = 4 };
+        if (!std.mem.eql(u8, fields[9], "to")) return .{ .failed = 4 };
+
+        const gain = std.mem.eql(u8, fields[2], "gain");
+        const lose = std.mem.eql(u8, fields[2], "lose");
+        if (!gain and !lose) return .{ .failed = 4 };
+        if (fields[0].len == 0 or fields[10].len < 2) return .{ .failed = 4 };
+        if (fields[10][fields[10].len - 1] != '.') return .{ .failed = 4 };
+        const bname = fields[10][0 .. fields[10].len - 1];
+
+        var ca: usize = 0;
+        while (ca < fields[0].len) : (ca += 1) {
+            const ch = fields[0][ca];
+            if ((ch < 'A' or ch > 'Z') and (ch < 'a' or ch > 'z')) return .{ .failed = 4 };
+        }
+        var cb: usize = 0;
+        while (cb < bname.len) : (cb += 1) {
+            const ch = bname[cb];
+            if ((ch < 'A' or ch > 'Z') and (ch < 'a' or ch > 'z')) return .{ .failed = 4 };
+        }
+
+        var ai: usize = namecount;
+        var afound = false;
+        var ia: usize = 0;
+        while (ia < namecount) : (ia += 1) {
+            if (std.mem.eql(u8, names[ia], fields[0])) {
+                ai = ia;
+                afound = true;
+            }
+        }
+        if (!afound) {
+            if (namecount >= 16) return .{ .failed = 6 };
+            ai = namecount;
+            names[namecount] = fields[0];
+            namecount += 1;
+        }
+
+        var bi: usize = namecount;
+        var bfound = false;
+        var ib: usize = 0;
+        while (ib < namecount) : (ib += 1) {
+            if (std.mem.eql(u8, names[ib], bname)) {
+                bi = ib;
+                bfound = true;
+            }
+        }
+        if (!bfound) {
+            if (namecount >= 16) return .{ .failed = 6 };
+            bi = namecount;
+            names[namecount] = bname;
+            namecount += 1;
+        }
+
+        if (ai == bi) return .{ .failed = 6 };
+        const amount = std.fmt.parseInt(i64, fields[3], 10) catch return .{ .failed = 5 };
+        if (amount < 0 or amount > 100000) return .{ .failed = 5 };
+        const delta = if (gain) amount else -amount;
+        const pairkey = ai * 16 + bi;
+        if (seen[pairkey]) return .{ .failed = 7 };
+        seen[pairkey] = true;
+
+        if (count >= 16) return .{ .failed = 8 };
+        aval[count] = @as(i64, @intCast(ai));
+        bval[count] = @as(i64, @intCast(bi));
+        dval[count] = delta + 1000000;
+        count += 1;
+    }
+
+    if (count == 0) return .{ .failed = 3 };
+    const expected = namecount * (namecount - 1);
+    if (count != expected) return .{ .failed = 8 };
+
+    cell(-2);
+    cell(@as(i64, @intCast(namecount)));
+    var out: usize = 0;
+    while (out < count) : (out += 1) {
+        cell(-1);
+        cell(aval[out]);
+        cell(bval[out]);
+        cell(dval[out]);
+    }
+    return .{ .done = @as(i64, @intCast(count + 1)) };
+}
