@@ -1,7 +1,7 @@
 ---
 type: belief
 id: frag-arithmetic-is-host-parity-loud-never-degraded
-provenance: division/modulo arithmetic lane, 2026-12-04
+provenance: division/modulo arithmetic lane, evolved bitwise lane, 2026-12-04
 ts: 2026-12-04
 tags: [aburo, evaluator, arithmetic, division, remainder, failure-evidence]
 ---
@@ -43,6 +43,30 @@ left-associativity inside the stratum, both sign pins, and both
 zero-divisor failure pins. Before the lane the same programs measured
 class-2 unresolved evidence at evaluation — the grammar admitted nothing
 after the first operand, so the write path never resolved.
+
+Evolved the same day by the bitwise lane: bit composition and shifts are
+also host-truth representation operations, never degraded arithmetic.
+`&`, `|`, and `^` compose i64 two's-complement bits directly; `<<` is
+bit movement rather than checked multiplication, so bits shifted out are
+gone and `1 << 63` is MIN, never overflow class 7. `>>` is logical right
+shift over the 64-bit representation — implemented as the honest u64
+bitcast because host Zig signed `>>` is arithmetic (`-8 >> 1 == -4`).
+Shift amounts outside `0..63` are not masked modulo the width: they are
+loud failure class 13 before narrowing or execution. Masking would be a
+different operation than written, the same species of silent lie as
+wrapping arithmetic.
+
+Measured end-to-end in
+`capabilities/aoc-day1-native/l03_bitwise_oracle.k`: `12 & 10 == 8`,
+`12 ^ 10 == 6`, `12 | 10 == 14`, `1 << 4 == 16`, `256 >> 4 == 16`,
+`1 << 63 == MIN`, the additive/shift/AND/XOR/OR precedence strata,
+two's-complement negative representation, logical-right evidence
+`9223372036854775804`, the MD5-style rotation composition
+`(x << 7) | (x >> 57) == 8512` for bit pattern `0x8000000000000042`,
+and class-13 rows for shift amounts 64 and -1. Infix `|` is not ambiguous
+in the admitted expression positions because none are pipe-terminated;
+chain/arm pipes live outside expression grammar. A future same-line
+expression-to-chain surface would require a separate Lars ruling.
 
 This belief would be wrong if Lars rules a value model with flooring or
 Euclidean division semantics — in which case `/` and `%` either change

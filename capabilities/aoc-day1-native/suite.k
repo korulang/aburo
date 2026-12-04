@@ -65,6 +65,12 @@ koru/regressions:case(l03 division modulo oracle) {
   "tags": ["aoc-day1-native", "l03", "integer-arithmetic", "division", "modulo", "failure-class-8"]
 }
 
+koru/regressions:case(l03 bitwise oracle) {
+  "file": "l03_bitwise_oracle.k",
+  "category": ["execution", "driver", "lowering", "oracle"],
+  "tags": ["aoc-day1-native", "l03", "integer-arithmetic", "bitwise", "shift", "failure-class-13"]
+}
+
 koru/regressions:case(l04 switch lowering evidence oracle) {
   "file": "l04_switch_lowering_oracle.k",
   "category": ["execution", "driver", "lowering", "oracle"],

@@ -438,10 +438,17 @@ copy-access-segments = capture { count, overflow, arguments, ordinals, starts, e
 // executes (the backend is a safety-checked Debug build — a wrapped
 // intermediate would panic, not evidence). Division is truncating host
 // semantics; division by zero is its own class 8. Operator identities are
-// lane-internal abstract integers: 1 add, 2 sub, 3 mul, 4 div, 5 rem.
+// lane-internal abstract integers: 1 add, 2 sub, 3 mul, 4 div, 5 rem,
+// 6 shl, 7 shr, 8 bitand, 9 bitxor, 10 bitor.
 // Remainder follows the dividend's sign (host @rem, the C-parity choice),
 // so a == (a / b) * b + a % b holds for every nonzero b; a zero divisor
-// is class 8 in either operator, never silent.
+// is class 8 in either operator, never silent. Bitwise operators are i64
+// two's-complement bit operations, not arithmetic overflow surfaces. Shifts
+// admit amounts 0..63 only; every other amount is loud failure class 13
+// before the host shift or narrowing cast executes. `>>` is logical right
+// shift over the 64-bit representation (the u64 bitcast), not Zig signed
+// arithmetic right shift; `<<` is bit movement, so bits shifted out are
+// gone and shifting into the sign bit is representation, never class 7.
 tor arith-add { a: i64, b: i64 } -> { value: i64, fail: i64 }
 arith-add = switch()
 | [b > 0 and a > 9223372036854775807 - b] -> { value: 0, fail: 7 }
@@ -491,6 +498,39 @@ arith-rem = switch()
 | [a == -9223372036854775807 - 1 and b == -1] -> { value: 0, fail: 0 }
 | default -> { value: @rem(a, b), fail: 0 }
 
+// Two's-complement bit composition. Zig measured on the host toolchain:
+// 12 & 10 == 8, 12 ^ 10 == 6, 12 | 10 == 14; signed right shift is
+// arithmetic, while the u64 bitcast right shift is logical. These operators
+// cannot overflow because they do not promise integer arithmetic — they
+// promise bit movement/composition over the representation.
+tor arith-bitand { a: i64, b: i64 } -> { value: i64, fail: i64 }
+arith-bitand -> { value: a & b, fail: 0 }
+
+tor arith-bitxor { a: i64, b: i64 } -> { value: i64, fail: i64 }
+arith-bitxor -> { value: a ^ b, fail: 0 }
+
+tor arith-bitor { a: i64, b: i64 } -> { value: i64, fail: i64 }
+arith-bitor -> { value: a | b, fail: 0 }
+
+// Zig's runtime shift amount type for i64 is u6, so amounts 64 and above
+// cannot even be represented for the host shift; negative amounts are no
+// shift at all. Both are loud class 13 before @intCast executes. Normal
+// Zig `<<` is bit movement (measured: 1 << 63 is MIN), not @shlExact.
+tor arith-shl { a: i64, b: i64 } -> { value: i64, fail: i64 }
+arith-shl = switch()
+| [b < 0 or b >= 64] -> { value: 0, fail: 13 }
+| default -> { value: a << @as(u6, @intCast(b)), fail: 0 }
+
+// Logical right shift over the two's-complement representation. Zig signed
+// `>>` is arithmetic (measured: -8 >> 1 is -4); MD5/circuit bit work needs
+// the zero-filling representation shift, so shift the u64 bitcast and
+// bitcast the result back to i64. This is Zig semantics honestly named,
+// not a simulated width.
+tor arith-shr { a: i64, b: i64 } -> { value: i64, fail: i64 }
+arith-shr = switch()
+| [b < 0 or b >= 64] -> { value: 0, fail: 13 }
+| default -> { value: @as(i64, @bitCast(@as(u64, @bitCast(a)) >> @as(u6, @intCast(b)))), fail: 0 }
+
 tor arith-op { op: i64, a: i64, b: i64 } -> { value: i64, fail: i64 }
 arith-op = if(op == 1)
     | then |> arith-add(a, b): r -> r
@@ -502,7 +542,17 @@ arith-op = if(op == 1)
                 | then |> arith-div(a, b): r -> r
                 | else |> if(op == 5)
                     | then |> arith-rem(a, b): r -> r
-                    | else -> { value: 0, fail: 6 }
+                    | else |> if(op == 6)
+                        | then |> arith-shl(a, b): r -> r
+                        | else |> if(op == 7)
+                            | then |> arith-shr(a, b): r -> r
+                            | else |> if(op == 8)
+                                | then |> arith-bitand(a, b): r -> r
+                                | else |> if(op == 9)
+                                    | then |> arith-bitxor(a, b): r -> r
+                                    | else |> if(op == 10)
+                                        | then |> arith-bitor(a, b): r -> r
+                                        | else -> { value: 0, fail: 6 }
 
 tor set32c { xs: [32]i64, index: i64, value: i64 } -> [32]i64
 set32c = capture { xs, index, value }
@@ -583,7 +633,7 @@ eval-expr = cape(n: row): rc
                                         | else |> if(idxev.value < 0 or idxev.value >= livecount)
                                             | then -> { value: 0, fail: 10 }
                                             | else -> { value: iv, fail: 0 }
-                            | else |> if(lk == 0 and op >= 1 and op <= 5)
+                            | else |> if(lk == 0 and op >= 1 and op <= 10)
                                 | then |> eval-expr(row: leftrow, depth: depth + 1, source, cells, cellbases, seeded, storecounts, staterootcount, staterootkinds, storecapacities, staterootfieldcounts, expropers, exprlefts, exprrights, exprleafkinds, exprleafstarts, exprleafends, exprleafroots, exprleafslots, exprleafindexexprs): lev
                                     |> if(lev.fail != 0)
                                         | then -> { value: 0, lev.fail }
@@ -664,7 +714,7 @@ eval-expr-bound = cape(n: row): rc
                                             | else |> if(idxev.value < 0 or idxev.value >= livecount)
                                                 | then -> { value: 0, fail: 10 }
                                                 | else -> { value: iv, fail: 0 }
-                                | else |> if(lk == 0 and op >= 1 and op <= 5)
+                                | else |> if(lk == 0 and op >= 1 and op <= 10)
                                     | then |> eval-expr-bound(row: leftrow, depth: depth + 1, source, cells, cellbases, seeded, storecounts, staterootcount, staterootkinds, storecapacities, staterootfieldcounts, expropers, exprlefts, exprrights, exprleafkinds, exprleafstarts, exprleafends, exprleafroots, exprleafslots, exprleafindexexprs, bind1start, bind1end, bind1value, bind2start, bind2end, bind2value): lev
                                         |> if(lev.fail != 0)
                                             | then -> { value: 0, lev.fail }

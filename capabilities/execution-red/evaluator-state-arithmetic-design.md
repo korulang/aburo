@@ -372,6 +372,40 @@ the multiplicative stratum with `*`, above `+`/`-`, left-associative
 inside the stratum. By the time lowering rows exist the tree is the
 precedence ruling; the evaluator never knows precedence exists.
 
+**Bitwise operators and shifts, evolved 2026-12-04** (lane:
+`bitwise-operators`, oracle
+`capabilities/aoc-day1-native/l03_bitwise_oracle.k`): `&`, `|`, `^`,
+`<<`, and `>>` join the same i64 evidence plane as bit-representation
+operations, not arithmetic overflow surfaces. `&`, `|`, and `^` compose
+the two's-complement representation directly and cannot overflow. `<<`
+is bit movement: bits shifted out are gone, and shifting into the sign
+bit is representation (`1 << 63` is MIN), never class 7. `>>` is
+**logical** right shift over the 64-bit representation: measured host
+Zig signed `>>` is arithmetic (`-8 >> 1 == -4`), so the evaluator
+bitcasts to u64, shifts, and bitcasts back (`-8` logical-right `1` is
+`9223372036854775804`). This is the unsigned-style bit manipulation MD5
+and logic-circuit shapes need, honestly named as representation
+semantics rather than a simulated narrower width.
+
+Shift amounts are valid exactly in `0..63`. Negative or larger amounts
+are loud failure class 13 before the host shift or narrowing cast
+executes; there is no modulo-64 masking, because a masked amount would
+be a different operation than the one written. Zig's runtime shift
+amount type for i64 is u6, so 64 cannot even represent a valid host
+shift amount; the guard is semantic evidence, not inherited crash
+avoidance.
+
+Precedence strata are traditional bit-manipulation strata, all
+left-associative inside one stratum: multiplicative, additive, shift,
+`&`, `^`, `|`. The tree remains parse-owned evidence; the evaluator
+still never knows precedence exists. Infix `|` has no collision in the
+admitted expression positions of this slice: write RHS expressions end
+at physical end-of-line, index expressions close at `]`, for-bounds at
+`..`/`)`, and guard operands at the comparison/`]`; no expression is
+pipe-terminated. Chain and arm pipes live outside the expression
+grammar. A future same-line expression-to-chain surface would be a new
+Lars-ruling collision, not a latent ambiguity here.
+
 **What the evidence row records**: the failure row's existing columns —
 static node, class, generation — are sufficient. The failing operator and
 operands are recoverable through the static node join into lowering's
@@ -508,8 +542,9 @@ lowering-originated unbound-chain refusal.
 | 10 | store index out of range | indexed access at or above live count |
 | 11 | unseeded state read | read of a root whose seed never evaluated in this record — unresolved evidence, same family posture as class 2 |
 | 12 | iteration budget exhaustion | bounded-iteration or scan work exceeding admitted evidence capacity — the honest loud edge behind L06's budget evidence |
+| 13 | invalid shift amount | shift amount outside 0..63 — negative or too large; no modulo masking, no host trap |
 
-All twelve follow the existing propagation discipline: generation-keyed
+All thirteen follow the existing propagation discipline: generation-keyed
 when inside an activation, item-local stopping, siblings unpoisoned,
 nonmatching arm/control bodies expose no latent failures. Classes 6–11
 inside an update block's read phase additionally suppress the whole

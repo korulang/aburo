@@ -60,8 +60,11 @@ import std/string
 // seeds (`count: 0`) and structured writes (`acc.count: acc.count + 1`).
 // The expression productions are stratified right-recursive chains: `*`,
 // `/`, and `%` share the multiplicative stratum and bind tighter than
-// binary `+`/`-`, parentheses override, unary negative is
-// literal spelling only. The chain shape is parse-owned acceptance evidence;
+// binary `+`/`-`; below additive come `<<`/`>>`, then `&`, then `^`, then
+// `|` (the traditional bit-manipulation strata); parentheses override,
+// unary negative is literal spelling only. Expression positions in this
+// slice are line/delimiter closed, never pipe-terminated, so infix `|` is
+// unambiguous here. The chain shape is parse-owned acceptance evidence;
 // left-associative binary tree shape is projected structurally downstream.
 std/parser:grammar(aburo-line)
 ! value v |> std/parser:match(v)
@@ -129,9 +132,38 @@ std/parser:grammar(aburo-line)
 ! fieldline f |> std/parser:match(f)
     | `[ \t]*` w |> std/parser:sub(exprpath): p |> std/parser:sub(argsep): s |> std/parser:sub(expr): e
 ! expr e |> std/parser:match(e)
-    | term t |> std/parser:sub(exprrest): r
+    | bitxor x |> std/parser:sub(exprrest): r
 ! exprrest r |> std/parser:match(r)
-    | `[ \t]*` w |> std/parser:sub(addop): o |> std/parser:sub(term): t |> std/parser:sub(exprrest): r2
+    | `[ \t]*` w |> std/parser:sub(orop): o |> std/parser:sub(bitxor): x |> std/parser:sub(exprrest): r2
+    | `[ \t]*` w -> w
+! orop o |> std/parser:match(o)
+    | `[|][ \t]*` x -> x
+! bitxor x |> std/parser:match(x)
+    | bitand a |> std/parser:sub(bitxorrest): r
+! bitxorrest r |> std/parser:match(r)
+    | `[ \t]*` w |> std/parser:sub(xorop): o |> std/parser:sub(bitand): a |> std/parser:sub(bitxorrest): r2
+    | `[ \t]*` w -> w
+! xorop o |> std/parser:match(o)
+    | `\^[ \t]*` x -> x
+! bitand a |> std/parser:match(a)
+    | shiftexpr s |> std/parser:sub(bitandrest): r
+! bitandrest r |> std/parser:match(r)
+    | `[ \t]*` w |> std/parser:sub(andop): o |> std/parser:sub(shiftexpr): s |> std/parser:sub(bitandrest): r2
+    | `[ \t]*` w -> w
+! andop o |> std/parser:match(o)
+    | `&[ \t]*` x -> x
+! shiftexpr s |> std/parser:match(s)
+    | addexpr a |> std/parser:sub(shiftrest): r
+! shiftrest r |> std/parser:match(r)
+    | `[ \t]*` w |> std/parser:sub(shiftop): o |> std/parser:sub(addexpr): a |> std/parser:sub(shiftrest): r2
+    | `[ \t]*` w -> w
+! shiftop o |> std/parser:match(o)
+    | `<<[ \t]*` x -> x
+    | `>>[ \t]*` x -> x
+! addexpr a |> std/parser:match(a)
+    | term t |> std/parser:sub(addexprrest): r
+! addexprrest r |> std/parser:match(r)
+    | `[ \t]*` w |> std/parser:sub(addop): o |> std/parser:sub(term): t |> std/parser:sub(addexprrest): r2
     | `[ \t]*` w -> w
 ! addop o |> std/parser:match(o)
     | `[+\-][ \t]*` x -> x
