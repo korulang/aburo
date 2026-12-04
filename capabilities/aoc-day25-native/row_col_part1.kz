@@ -1,0 +1,58 @@
+// Generic host producer fixture for the AoC 2015 Day 25 native lane.
+// Input mechanics only: read exactly one positive decimal integer pair line of
+// the shape `ROW COL`, emit row then col once as integer cells, and terminate
+// done with count 2. Decimal conversion and single-line pair framing are
+// transport mechanics; diagonal indexing, code iteration, modular arithmetic,
+// and all other puzzle semantics are Aburo program logic, never host logic.
+// Malformed input fails loudly. Failure classes: 1 open failure, 2 read
+// failure, 3 empty input, 4 multi-line or malformed pair input, 5 nonpositive
+// or out-of-range integer.
+
+const std = @import("std");
+
+~pub tor row-col-part1 { }
+! cell i64
+| done i64
+| failed i64
+
+~proc row-col-part1|zig {
+    const path = "input/day25-part1.txt";
+    const file = std.fs.cwd().openFile(path, .{}) catch |err| {
+        std.debug.print("row-col-part1: cannot open {s}: {s}\n", .{ path, @errorName(err) });
+        return .{ .failed = 1 };
+    };
+    defer file.close();
+
+    const content = file.readToEndAlloc(std.heap.page_allocator, std.math.maxInt(usize)) catch |err| {
+        std.debug.print("row-col-part1: cannot read {s}: {s}\n", .{ path, @errorName(err) });
+        return .{ .failed = 2 };
+    };
+    defer std.heap.page_allocator.free(content);
+
+    const text = std.mem.trim(u8, content, "\r\n");
+    if (text.len == 0) return .{ .failed = 3 };
+
+    var spaces: usize = 0;
+    var split_at: usize = 0;
+    for (text, 0..) |ch, i| {
+        if (ch == ' ') {
+            spaces += 1;
+            split_at = i;
+        } else if (ch < '0' or ch > '9') {
+            return .{ .failed = 4 };
+        }
+    }
+    if (spaces != 1) return .{ .failed = 4 };
+
+    const row_text = text[0..split_at];
+    const col_text = text[split_at + 1 ..];
+    if (row_text.len == 0 or col_text.len == 0) return .{ .failed = 4 };
+
+    const row = std.fmt.parseInt(i64, row_text, 10) catch return .{ .failed = 5 };
+    const col = std.fmt.parseInt(i64, col_text, 10) catch return .{ .failed = 5 };
+    if (row <= 0 or col <= 0) return .{ .failed = 5 };
+
+    cell(row);
+    cell(col);
+    return .{ .done = 2 };
+}
