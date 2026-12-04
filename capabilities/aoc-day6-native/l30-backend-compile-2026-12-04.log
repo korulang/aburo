@@ -1,0 +1,21 @@
+COMPILE-FAIL rc=1
+/opt/homebrew/Cellar/zig/0.15.2_1/bin/zig build-exe -ODebug --dep ast --dep parser --dep koru_ast=ast --dep koru_errors=errors --dep flow_parser --dep liquid -Mroot=/Users/larsde/src/aburo/.lanes/aoc-day6-wide/capabilities/aoc-day6-native/output_emitted.zig -ODebug --dep errors -Mast=/Users/larsde/src/koru-membrane-substrate/src/ast.zig -ODebug --dep struct_literal --dep ast --dep ast_mangle --dep lexer --dep errors --dep type_registry --dep expression_parser --dep comptime_eval --dep annotation_parser --dep union_collector --dep module_resolver --dep file_types -Mparser=/Users/larsde/src/koru-membrane-substrate/src/parser.zig -ODebug -Merrors=/Users/larsde/src/koru-membrane-substrate/src/errors.zig -ODebug --dep ast --dep lexer --dep errors --dep expression_parser -Mflow_parser=/Users/larsde/src/koru-membrane-substrate/src/flow_parser.zig -ODebug -Mliquid=/Users/larsde/src/koru-membrane-substrate/src/liquid.zig -ODebug --dep liquid -Mstruct_literal=/Users/larsde/src/koru-membrane-substrate/src/struct_literal.zig -ODebug --dep ast -Mast_mangle=/Users/larsde/src/koru-membrane-substrate/src/ast_mangle.zig -ODebug -Mlexer=/Users/larsde/src/koru-membrane-substrate/src/lexer.zig -ODebug --dep ast --dep log -Mtype_registry=/Users/larsde/src/koru-membrane-substrate/src/type_registry.zig -ODebug --dep lexer --dep ast -Mexpression_parser=/Users/larsde/src/koru-membrane-substrate/src/expression_parser.zig -ODebug --dep ast --dep expression_parser -Mcomptime_eval=/Users/larsde/src/koru-membrane-substrate/src/comptime_eval.zig -ODebug -Mannotation_parser=/Users/larsde/src/koru-membrane-substrate/src/annotation_parser.zig -ODebug --dep ast -Munion_collector=/Users/larsde/src/koru-membrane-substrate/src/union_collector.zig -ODebug --dep config --dep log --dep file_types -Mmodule_resolver=/Users/larsde/src/koru-membrane-substrate/src/module_resolver.zig -ODebug -Mfile_types=/Users/larsde/src/koru-membrane-substrate/src/file_types.zig -ODebug -Mlog=/Users/larsde/src/koru-membrane-substrate/src/log.zig -ODebug --dep log -Mconfig=/Users/larsde/src/koru-membrane-substrate/src/config.zig -lc --cache-dir .zig-cache --global-cache-dir /Users/larsde/.cache/zig --name output --zig-lib-dir .zig-cache/koru_lib_overlay/ --listen=-
+
+Build Summary: 0/3 steps succeeded; 1 failed
+install transitive failure
++- install output transitive failure
+   +- compile exe output Debug native 5 errors
+
+error: the following build command failed with exit code 1:
+.zig-cache/o/bbe99a6e2e1f274fe0e18f0c2037db7b/build /opt/homebrew/Cellar/zig/0.15.2_1/bin/zig .zig-cache/koru_lib_overlay /Users/larsde/src/aburo/.lanes/aoc-day6-wide/capabilities/aoc-day6-native .zig-cache /Users/larsde/.cache/zig --seed 0xb33f47f1 -Z47ef2c73e8fdb658 -Doptimize=Debug
+
+
+
+──── diagnostics (5) ────
+output_emitted.zig:5119:207: error: expected type '*const [32]i64', found '[32]i64'
+output_emitted.zig:7215:128: error: expected type '*const [16]i64', found '[16]i64'
+output_emitted.zig:8842:154: error: expected type '*const [64]i64', found '[64]i64'
+output_emitted.zig:14778:394: error: expected type '*const [64]i64', found '[64]i64'
+output_emitted.zig:109561:170: error: expected type '*const [8]i64', found '[8]i64'
+──────────────────────────
+✗ Backend execution failed

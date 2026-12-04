@@ -1,0 +1,65 @@
+✓ Compiled l30_day6_end_to_end_oracle.k → ./backend.zig
+✓ Generated ./backend_output_emitted.zig (1576042 bytes)
+✓ Found 1 compiler requirement(s) for backend
+✓ Generated ./build_backend.zig
+✓ Generated ./build.zig (for backend compilation)
+✓ Found 1 build requirement(s) for output binary
+✓ Generated ./build_output.zig (for output binary)
+Building executable...
+✓ Backend cache hit (skipped zig build)
+[REGISTRY] Creating dispatcher for scope 'aoc-day6-l30-part1'
+[REGISTRY] Found 2 events
+[REGISTRY] Generated 42279 bytes
+[REGISTRY] Creating dispatcher for scope 'aoc-day6-l30-part2'
+[REGISTRY] Found 2 events
+[REGISTRY] Generated 32054 bytes
+✓ Generated output_emitted.zig (15465766 bytes)
+✗ Compilation failed
+Error: install
++- install output
+   +- compile exe output Debug native 5 errors
+  note[koru]: /Users/larsde/src/aburo/.lanes/aoc-day6-wide/src/driver.k:846  | ok manifest |>
+output_emitted.zig:5119:207: error: expected type '*const [32]i64', found '[32]i64'
+        const derived = koru_aburo.koru_contract.derive_event.handler(&.{ .manifest = manifest, .source = source, .capcount = vocab.capcount, .armcount = l.armcount, .armoverflow = l.armoverflow, .armitems = l.armitems, .armkinds = l.armkinds, .armnamestarts = l.namestarts, .armnameends = l.nameends, .nodecount = l.nodecount, .nodeitems = l.nodeitems, .nodearms = l.nodearms, .nodeverbstarts = l.nodeverbstarts, .nodeverbends = l.nodeverbends });
+                                                                                                                                                                                                    ~~~~~~~~~~^~~~~~~~~~~~
+referenced by:
+    flow0: output_emitted.zig:1242:60
+    main: output_emitted.zig:120373:22
+    4 reference(s) hidden; use '-freference-trace=6' to see all references
+  note[koru]: /Users/larsde/src/aburo/.lanes/aoc-day6-wide/src/driver.k:871  | not-found |>
+output_emitted.zig:7215:128: error: expected type '*const [16]i64', found '[16]i64'
+const cp = koru_aburo.koru_parse_api.ctl_second_pass_event.handler(&.{ .source = source, .itemcount = p.itemcount, .itemstarts = p.itemstarts, .seedexprcount = p.exprcount, .seedexproverflow = p.exproverflow, .seedexpropers = p.expropers, .seedexprlefts = p.exprlefts, .seedexprrights = p.exprrights, .seedexprleafkinds = p.exprleafkinds, .seedexprleafstarts = p.exprleafstarts, .seedexprleafends = p.exprleafends });
+                                                                                                                   ~~~~~~~~~~~~^~~~~~~~~~~~~~
+  note[koru]: /Users/larsde/src/aburo/.lanes/aoc-day6-wide/src/driver.k:871  | not-found |>
+output_emitted.zig:8842:154: error: expected type '*const [64]i64', found '[64]i64'
+                const ax = koru_aburo.koru_lowering.append_arg_capture_leaves_event.handler(&.{ .source = source, .argcount = l.argcount, .argvaluekinds = l.argvaluekinds, .argvaluestarts = l.argvaluestarts, .argvalueends = l.argvalueends, .exprcount = l.exprcount, .exproverflow = l.exproverflow, .expropers = l.expropers, .exprlefts = l.exprlefts, .exprrights = l.exprrights, .exprleafkinds = l.exprleafkinds, .exprleafstarts = l.exprleafstarts, .exprleafends = l.exprleafends });
+                                                                                                                                          ~~~~~~~~~~~~~~~^~~~~~~~~~~~~~~~~
+  note[koru]: /Users/larsde/src/aburo/.lanes/aoc-day6-wide/src/driver.k:871  | not-found |>
+output_emitted.zig:14778:394: error: expected type '*const [64]i64', found '[64]i64'
+    const argsproj = koru_aburo.koru_parse_api.project_typed_arguments_event.handler(&.{ .line = line, .linestart = a.linestart, .invocationrow = a.invocationcount, .openpos = (a.openpos), .closepos = a.i, .enabled = closeev, .count = a.argumentcount, .overflow = a.argumentoverflow, .segmentcount = a.argumentfieldsegmentcount, .segmentoverflow = a.argumentfieldsegmentoverflow, .invocations = a.argumentinvocations, .ordinals = a.argumentordinals, .labelstarts = a.argumentlabelstarts, .labelends = a.argumentlabelends, .separatorstarts = a.argumentseparatorstarts, .separatorends = a.argumentseparatorends, .valuekinds = a.argumentvaluekinds, .valuestarts = a.argumentvaluestarts, .valueends = a.argumentvalueends, .referencestarts = a.argumentreferencestarts, .referenceends = a.argumentreferenceends, .commastarts = a.argumentcommastarts, .commaends = a.argumentcommaends, .dotstarts = a.argumentdotstarts, .dotends = a.argumentdotends, .fieldstarts = a.argumentfieldstarts, .fieldends = a.argumentfieldends, .fieldcounts = a.argumentfieldcounts, .segmentarguments = a.argumentfieldsegmentarguments, .segmentordinals = a.argumentfieldsegmentordinals, .segmentstarts = a.argumentfieldsegmentstarts, .segmentends = a.argumentfieldsegmentends });
+                                                                                                                                                                                                                                                                                                                                                                                            ~~~~~~~~~~~~~^~~~~~~~~~~~~~~~~~~~~~~
+  note[koru]: /Users/larsde/src/aburo/.lanes/aoc-day6-wide/src/driver.k:871  | not-found |>
+output_emitted.zig:109561:170: error: expected type '*const [8]i64', found '[8]i64'
+                const derived = koru_aburo.koru_vocabulary.derive_result_event.handler(&.{ .failureclass = done.failureclass, .capcount = done.capcursor, .capnamestarts = done.capnamestarts, .capnameends = done.capnameends, .capfieldbase = done.capfieldbase, .capfieldcounts = done.capfieldcounts, .fieldnamestarts = done.fieldnamestarts, .fieldnameends = done.fieldnameends });
+                                                                                                                                                          ~~~~~~~~~~~~~~~^~~~~~~~~~~~~~~~~~~~
+error: the following command failed with 5 compilation errors:
+/opt/homebrew/Cellar/zig/0.15.2_1/bin/zig build-exe -ODebug --dep ast --dep parser --dep koru_ast=ast --dep koru_errors=errors --dep flow_parser --dep liquid -Mroot=/Users/larsde/src/aburo/.lanes/aoc-day6-wide/capabilities/aoc-day6-native/output_emitted.zig -ODebug --dep errors -Mast=/Users/larsde/src/koru-membrane-substrate/src/ast.zig -ODebug --dep struct_literal --dep ast --dep ast_mangle --dep lexer --dep errors --dep type_registry --dep expression_parser --dep comptime_eval --dep annotation_parser --dep union_collector --dep module_resolver --dep file_types -Mparser=/Users/larsde/src/koru-membrane-substrate/src/parser.zig -ODebug -Merrors=/Users/larsde/src/koru-membrane-substrate/src/errors.zig -ODebug --dep ast --dep lexer --dep errors --dep expression_parser -Mflow_parser=/Users/larsde/src/koru-membrane-substrate/src/flow_parser.zig -ODebug -Mliquid=/Users/larsde/src/koru-membrane-substrate/src/liquid.zig -ODebug --dep liquid -Mstruct_literal=/Users/larsde/src/koru-membrane-substrate/src/struct_literal.zig -ODebug --dep ast -Mast_mangle=/Users/larsde/src/koru-membrane-substrate/src/ast_mangle.zig -ODebug -Mlexer=/Users/larsde/src/koru-membrane-substrate/src/lexer.zig -ODebug --dep ast --dep log -Mtype_registry=/Users/larsde/src/koru-membrane-substrate/src/type_registry.zig -ODebug --dep lexer --dep ast -Mexpression_parser=/Users/larsde/src/koru-membrane-substrate/src/expression_parser.zig -ODebug --dep ast --dep expression_parser -Mcomptime_eval=/Users/larsde/src/koru-membrane-substrate/src/comptime_eval.zig -ODebug -Mannotation_parser=/Users/larsde/src/koru-membrane-substrate/src/annotation_parser.zig -ODebug --dep ast -Munion_collector=/Users/larsde/src/koru-membrane-substrate/src/union_collector.zig -ODebug --dep config --dep log --dep file_types -Mmodule_resolver=/Users/larsde/src/koru-membrane-substrate/src/module_resolver.zig -ODebug -Mfile_types=/Users/larsde/src/koru-membrane-substrate/src/file_types.zig -ODebug -Mlog=/Users/larsde/src/koru-membrane-substrate/src/log.zig -ODebug --dep log -Mconfig=/Users/larsde/src/koru-membrane-substrate/src/config.zig -lc --cache-dir .zig-cache --global-cache-dir /Users/larsde/.cache/zig --name output --zig-lib-dir .zig-cache/koru_lib_overlay/ --listen=-
+
+Build Summary: 0/3 steps succeeded; 1 failed
+install transitive failure
++- install output transitive failure
+   +- compile exe output Debug native 5 errors
+
+error: the following build command failed with exit code 1:
+.zig-cache/o/bbe99a6e2e1f274fe0e18f0c2037db7b/build /opt/homebrew/Cellar/zig/0.15.2_1/bin/zig .zig-cache/koru_lib_overlay /Users/larsde/src/aburo/.lanes/aoc-day6-wide/capabilities/aoc-day6-native .zig-cache /Users/larsde/.cache/zig --seed 0xb33f47f1 -Z47ef2c73e8fdb658 -Doptimize=Debug
+
+
+
+──── diagnostics (5) ────
+output_emitted.zig:5119:207: error: expected type '*const [32]i64', found '[32]i64'
+output_emitted.zig:7215:128: error: expected type '*const [16]i64', found '[16]i64'
+output_emitted.zig:8842:154: error: expected type '*const [64]i64', found '[64]i64'
+output_emitted.zig:14778:394: error: expected type '*const [64]i64', found '[64]i64'
+output_emitted.zig:109561:170: error: expected type '*const [8]i64', found '[8]i64'
+──────────────────────────
+✗ Backend execution failed

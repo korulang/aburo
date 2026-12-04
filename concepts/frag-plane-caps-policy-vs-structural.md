@@ -55,3 +55,16 @@ Plane admission is not downstream completion: the merged Day 11 oracle fits
 the widened plane (driver failure class 7 absent) and then fails later in
 evaluator semantics, which must be reported as a downstream blocker rather
 than read back as expression-capacity evidence.
+
+## Widened planes do not remove backend-emission shape dependence
+
+Stage 4 measurement in the Day 6 compression lane sharpens what “admitted”
+means: a program can fit cells, iterations, and expression rows and still be
+precisely blocked before execution by emitted-Zig pointer/value type errors.
+The same lane reproduced that failure class on the day24 control while L14
+compiled and executed green, so backend emission is shape-dependent rather
+than a uniform widened-plane cost. A capacity proof is therefore three
+separate receipts, never one: representation fits the plane; emitted Zig
+typechecks; produced binary executes the oracle semantics. Day 6 measured
+the first receipt decisively and failed at the second before any semantic
+answer could be claimed.
