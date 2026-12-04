@@ -1403,7 +1403,7 @@ append-control-print = pass64(n: if(controlfail != 0) 1 else 0): cfgo
     |> set64c(xs: failureclasses, index: fr0, value: controlfail): cfc
     |> set64c(xs: failureactivations, index: fr0, value: cfkeyval): cfa
     |> pass64(n: failurecount + cfgo): cfcount
-    |> capture { dispatchcount, dispatchnodes, dispatchcaps, dispatchactivations, dargcount, dargdispatch, dargfieldrows, dargkinds, dargdenotations, dargaccessbasedenotations, dargaccessfieldstarts, dargaccessfieldends, dargaccessfieldcounts, failurecount: cfcount, failurenodes: cfn, failureclasses: cfc, failureactivations: cfa }
+    |> capture { dispatchcount, dispatchnodes, dispatchcaps, dispatchactivations, dargcount, dargdispatch, dargfieldrows, dargkinds, dargdenotations, dargaccessbasedenotations, dargaccessfieldstarts, dargaccessfieldends, dargaccessfieldcounts, failurecount: cfcount, failurenodes: cfn, failureclasses: cfc, failureactivations: cfa, printargbad: 0[i64], printargfail: 0[i64] }
     ! as a |> for(0..64)
         ! each rowu |> pass64(n: @as(i64, @intCast(rowu))): row
             |> cap64(n: row): rc
@@ -1413,43 +1413,65 @@ append-control-print = pass64(n: if(controlfail != 0) 1 else 0): cfgo
             |> at64(t: nodeverbends, i: rc): vend
             |> cap-resolve(source, captext, vstart, vend, c: 0, capcount, capnamestarts, capnameends): caprow
             |> cap8v(n: caprow): caprowclamp
-            |> arg-base-for(ri: row, i: 0, argcount, argnodes): argbase
-            |> cap64(n: argbase): abc
-            |> at64(t: argvaluestarts, i: abc): valstart
-            |> at64(t: argvalueends, i: abc): valend
-            |> at64(t: arglabelstarts, i: abc): labstart
-            |> at64(t: arglabelends, i: abc): labend
-            |> exprrow-span-walk(row: 0, start: valstart, end: valend, exprcount, exprleafkinds, exprleafstarts, exprleafends): exprrow
-            |> eval-expr-bound(row: exprrow, depth: 0, source, cells, cellbases, seeded, storecounts, staterootcount, staterootkinds, storecapacities, staterootfieldcounts, expropers, exprlefts, exprrights, exprleafkinds, exprleafstarts, exprleafends, exprleafroots, exprleafslots, exprleafindexexprs, bind1start: -1, bind1end: -1, bind1value: 0, bind2start: -1, bind2end: -1, bind2value: 0): valuev
+            |> pass64(n: a.dargcount): dargstart
             |> at8(t: capfieldbase, i: caprowclamp): fbase
             |> at8(t: capfieldcounts, i: caprowclamp): fcount
-            |> field-resolve(source, capfieldtext, lstart: labstart, lend: labend, base: fbase, count: fcount, f: 0, fieldnamestarts, fieldnameends): fieldrow
-            |> pass64(n: if(caprow < 0) 1 else 0): capfailraw
-            |> pass64(n: if(capfailraw != 0) 1 else if(fieldrow < 0) 3 else valuev.fail): printfail
+            |> for(0..@as(usize, @intCast(argcount)))
+                ! each ai |> pass64(n: if(@as(i64, @intCast(ai)) == 0) 1 else 0): firstarg
+                    |> arg-hit-at(nodes: argnodes, argcount, index: @as(i64, @intCast(ai)), ri: row): rowhit
+                    |> cap64(n: @as(i64, @intCast(ai))): acur
+                    |> at64(t: argvaluestarts, i: acur): valstart
+                    |> at64(t: argvalueends, i: acur): valend
+                    |> at64(t: arglabelstarts, i: acur): labstart
+                    |> at64(t: arglabelends, i: acur): labend
+                    |> exprrow-span-walk(row: 0, start: valstart, end: valend, exprcount, exprleafkinds, exprleafstarts, exprleafends): exprrow
+                    |> eval-expr-bound(row: exprrow, depth: 0, source, cells, cellbases, seeded, storecounts, staterootcount, staterootkinds, storecapacities, staterootfieldcounts, expropers, exprlefts, exprrights, exprleafkinds, exprleafstarts, exprleafends, exprleafroots, exprleafslots, exprleafindexexprs, bind1start: -1, bind1end: -1, bind1value: 0, bind2start: -1, bind2end: -1, bind2value: 0): valuev
+                    |> field-resolve(source, capfieldtext, lstart: labstart, lend: labend, base: fbase, count: fcount, f: 0, fieldnamestarts, fieldnameends): fieldrow
+                    |> pass64(n: 3): threev
+                    |> pass64(n: if(fieldrow < 0) threev else valuev.fail): onefail
+                    |> pass64(n: if(onefail != 0) 1 else 0): onebadflag
+                    |> pass64(n: rowhit * rowgo * onebadflag): onebad
+                    |> pass64(n: rowhit * rowgo): writefit
+                    |> cap64(n: a.dargcount): da
+                    |> captured {
+                        printargbad: a.printargbad * (1 - firstarg) + onebad,
+                        printargfail: if(firstarg == 1) onefail else if(a.printargbad == 0 and onebad == 1) onefail else a.printargfail,
+                        dargcount: a.dargcount + writefit,
+                        dargdispatch[@as(usize, @intCast(da))]: a.dargdispatch[@as(usize, @intCast(da))] * (1 - writefit) + a.dispatchcount * writefit,
+                        dargfieldrows[@as(usize, @intCast(da))]: a.dargfieldrows[@as(usize, @intCast(da))] * (1 - writefit) + fieldrow * writefit,
+                        dargkinds[@as(usize, @intCast(da))]: a.dargkinds[@as(usize, @intCast(da))] * (1 - writefit) + 1 * writefit,
+                        dargdenotations[@as(usize, @intCast(da))]: a.dargdenotations[@as(usize, @intCast(da))] * (1 - writefit) + valuev.value * writefit,
+                        dargaccessbasedenotations[@as(usize, @intCast(da))]: a.dargaccessbasedenotations[@as(usize, @intCast(da))] * (1 - writefit) + -1 * writefit,
+                        dargaccessfieldstarts[@as(usize, @intCast(da))]: a.dargaccessfieldstarts[@as(usize, @intCast(da))] * (1 - writefit) + -1 * writefit,
+                        dargaccessfieldends[@as(usize, @intCast(da))]: a.dargaccessfieldends[@as(usize, @intCast(da))] * (1 - writefit) + -1 * writefit,
+                        dargaccessfieldcounts[@as(usize, @intCast(da))]: a.dargaccessfieldcounts[@as(usize, @intCast(da))] * (1 - writefit) + 0 * writefit
+                    }
+            |> pass64(n: if(caprow < 0) 1 else if(argcount != 0 and a.printargbad != 0) a.printargfail else 0): printfail
             |> pass64(n: if(printfail == 0) 1 else 0): clean
             |> pass64(n: rowgo * clean): dispfit
             |> pass64(n: if(rowgo == 1 and printfail != 0) 1 else 0): failfit
             |> cap64(n: a.dispatchcount): di
-            |> cap64(n: a.dargcount): da
             |> cap64(n: a.failurecount): fr
             |> captured {
                 dispatchcount: a.dispatchcount + dispfit,
                 dispatchnodes[@as(usize, @intCast(di))]: a.dispatchnodes[@as(usize, @intCast(di))] * (1 - dispfit) + row * dispfit,
                 dispatchcaps[@as(usize, @intCast(di))]: a.dispatchcaps[@as(usize, @intCast(di))] * (1 - dispfit) + caprow * dispfit,
                 dispatchactivations[@as(usize, @intCast(di))]: a.dispatchactivations[@as(usize, @intCast(di))] * (1 - dispfit) + -1 * dispfit,
-                dargcount: a.dargcount + dispfit,
-                dargdispatch[@as(usize, @intCast(da))]: a.dargdispatch[@as(usize, @intCast(da))] * (1 - dispfit) + a.dispatchcount * dispfit,
-                dargfieldrows[@as(usize, @intCast(da))]: a.dargfieldrows[@as(usize, @intCast(da))] * (1 - dispfit) + fieldrow * dispfit,
-                dargkinds[@as(usize, @intCast(da))]: a.dargkinds[@as(usize, @intCast(da))] * (1 - dispfit) + 1 * dispfit,
-                dargdenotations[@as(usize, @intCast(da))]: a.dargdenotations[@as(usize, @intCast(da))] * (1 - dispfit) + valuev.value * dispfit,
-                dargaccessbasedenotations[@as(usize, @intCast(da))]: a.dargaccessbasedenotations[@as(usize, @intCast(da))] * (1 - dispfit) + -1 * dispfit,
-                dargaccessfieldstarts[@as(usize, @intCast(da))]: a.dargaccessfieldstarts[@as(usize, @intCast(da))] * (1 - dispfit) + -1 * dispfit,
-                dargaccessfieldends[@as(usize, @intCast(da))]: a.dargaccessfieldends[@as(usize, @intCast(da))] * (1 - dispfit) + -1 * dispfit,
-                dargaccessfieldcounts[@as(usize, @intCast(da))]: a.dargaccessfieldcounts[@as(usize, @intCast(da))] * (1 - dispfit) + 0 * dispfit,
+                dargcount: if(dispfit == 1) a.dargcount else dargstart,
+                a.dargdispatch,
+                a.dargfieldrows,
+                a.dargkinds,
+                a.dargdenotations,
+                a.dargaccessbasedenotations,
+                a.dargaccessfieldstarts,
+                a.dargaccessfieldends,
+                a.dargaccessfieldcounts,
                 failurecount: a.failurecount + failfit,
                 failurenodes[@as(usize, @intCast(fr))]: a.failurenodes[@as(usize, @intCast(fr))] * (1 - failfit) + row * failfit,
                 failureclasses[@as(usize, @intCast(fr))]: a.failureclasses[@as(usize, @intCast(fr))] * (1 - failfit) + printfail * failfit,
-                failureactivations[@as(usize, @intCast(fr))]: a.failureactivations[@as(usize, @intCast(fr))] * (1 - failfit) + -1 * failfit
+                failureactivations[@as(usize, @intCast(fr))]: a.failureactivations[@as(usize, @intCast(fr))] * (1 - failfit) + -1 * failfit,
+                a.printargbad,
+                a.printargfail
             }
     | captured r -> { r.dispatchcount, r.dispatchnodes, r.dispatchcaps, r.dispatchactivations, r.dargcount, r.dargdispatch, r.dargfieldrows, r.dargkinds, r.dargdenotations, r.dargaccessbasedenotations, r.dargaccessfieldstarts, r.dargaccessfieldends, r.dargaccessfieldcounts, r.failurecount, r.failurenodes, r.failureclasses, r.failureactivations }
 
