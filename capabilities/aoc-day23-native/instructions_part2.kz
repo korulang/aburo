@@ -1,0 +1,104 @@
+// Generic host producer fixture for the AoC 2015 Day 23 native lane,
+// part 2. Input mechanics only: read one instruction per line, intern the
+// mnemonic and register name as small integers, decode the signed decimal
+// offset, and emit one packed integer per instruction in source order.
+// Packing is positional representation over the one integer effect branch:
+// bits 16+ opcode (hlf 0, tpl 1, inc 2, jmp 3, jie 4, jio 5), bit 15 register
+// (a 0, b 1), bits 0..14 offset biased by 256. No fetch, dispatch, jump,
+// register, termination, or other machine logic lives here. Malformed input
+// fails loudly. Failure classes: 1 open failure, 2 read failure, 3 empty
+// input, 4 malformed instruction shape, 5 malformed register, 6 malformed or
+// out-of-range offset.
+const std = @import("std");
+
+~pub tor program-instructions-part2 { }
+! instr i64
+| done i64
+| failed i64
+
+~proc program-instructions-part2|zig {
+    const path = "input/day23-part2.txt";
+    const file = std.fs.cwd().openFile(path, .{}) catch |err| {
+        std.debug.print("program-instructions-part2: cannot open {s}: {s}\n", .{ path, @errorName(err) });
+        return .{ .failed = 1 };
+    };
+    defer file.close();
+
+    const content = file.readToEndAlloc(std.heap.page_allocator, std.math.maxInt(usize)) catch |err| {
+        std.debug.print("program-instructions-part2: cannot read {s}: {s}\n", .{ path, @errorName(err) });
+        return .{ .failed = 2 };
+    };
+    defer std.heap.page_allocator.free(content);
+
+    const text = std.mem.trim(u8, content, "\r\n");
+    if (text.len == 0) return .{ .failed = 3 };
+
+    var count: i64 = 0;
+    var lines = std.mem.splitScalar(u8, text, '\n');
+    while (lines.next()) |raw_line| {
+        const line = std.mem.trimEnd(u8, raw_line, "\r");
+        if (line.len == 0) return .{ .failed = 4 };
+
+        var tokens = std.mem.tokenizeScalar(u8, line, ' ');
+        const mnemonic = tokens.next() orelse return .{ .failed = 4 };
+        const first = tokens.next() orelse return .{ .failed = 4 };
+        const second = tokens.next();
+        if (tokens.next() != null) return .{ .failed = 4 };
+
+        var op: i64 = -1;
+        var reg: i64 = 0;
+        var off: i64 = 0;
+
+        if (std.mem.eql(u8, mnemonic, "hlf")) {
+            op = 0;
+            if (second != null) return .{ .failed = 4 };
+        } else if (std.mem.eql(u8, mnemonic, "tpl")) {
+            op = 1;
+            if (second != null) return .{ .failed = 4 };
+        } else if (std.mem.eql(u8, mnemonic, "inc")) {
+            op = 2;
+            if (second != null) return .{ .failed = 4 };
+        } else if (std.mem.eql(u8, mnemonic, "jmp")) {
+            op = 3;
+            if (second != null) return .{ .failed = 4 };
+            off = std.fmt.parseInt(i64, first, 10) catch return .{ .failed = 6 };
+        } else if (std.mem.eql(u8, mnemonic, "jie")) {
+            op = 4;
+        } else if (std.mem.eql(u8, mnemonic, "jio")) {
+            op = 5;
+        } else {
+            return .{ .failed = 4 };
+        }
+
+        if (op != 3) {
+            if (op == 4 or op == 5) {
+                if (second == null) return .{ .failed = 4 };
+                if (first.len != 2 or first[1] != ',') return .{ .failed = 5 };
+                if (first[0] == 'a') {
+                    reg = 0;
+                } else if (first[0] == 'b') {
+                    reg = 1;
+                } else {
+                    return .{ .failed = 5 };
+                }
+                off = std.fmt.parseInt(i64, second.?, 10) catch return .{ .failed = 6 };
+            } else {
+                if (first.len != 1) return .{ .failed = 5 };
+                if (first[0] == 'a') {
+                    reg = 0;
+                } else if (first[0] == 'b') {
+                    reg = 1;
+                } else {
+                    return .{ .failed = 5 };
+                }
+            }
+        }
+
+        if (off < -256 or off > 255) return .{ .failed = 6 };
+        instr((op << 16) + (reg << 15) + off + 256);
+        count += 1;
+    }
+
+    if (count == 0) return .{ .failed = 3 };
+    return .{ .done = count };
+}

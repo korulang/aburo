@@ -1,0 +1,14 @@
+// Generic print-ab host capability — output sink for the Day 23 part 1
+// oracle. NOT puzzle logic: it owns only exact host-visible `a=<decimal>
+// b=<decimal>` formatting and fd-1 writing. The two integer values arrive as
+// independent capability arguments; no register machine semantics live here.
+const std = @import("std");
+
+~pub tor print-ab { a: i64, b: i64 } -> i64
+
+~proc print-ab|zig {
+    var buf: [80]u8 = undefined;
+    const s = std.fmt.bufPrint(&buf, "a={d} b={d}\n", .{ a, b }) catch unreachable;
+    std.fs.File.stdout().writeAll(s) catch {};
+    return b;
+}
