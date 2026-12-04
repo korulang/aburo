@@ -359,9 +359,18 @@ digit-value-walk = switch()
 | [i < 0 or i >= end] -> acc
 | default |> digit-value-walk(source, end, i: i + 1, acc: acc * 10 + (@as(i64, source[@intCast(i)]) - 48)): r -> r
 
+// Signed integer literal denotation. The expression lexer admits a leading
+// minus as part of the literal leaf; the digit walker itself is unsigned, so
+// the sign is applied exactly once here rather than being read as a digit.
+tor signed-digit-value { source: string, end: i64, i: i64 } -> i64
+signed-digit-value = switch()
+| [i >= 0 and i < end and source[@intCast(i)] == 45] |> digit-value-walk(source, end, i: i + 1, acc: 0): v
+    |> pass64(n: 0 - v): out -> out
+| default |> digit-value-walk(source, end, i, acc: 0): v -> v
+
 tor literal-int { source: string, valkind: i64, start: i64, end: i64 } -> i64
 literal-int = switch()
-| [valkind == 2 and start >= 0] |> digit-value-walk(source, end, i: start, acc: 0): v -> v
+| [valkind == 2 and start >= 0] |> signed-digit-value(source, end, i: start): v -> v
 | default -> -1
 
 tor unres-val { valkind: i64, binddenot: i64 } -> i64
@@ -609,7 +618,7 @@ eval-expr = cape(n: row): rc
         | else |> if(depth > 32)
             | then -> { value: 0, fail: 12 }
             | else |> if(lk == 2)
-                | then |> digit-value-walk(source, end: lend, i: lstart, acc: 0): v
+                | then |> signed-digit-value(source, end: lend, i: lstart): v
                     |> pass64(n: v): vv -> { value: vv, fail: 0 }
                 | else |> if(lk == 3)
                     | then |> capc(n: base + lslot): slotc
@@ -684,7 +693,7 @@ eval-expr-bound = cape(n: row): rc
         | else |> if(depth > 32)
             | then -> { value: 0, fail: 12 }
             | else |> if(lk == 2)
-                | then |> digit-value-walk(source, end: lend, i: lstart, acc: 0): v
+                | then |> signed-digit-value(source, end: lend, i: lstart): v
                     |> pass64(n: v): vv -> { value: vv, fail: 0 }
                 | else |> if(lk == 1)
                     | then |> if(bind1hit == 1)
