@@ -1,0 +1,172 @@
+// Generic host producer fixture for the AoC 2015 Day 7 native lane,
+// part 1. INPUT MECHANICS ONLY: read the checked-in instruction text,
+// intern wire names to dense output-order integer ids, encode instruction
+// text as integer tuples, and deliver evaluator control markers. No operand
+// readiness test, dependency walk, gate evaluation, topological sorting,
+// override arithmetic, or answer selection happens here.
+//
+// Encoding contract: ordinary tuples are a negative tag cell followed by a
+// nonnegative payload cell. Tag 64 initializes dense wire rows in output
+// order. Tags 1..6 load one static gate row (identity, AND, OR, LSHIFT,
+// RSHIFT, NOT); identity covers literal assignment and wire copy because the
+// packed operand still distinguishes those representations. Gate payloads
+// carry the output id in bits 0..8 and the Aburo static-row bit layout in
+// bits 9 upward: op, packed operand a, packed operand b. Even operand values
+// are literal value*2; odd values are wireid*2+1. The singleton negative
+// cell -1024 is an evaluate-control marker. Part 2 additionally uses tuple
+// tag 768 for interned a/b naming metadata, tag 256 for the pre-reset wire-a
+// capture point, tag 128 for one row reset per tuple, and tag 512 for the
+// override point. Aburo owns all readiness/dependency walking, 16-bit gate
+// semantics, capture of the wire-a value, reset/override state writes, and
+// final answer extraction.
+// Failure classes: 1 open failure, 2 read failure, 3 empty input, 4 malformed
+// instruction text, 5 literal out of range, 6 interner allocation failure,
+// 7 too many interned wires for the lane's 360-row representation,
+// 8 required a/b wire missing from the part-2 circuit.
+
+const std = @import("std");
+
+~pub tor gate-ints-part1 { }
+! cell i64
+| done i64
+| failed i64
+
+~proc gate-ints-part1|zig {
+    const path = "input/day07-part1.txt";
+    const file = std.fs.cwd().openFile(path, .{}) catch |err| {
+        std.debug.print("gate-ints-part1: cannot open {s}: {s}\n", .{ path, @errorName(err) });
+        return .{ .failed = 1 };
+    };
+    defer file.close();
+
+    const content = file.readToEndAlloc(std.heap.page_allocator, std.math.maxInt(usize)) catch |err| {
+        std.debug.print("gate-ints-part1: cannot read {s}: {s}\n", .{ path, @errorName(err) });
+        return .{ .failed = 2 };
+    };
+    defer std.heap.page_allocator.free(content);
+
+    const text = std.mem.trim(u8, content, "\r\n");
+    if (text.len == 0) return .{ .failed = 3 };
+
+    var names = std.StringHashMap(i64).init(std.heap.page_allocator);
+    defer names.deinit();
+    var next_id: i64 = 0;
+
+    // First pass: output-order interning only. Every valid wire is defined
+    // exactly once, so this is a naming bijection and makes row index equal
+    // to input definition order without sorting or dependency analysis.
+    var scan_lines = std.mem.splitScalar(u8, text, '\n');
+    while (scan_lines.next()) |raw_line| {
+        const line = std.mem.trimEnd(u8, raw_line, "\r");
+        if (line.len == 0) continue;
+        var outtok: []const u8 = "";
+        var parts = std.mem.tokenizeScalar(u8, line, ' ');
+        var last_count: usize = 0;
+        while (parts.next()) |part| {
+            outtok = part;
+            last_count += 1;
+        }
+        if (last_count < 3) return .{ .failed = 4 };
+        if (names.get(outtok) == null) {
+            if (next_id >= 360) return .{ .failed = 7 };
+            names.put(outtok, next_id) catch return .{ .failed = 6 };
+            next_id += 1;
+        }
+    }
+
+    var ops: [360]i64 = undefined;
+    var pas: [360]i64 = undefined;
+    var pbs: [360]i64 = undefined;
+    var outs: [360]i64 = undefined;
+    var count: usize = 0;
+
+    var lines = std.mem.splitScalar(u8, text, '\n');
+    while (lines.next()) |raw_line| {
+        const line = std.mem.trimEnd(u8, raw_line, "\r");
+        if (line.len == 0) continue;
+        if (count >= 360) return .{ .failed = 7 };
+
+        var toks: [5][]const u8 = undefined;
+        var ntok: usize = 0;
+        var parts = std.mem.tokenizeScalar(u8, line, ' ');
+        while (parts.next()) |part| {
+            if (ntok >= 5) return .{ .failed = 4 };
+            toks[ntok] = part;
+            ntok += 1;
+        }
+
+        var mask: i64 = 0;
+        var atok: []const u8 = "";
+        var btok: []const u8 = "0";
+        var outtok: []const u8 = "";
+        if (ntok == 3 and std.mem.eql(u8, toks[1], "->")) {
+            atok = toks[0];
+            outtok = toks[2];
+            mask = 1;
+        } else if (ntok == 4 and std.mem.eql(u8, toks[0], "NOT") and std.mem.eql(u8, toks[2], "->")) {
+            mask = 6;
+            atok = toks[1];
+            outtok = toks[3];
+        } else if (ntok == 5 and std.mem.eql(u8, toks[3], "->")) {
+            atok = toks[0];
+            btok = toks[2];
+            outtok = toks[4];
+            if (std.mem.eql(u8, toks[1], "AND")) {
+                mask = 2;
+            } else if (std.mem.eql(u8, toks[1], "OR")) {
+                mask = 3;
+            } else if (std.mem.eql(u8, toks[1], "LSHIFT")) {
+                mask = 4;
+            } else if (std.mem.eql(u8, toks[1], "RSHIFT")) {
+                mask = 5;
+            } else {
+                return .{ .failed = 4 };
+            }
+        } else {
+            return .{ .failed = 4 };
+        }
+
+        var pa: i64 = 0;
+        if (std.fmt.parseInt(i64, atok, 10)) |lit| {
+            if (lit < 0 or lit > 65535) return .{ .failed = 5 };
+            pa = lit * 2;
+        } else |_| {
+            const id = names.get(atok) orelse return .{ .failed = 4 };
+            pa = id * 2 + 1;
+        }
+
+        var pb: i64 = 0;
+        if (std.fmt.parseInt(i64, btok, 10)) |lit| {
+            if (lit < 0 or lit > 65535) return .{ .failed = 5 };
+            pb = lit * 2;
+        } else |_| {
+            const id = names.get(btok) orelse return .{ .failed = 4 };
+            pb = id * 2 + 1;
+        }
+
+        const outid = names.get(outtok) orelse return .{ .failed = 4 };
+        ops[count] = mask;
+        pas[count] = pa;
+        pbs[count] = pb;
+        outs[count] = outid;
+        count += 1;
+    }
+
+    if (count == 0) return .{ .failed = 3 };
+
+    // Dense row initialization tuples, one per output-order row.
+    var init: i64 = 0;
+    while (init < @as(i64, @intCast(count))) : (init += 1) {
+        cell(-64);
+        cell(init);
+    }
+
+    var row: usize = 0;
+    while (row < count) : (row += 1) {
+        cell(0 - ops[row]);
+        cell(outs[row] | ((ops[row] - 1) << 9) | (pas[row] << 12) | (pbs[row] << 29));
+    }
+    cell(-1024);
+
+    return .{ .done = @as(i64, @intCast(count)) };
+}
