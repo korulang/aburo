@@ -183,9 +183,15 @@ scan-ok = switch()
 | [@divTrunc(cls, 10) == 1] -> 1
 | default -> 0
 
-tor arm-write-fit { armhit: i64, scanok: i64, next: i64 } -> i64
+// Arm rows are structural ownership evidence, not executable invocation
+// rows. The itemizer has already attached this line as an arm; scanok gates
+// only call/argument projection inside the body. Withholding the arm row for
+// a body the strict invocation slice cannot project leaves the counted row at
+// its zero-initialized kind/spans, which contract derivation then misreads as
+// a column-zero terminal arm.
+tor arm-write-fit { armhit: i64, next: i64 } -> i64
 arm-write-fit = switch()
-| [armhit == 1 and scanok == 1 and next < 32] -> 1
+| [armhit == 1 and next < 32] -> 1
 | default -> 0
 
 // Recursive whitespace/token scanners used by the strict line projection.
@@ -1323,7 +1329,7 @@ parse = aburo/itemizer:itemize(source, mode): items
             |> cap32(n: a.nextarm): armcap
             |> item-hit(a.pos, next: a.nextitem, items.count, start:  items.starts[@as(usize, @intCast(itemcap))]): itemhit
             |> item-hit(a.pos, next: a.nextarm, count: items.armcount, start:  items.armstarts[@as(usize, @intCast(armcap))]): armhit
-            |> arm-write-fit(armhit, scanok: scanokline0, next: a.nextarm): armwrite
+            |> arm-write-fit(armhit, next: a.nextarm): armwrite
             |> captured {
                 linestart: a.pos,
                 pos: a.pos + @as(i64, @intCast(line.len)) + 1,
