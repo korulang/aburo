@@ -71,6 +71,12 @@ koru/regressions:case(l03 bitwise oracle) {
   "tags": ["aoc-day1-native", "l03", "integer-arithmetic", "bitwise", "shift", "failure-class-13"]
 }
 
+koru/regressions:case(l03 u32 wrapping oracle) {
+  "file": "l03_u32_wrapping_oracle.k",
+  "category": ["execution", "driver", "lowering", "oracle"],
+  "tags": ["aoc-day1-native", "l03", "integer-arithmetic", "u32", "wrapping", "modular-reduction", "rotation", "md5", "failure-class-7"]
+}
+
 koru/regressions:case(l04 switch lowering evidence oracle) {
   "file": "l04_switch_lowering_oracle.k",
   "category": ["execution", "driver", "lowering", "oracle"],

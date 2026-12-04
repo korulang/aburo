@@ -406,6 +406,68 @@ pipe-terminated. Chain and arm pipes live outside the expression
 grammar. A future same-line expression-to-chain surface would be a new
 Lars-ruling collision, not a latent ambiguity here.
 
+**u32-width modular arithmetic, evolved 2026-12-04** (lane:
+`u32-wrapping`, oracle
+`capabilities/aoc-day1-native/l03_u32_wrapping_oracle.k`): u32-width
+wrapping arithmetic is a **program-level discipline composed from the
+already-ruled i64 plane operators, not an evaluator semantic**. The
+evaluator gains nothing: no new operators, no width-suffixed spellings, no
+capture/store field width declarations, no narrowing simulation. The
+composition law, pinned by the oracle end-to-end:
+
+- **Modular reduction mod 2^32 is the explicit mask `& 4294967295`.**
+  This is not a fallback for a missing width feature and not a simulated
+  narrower type: it is modular arithmetic written in primitive operations
+  whose meaning is already ruled. Reduction is exact bit composition over
+  the two's-complement representation. Values in the u32 plane are always
+  non-negative i64 in `[0, 2^32)`; sign never enters the width.
+- **Reduction may be deferred across additions within i64 headroom**,
+  because reduction mod 2^32 is a ring homomorphism: masking once after a
+  chain of additions is bit-exactly the step-masked accumulation whenever
+  every unmasked partial sum stays inside i64. Four in-width addends reach
+  at most 2^34 — fifty-nine bits of headroom. The oracle pins once-masked
+  and step-masked evidence agreeing exactly (2515098112 both ways). The
+  headroom analysis is part of the program's honesty: a lane deferring
+  reduction past what i64 can carry has written an overflowing program,
+  and class 7 correctly refuses it.
+- **32-bit left rotation is shift/or/mask composition**:
+  `((x << s) | (x >> (32 - s))) & 4294967295` for `x` in width and `s` in
+  `1..31`. The ruled logical right shift is exactly what rotation needs;
+  bits rotated out of the low 32 rise into bits 32..62 of the i64
+  representation through `<<` (never the sign bit: maximum bit index is
+  31 + 31 = 62) and the final mask discards them. `s == 0` is not an MD5
+  shape and needs no ruling.
+- **Bitwise NOT inside the width is `x ^ 4294967295`** — the complement
+  in exactly the low 32 bits. High bits of an in-width operand are zero,
+  so the XOR cannot manufacture out-of-width bits. The MD5 round-one
+  boolean function `(b & c) | ((b ^ 4294967295) & d)` and its standard
+  optimized form `d ^ (b & (c ^ d))` are pinned agreeing exactly.
+- **The plane did not become wrapping.** Raw i64 overflow remains loud
+  class 7 with no result (oracle U32-006), and — the decisive edge — the
+  product of two full-width u32 operands overflows i64 *before any mask
+  can reduce it* (4294967295² ≈ 1.8e19 > 2^63 − 1), so true mod-2^32
+  multiplication of full-width operands is **not expressible** in this
+  plane (oracle U32-007, class 7). MD5 never multiplies. If a future lane
+  needs width-aware modular multiplication, or any narrowing the program
+  cannot compose within i64 headroom, that is a Lars value-model ruling
+  exactly as the narrowing paragraph below already pins — visible narrow/
+  widen operator identities, never implicit truncation.
+
+Why the rejected alternatives are rejected. Width-suffixed operators or
+width-declared capture/store fields would be **new surface spellings —
+Lars's territory** — buying exactly nothing for MD5: every operation MD5
+performs (addition, rotation, boolean functions) composes inside i64
+headroom with zero evaluator work, and a width declaration would only
+automate the mask the program can already write explicitly. Modular-arithmetic
+builtins would mint evaluator vocabulary for what is already expressible,
+and worse would hide the width discipline inside evaluator magic rather
+than leaving it as inspectable program structure. Silent evaluator-side
+u32 wrapping — making class 7 width-dependent — is rejected for the same
+reason wrapping was rejected at i64: a wrapped value is a lie about
+arithmetic, and an implicit one doubly so. The honest shape is the one
+where the program says exactly what it means: reduce where reduction is
+meant, visibly.
+
 **What the evidence row records**: the failure row's existing columns —
 static node, class, generation — are sufficient. The failing operator and
 operands are recoverable through the static node join into lowering's
