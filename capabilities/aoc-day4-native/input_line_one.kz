@@ -1,0 +1,14 @@
+// Generic one-line host producer fixture — transport machinery, not puzzle
+// logic. Emits exactly one plain-int `line` delivery and terminates `done 900`.
+// Same contract shape as input_lines.kz (two lines) narrowed to a single
+// delivery so a lane can drive exactly one streaming activation.
+const std = @import("std");
+
+~pub tor input-line-one { }
+! line i64
+| done i64
+
+~proc input-line-one|zig {
+    line(501);
+    return .{ .done = 900 };
+}
