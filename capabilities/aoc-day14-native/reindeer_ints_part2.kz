@@ -1,0 +1,81 @@
+// Generic host producer fixture for the AoC 2015 Day 14 native lane,
+// part 2. Input mechanics only: read one reindeer-specification line of
+// the statement shape `NAME can fly N km/s for N seconds, but then must rest
+// for N seconds.`, emit each specification as the negative tuple tag -1
+// followed by speed fly rest as nonnegative integer cells, and terminate done
+// with the tuple count. Tuple packing is positional transport representation;
+// racing, distance, points, maxima, and winner logic are Aburo program logic,
+// never host logic. Malformed lines and nonpositive parameters fail loudly.
+// Failure classes: 1 open failure, 2 read failure, 3 empty input, 4 malformed
+// specification text, 5 nonpositive numeric parameter.
+
+const std = @import("std");
+
+~pub tor reindeer-ints-part2 { }
+! cell i64
+| done i64
+| failed i64
+
+~proc reindeer-ints-part2|zig {
+    const path = "input/day14-part2.txt";
+    const file = std.fs.cwd().openFile(path, .{}) catch |err| {
+        std.debug.print("reindeer-ints-part2: cannot open {s}: {s}\n", .{ path, @errorName(err) });
+        return .{ .failed = 1 };
+    };
+    defer file.close();
+
+    const content = file.readToEndAlloc(std.heap.page_allocator, std.math.maxInt(usize)) catch |err| {
+        std.debug.print("reindeer-ints-part2: cannot read {s}: {s}\n", .{ path, @errorName(err) });
+        return .{ .failed = 2 };
+    };
+    defer std.heap.page_allocator.free(content);
+
+    const text = std.mem.trim(u8, content, "\r\n");
+    if (text.len == 0) return .{ .failed = 3 };
+
+    var count: i64 = 0;
+    var lines = std.mem.splitScalar(u8, text, '\n');
+    while (lines.next()) |raw_line| {
+        const line = std.mem.trimEnd(u8, raw_line, "\r");
+        if (line.len == 0) continue;
+
+        var fields: [15][]const u8 = undefined;
+        var n: usize = 0;
+        var words = std.mem.tokenizeScalar(u8, line, ' ');
+        while (words.next()) |word| {
+            if (n >= 15) return .{ .failed = 4 };
+            fields[n] = word;
+            n += 1;
+        }
+        if (n != 15) return .{ .failed = 4 };
+        if (!std.mem.eql(u8, fields[1], "can")) return .{ .failed = 4 };
+        if (!std.mem.eql(u8, fields[2], "fly")) return .{ .failed = 4 };
+        if (!std.mem.eql(u8, fields[4], "km/s")) return .{ .failed = 4 };
+        if (!std.mem.eql(u8, fields[5], "for")) return .{ .failed = 4 };
+        if (!std.mem.eql(u8, fields[7], "seconds,")) return .{ .failed = 4 };
+        if (!std.mem.eql(u8, fields[8], "but")) return .{ .failed = 4 };
+        if (!std.mem.eql(u8, fields[9], "then")) return .{ .failed = 4 };
+        if (!std.mem.eql(u8, fields[10], "must")) return .{ .failed = 4 };
+        if (!std.mem.eql(u8, fields[11], "rest")) return .{ .failed = 4 };
+        if (!std.mem.eql(u8, fields[12], "for")) return .{ .failed = 4 };
+        if (!std.mem.eql(u8, fields[14], "seconds.")) return .{ .failed = 4 };
+        if (fields[0].len == 0) return .{ .failed = 4 };
+        for (fields[0]) |ch| {
+            if ((ch < 'A' or ch > 'Z') and (ch < 'a' or ch > 'z')) return .{ .failed = 4 };
+        }
+
+        const speed = std.fmt.parseInt(i64, fields[3], 10) catch return .{ .failed = 4 };
+        const fly = std.fmt.parseInt(i64, fields[6], 10) catch return .{ .failed = 4 };
+        const rest = std.fmt.parseInt(i64, fields[13], 10) catch return .{ .failed = 4 };
+        if (speed <= 0 or fly <= 0 or rest <= 0) return .{ .failed = 5 };
+
+        cell(-1);
+        cell(speed);
+        cell(fly);
+        cell(rest);
+        count += 1;
+    }
+
+    if (count == 0) return .{ .failed = 3 };
+    return .{ .done = count };
+}
