@@ -1429,15 +1429,19 @@ append-control-print = pass64(n: if(controlfail != 0) 1 else 0): cfgo
                 ! each ai |> pass64(n: if(@as(i64, @intCast(ai)) == 0) 1 else 0): firstarg
                     |> arg-hit-at(nodes: argnodes, argcount, index: @as(i64, @intCast(ai)), ri: row): rowhit
                     |> cap64(n: @as(i64, @intCast(ai))): acur
+                    |> at64(t: argvaluekinds, i: acur): valkind
                     |> at64(t: argvaluestarts, i: acur): valstart
                     |> at64(t: argvalueends, i: acur): valend
                     |> at64(t: arglabelstarts, i: acur): labstart
                     |> at64(t: arglabelends, i: acur): labend
                     |> exprrow-span-walk(row: 0, start: valstart, end: valend, exprcount, exprleafkinds, exprleafstarts, exprleafends): exprrow
                     |> eval-expr-bound(row: exprrow, depth: 0, source, cells, cellbases, seeded, storecounts, staterootcount, staterootkinds, storecapacities, staterootfieldcounts, expropers, exprlefts, exprrights, exprleafkinds, exprleafstarts, exprleafends, exprleafroots, exprleafslots, exprleafindexexprs, bind1start: -1, bind1end: -1, bind1value: 0, bind2start: -1, bind2end: -1, bind2value: 0): valuev
+                    |> literal-int(source, valkind, start: valstart, end: valend): literalvalue
+                    |> pass64(n: if(valkind == 2) literalvalue else valuev.value): valueout
+                    |> pass64(n: if(valkind == 2) 0 else valuev.fail): valuefail
                     |> field-resolve(source, capfieldtext, lstart: labstart, lend: labend, base: fbase, count: fcount, f: 0, fieldnamestarts, fieldnameends): fieldrow
                     |> pass64(n: 3): threev
-                    |> pass64(n: if(fieldrow < 0) threev else valuev.fail): onefail
+                    |> pass64(n: if(fieldrow < 0) threev else valuefail): onefail
                     |> pass64(n: if(onefail != 0) 1 else 0): onebadflag
                     |> pass64(n: rowhit * rowgo * onebadflag): onebad
                     |> pass64(n: rowhit * rowgo): writefit
@@ -1449,7 +1453,7 @@ append-control-print = pass64(n: if(controlfail != 0) 1 else 0): cfgo
                         dargdispatch[@as(usize, @intCast(da))]: a.dargdispatch[@as(usize, @intCast(da))] * (1 - writefit) + a.dispatchcount * writefit,
                         dargfieldrows[@as(usize, @intCast(da))]: a.dargfieldrows[@as(usize, @intCast(da))] * (1 - writefit) + fieldrow * writefit,
                         dargkinds[@as(usize, @intCast(da))]: a.dargkinds[@as(usize, @intCast(da))] * (1 - writefit) + 1 * writefit,
-                        dargdenotations[@as(usize, @intCast(da))]: a.dargdenotations[@as(usize, @intCast(da))] * (1 - writefit) + valuev.value * writefit,
+                        dargdenotations[@as(usize, @intCast(da))]: a.dargdenotations[@as(usize, @intCast(da))] * (1 - writefit) + valueout * writefit,
                         dargaccessbasedenotations[@as(usize, @intCast(da))]: a.dargaccessbasedenotations[@as(usize, @intCast(da))] * (1 - writefit) + -1 * writefit,
                         dargaccessfieldstarts[@as(usize, @intCast(da))]: a.dargaccessfieldstarts[@as(usize, @intCast(da))] * (1 - writefit) + -1 * writefit,
                         dargaccessfieldends[@as(usize, @intCast(da))]: a.dargaccessfieldends[@as(usize, @intCast(da))] * (1 - writefit) + -1 * writefit,
