@@ -1,0 +1,6 @@
+name: implementation-gap
+kind: inferred
+shape: categorical
+face: in
+membrane: true
+note: evidence showed an accepted surface was only partially implemented, contradicting a belief that the surface already carried its full contract
