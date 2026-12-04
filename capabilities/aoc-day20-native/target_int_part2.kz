@@ -1,0 +1,44 @@
+// Generic host producer fixture for the AoC 2015 Day 20 native lane,
+// part 2. Input mechanics only: read exactly one positive decimal integer
+// line, emit that integer once as a cell, and terminate done with count 1.
+// Decimal conversion and single-line input framing are transport mechanics;
+// divisor sums, elf present multipliers, lazy-elf cutoff, lowest-house search,
+// and all other puzzle semantics are Aburo program logic, never host logic.
+// Malformed input fails loudly. Failure classes: 1 open failure, 2 read
+// failure, 3 empty input, 4 multi-line or nondecimal input, 5 nonpositive or
+// out-of-range target.
+
+const std = @import("std");
+
+~pub tor target-int-part2 { }
+! cell i64
+| done i64
+| failed i64
+
+~proc target-int-part2|zig {
+    const path = "input/day20-part2.txt";
+    const file = std.fs.cwd().openFile(path, .{}) catch |err| {
+        std.debug.print("target-int-part2: cannot open {s}: {s}\n", .{ path, @errorName(err) });
+        return .{ .failed = 1 };
+    };
+    defer file.close();
+
+    const content = file.readToEndAlloc(std.heap.page_allocator, std.math.maxInt(usize)) catch |err| {
+        std.debug.print("target-int-part2: cannot read {s}: {s}\n", .{ path, @errorName(err) });
+        return .{ .failed = 2 };
+    };
+    defer std.heap.page_allocator.free(content);
+
+    const text = std.mem.trim(u8, content, "\r\n");
+    if (text.len == 0) return .{ .failed = 3 };
+    for (text) |ch| {
+        if (ch == '\n' or ch == '\r') return .{ .failed = 4 };
+        if (ch < '0' or ch > '9') return .{ .failed = 4 };
+    }
+
+    const target = std.fmt.parseInt(i64, text, 10) catch return .{ .failed = 5 };
+    if (target <= 0) return .{ .failed = 5 };
+
+    cell(target);
+    return .{ .done = 1 };
+}
