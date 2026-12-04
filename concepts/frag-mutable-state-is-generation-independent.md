@@ -54,3 +54,17 @@ write evidence is carried. Treating the written ordinal as the slot is correct
 only by coincidence when insertion order matches declaration order, and it
 misleads every later indexed-row read of the same generation-independent
 store.
+
+Evolved 2026-12-10 by the multi-field capture seeding lane: boot seeding is
+per-field, all-or-nothing per root. A capture seed is not one value per
+capture — it is one evidence row per declared field (owner, written-order
+ordinal, expression tree), and boot writes each field's value at
+base+ordinal exactly once, before the first scan instance, generationless
+like every other state cell. The first-field-only projection was a slice
+boundary mistaken for semantics: reads of non-first seeds then observed
+zero, which is indistinguishable from a legitimately seeded zero — the worst
+failure shape for generation-independent state, because the lie persists
+across every generation. The all-or-nothing discipline is the same atomicity
+reading as the update block: a half-seeded capture must never be observable,
+so any failed seed expression leaves the root unseeded and dependent reads
+fail loudly rather than accumulating on a partial plane.

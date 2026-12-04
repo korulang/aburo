@@ -49,6 +49,15 @@ cap64 = switch()
 | [n > 63] -> 63
 | default -> n
 
+tor cap128 { n: i64 } -> i64
+cap128 = switch()
+| [n < 0] -> 0
+| [n > 127] -> 127
+| default -> n
+
+tor at128 { t: [128]i64, i: i64 } -> i64
+at128 -> t[@as(usize, @intCast(i))]
+
 tor cap32 { n: i64 } -> i64
 cap32 = switch()
 | [n < 0] -> 0
@@ -586,7 +595,7 @@ armparents-all = neg32j(): z
             |> captured { parents: parents2 }
     | captured r -> r.parents
 
-pub tor lower { source: string, mode: i64 } -> { nodecount: i64, nodeitems: [64]i64, nodearms: [64]i64, nodesteps: [64]i64, nodeverbstarts: [64]i64, nodeverbends: [64]i64, nodecallstarts: [64]i64, nodecallends: [64]i64, nodealiasstarts: [64]i64, nodealiasends: [64]i64, nodebindingkinds: [64]i64, nodepipes: [64]i64, nodeedgefrom: [64]i64, argcount: i64, argnodes: [64]i64, arglabelstarts: [64]i64, arglabelends: [64]i64, argsepstarts: [64]i64, argsepends: [64]i64, argvaluekinds: [64]i64, argvaluestarts: [64]i64, argvalueends: [64]i64, argcommastarts: [64]i64, argcommaends: [64]i64, argresolveinvocations: [64]i64, argresolvearms: [64]i64, argresolvestarts: [64]i64, argresolveends: [64]i64, argfieldstarts: [64]i64, argfieldends: [64]i64, argfieldcounts: [64]i64, argfieldsegmentcount: i64, argfieldsegmentarguments: [64]i64, argfieldsegmentordinals: [64]i64, argfieldsegmentstarts: [64]i64, argfieldsegmentends: [64]i64, argfieldsegmentoverflow: i64, armcount: i64, armitems: [32]i64, armkinds: [32]i64, armcontrolparents: [32]i64, armstarts: [32]i64, armends: [32]i64, kindstarts: [32]i64, kindends: [32]i64, namestarts: [32]i64, nameends: [32]i64, payloadstarts: [32]i64, payloadends: [32]i64, bodystarts: [32]i64, bodyends: [32]i64, armoverflow: i64, refusalcount: i64, nodeoverflow: i64, argoverflow: i64, exproverflow: i64, capcount: i64, capitems: [32]i64, capnamestarts: [32]i64, capnameends: [32]i64, seedcount: i64, seedcaptures: [64]i64, seedordinals: [64]i64, seedfieldstarts: [64]i64, seedfieldends: [64]i64, seedexprs: [64]i64, writecount: i64, writeitems: [64]i64, writeblocks: [64]i64, writeordinals: [64]i64, writepathkinds: [64]i64, writepathstarts: [64]i64, writepathends: [64]i64, writeroots: [64]i64, writerhsexprs: [64]i64, exprcount: i64, expropers: [512]i64, exprlefts: [512]i64, exprrights: [512]i64, exprleafkinds: [512]i64, exprleafstarts: [512]i64, exprleafends: [512]i64, guardcount: i64, guardlinestarts: [32]i64, guardlineends: [32]i64, guardcmpopers: [32]i64, guardlefts: [32]i64, guardrights: [32]i64, guardarms: [32]i64, forcount: i64, foritems: [16]i64, forlinestarts: [16]i64, forlineends: [16]i64, forloexprs: [16]i64, forhiexprs: [16]i64, forblockcount: i64, storecount: i64, storeitems: [16]i64, storenamestarts: [16]i64, storenameends: [16]i64, storecapstarts: [16]i64, storecapends: [16]i64, storefieldcount: i64, storefieldstores: [64]i64, storefieldordinals: [64]i64, storefieldstarts: [64]i64, storefieldends: [64]i64, insertcount: i64, insertitems: [16]i64, insertnamestarts: [16]i64, insertnameends: [16]i64, insertstores: [16]i64, insertfieldcount: i64, insertfieldinserts: [64]i64, insertfieldordinals: [64]i64, insertfieldstarts: [64]i64, insertfieldends: [64]i64, insertfieldexprs: [64]i64, storewritecount: i64, storewriteitems: [64]i64, storewriteblocks: [64]i64, storewriteordinals: [64]i64, storewritepathstarts: [64]i64, storewritepathends: [64]i64, storewriteindexexprs: [64]i64, storewriterhsexprs: [64]i64, storewriteroots: [64]i64 }
+pub tor lower { source: string, mode: i64 } -> { nodecount: i64, nodeitems: [64]i64, nodearms: [64]i64, nodesteps: [64]i64, nodeverbstarts: [64]i64, nodeverbends: [64]i64, nodecallstarts: [64]i64, nodecallends: [64]i64, nodealiasstarts: [64]i64, nodealiasends: [64]i64, nodebindingkinds: [64]i64, nodepipes: [64]i64, nodeedgefrom: [64]i64, argcount: i64, argnodes: [64]i64, arglabelstarts: [64]i64, arglabelends: [64]i64, argsepstarts: [64]i64, argsepends: [64]i64, argvaluekinds: [64]i64, argvaluestarts: [64]i64, argvalueends: [64]i64, argcommastarts: [64]i64, argcommaends: [64]i64, argresolveinvocations: [64]i64, argresolvearms: [64]i64, argresolvestarts: [64]i64, argresolveends: [64]i64, argfieldstarts: [64]i64, argfieldends: [64]i64, argfieldcounts: [64]i64, argfieldsegmentcount: i64, argfieldsegmentarguments: [64]i64, argfieldsegmentordinals: [64]i64, argfieldsegmentstarts: [64]i64, argfieldsegmentends: [64]i64, argfieldsegmentoverflow: i64, armcount: i64, armitems: [32]i64, armkinds: [32]i64, armcontrolparents: [32]i64, armstarts: [32]i64, armends: [32]i64, kindstarts: [32]i64, kindends: [32]i64, namestarts: [32]i64, nameends: [32]i64, payloadstarts: [32]i64, payloadends: [32]i64, bodystarts: [32]i64, bodyends: [32]i64, armoverflow: i64, refusalcount: i64, nodeoverflow: i64, argoverflow: i64, exproverflow: i64, capcount: i64, capitems: [32]i64, capnamestarts: [32]i64, capnameends: [32]i64, seedcount: i64, seedcaptures: [128]i64, seedordinals: [128]i64, seedfieldstarts: [128]i64, seedfieldends: [128]i64, seedexprs: [128]i64, writecount: i64, writeitems: [64]i64, writeblocks: [64]i64, writeordinals: [64]i64, writepathkinds: [64]i64, writepathstarts: [64]i64, writepathends: [64]i64, writeroots: [64]i64, writerhsexprs: [64]i64, exprcount: i64, expropers: [512]i64, exprlefts: [512]i64, exprrights: [512]i64, exprleafkinds: [512]i64, exprleafstarts: [512]i64, exprleafends: [512]i64, guardcount: i64, guardlinestarts: [32]i64, guardlineends: [32]i64, guardcmpopers: [32]i64, guardlefts: [32]i64, guardrights: [32]i64, guardarms: [32]i64, forcount: i64, foritems: [16]i64, forlinestarts: [16]i64, forlineends: [16]i64, forloexprs: [16]i64, forhiexprs: [16]i64, forblockcount: i64, storecount: i64, storeitems: [16]i64, storenamestarts: [16]i64, storenameends: [16]i64, storecapstarts: [16]i64, storecapends: [16]i64, storefieldcount: i64, storefieldstores: [64]i64, storefieldordinals: [64]i64, storefieldstarts: [64]i64, storefieldends: [64]i64, insertcount: i64, insertitems: [16]i64, insertnamestarts: [16]i64, insertnameends: [16]i64, insertstores: [16]i64, insertfieldcount: i64, insertfieldinserts: [64]i64, insertfieldordinals: [64]i64, insertfieldstarts: [64]i64, insertfieldends: [64]i64, insertfieldexprs: [64]i64, storewritecount: i64, storewriteitems: [64]i64, storewriteblocks: [64]i64, storewriteordinals: [64]i64, storewritepathstarts: [64]i64, storewritepathends: [64]i64, storewriteindexexprs: [64]i64, storewriterhsexprs: [64]i64, storewriteroots: [64]i64 }
 
 lower = aburo/parse_api:parse(source, mode): p
     |> zero-lowering(): z
@@ -700,9 +709,10 @@ lower = aburo/parse_api:parse(source, mode): p
 //   program-static introductions with no schedule node (CAPL-004), so the
 //   evaluator seeds them before the instance scan. Node-attached
 //   introductions do not exist in source yet.
-// - Only the FIRST seed field of each capture carries staterootseedexprs;
-//   the evaluator's seed slice evaluates one seed expression per root.
-//   Multi-field capture seeding is evaluator-surface pressure.
+// - staterootseedexprs still carries the ordinal-0 seed row per capture
+//   for the node-attached slice; program-static seeding is owned by the
+//   seedrow* evidence below: every capture seed field's expression tree
+//   row, owner root, and declared ordinal, one row per declared field.
 // - writenodes is -1 for every write row: arm-introduced write blocks have
 //   no owning invocation node. The evaluator derives arm ownership from
 //   lowering scan order internally and executes them per activation
@@ -752,22 +762,22 @@ set32j = capture { xs, index, value }
 
 // Field-slot resolution: the written-order ordinal of the seed field of
 // capture `cap` whose spelling matches fstart..fend exactly, or -1.
-tor fieldslot-walk { source: string, fstart: i64, fend: i64, cap: i64, s: i64, seedcount: i64, seedcaptures: [64]i64, seedordinals: [64]i64, seedfieldstarts: [64]i64, seedfieldends: [64]i64 } -> i64
+tor fieldslot-walk { source: string, fstart: i64, fend: i64, cap: i64, s: i64, seedcount: i64, seedcaptures: [128]i64, seedordinals: [128]i64, seedfieldstarts: [128]i64, seedfieldends: [128]i64 } -> i64
 fieldslot-walk = switch()
-| [s >= seedcount or s >= 64] -> -1
+| [s >= seedcount or s >= 128] -> -1
 | default |> cap64(n: s): sc
-    |> at64(t: seedcaptures, i: sc): owner
-    |> at64(t: seedfieldstarts, i: sc): fs
-    |> at64(t: seedfieldends, i: sc): fe
+    |> at128(t: seedcaptures, i: sc): owner
+    |> at128(t: seedfieldstarts, i: sc): fs
+    |> at128(t: seedfieldends, i: sc): fe
     |> spell-eq(source, astart: fstart, aend: fend, bstart: fs, bend: fe): hit
-    |> at64(t: seedordinals, i: sc): ord
+    |> at128(t: seedordinals, i: sc): ord
     |> if(owner == cap and hit == 1)
         | then -> ord
         | else |> fieldslot-walk(source, fstart, fend, cap, s: s + 1, seedcount, seedcaptures, seedordinals, seedfieldstarts, seedfieldends): r -> r
 
 // Resolve one dotted capture path span to (root, slot). Root segment is the
 // bytes before the first dot, field segment the bytes after it.
-tor path-resolve { source: string, pstart: i64, pend: i64, capcount: i64, capnamestarts: [32]i64, capnameends: [32]i64, seedcount: i64, seedcaptures: [64]i64, seedordinals: [64]i64, seedfieldstarts: [64]i64, seedfieldends: [64]i64 } -> { root: i64, slot: i64 }
+tor path-resolve { source: string, pstart: i64, pend: i64, capcount: i64, capnamestarts: [32]i64, capnameends: [32]i64, seedcount: i64, seedcaptures: [128]i64, seedordinals: [128]i64, seedfieldstarts: [128]i64, seedfieldends: [128]i64 } -> { root: i64, slot: i64 }
 path-resolve = path-dot-walk(source, i: pstart, end: pend): dot
     |> if(dot < 0)
         | then -> { root: -1, slot: -1 }
@@ -808,7 +818,7 @@ count-metadata-spell = switch()
 // namespace and copy their index tree root out of the leaf row's left slot.
 // Dotted store `.count` metadata arrives from parse as an indistinguishable
 // kind-3 dotted leaf and is reclassified here to kind 5 by exact spelling.
-tor leafresolve-all { source: string, exprcount: i64, expropers: [512]i64, exprlefts: [512]i64, exprleafkinds: [512]i64, exprleafstarts: [512]i64, exprleafends: [512]i64, capcount: i64, capnamestarts: [32]i64, capnameends: [32]i64, seedcount: i64, seedcaptures: [64]i64, seedordinals: [64]i64, seedfieldstarts: [64]i64, seedfieldends: [64]i64, storecount: i64, storenamestarts: [16]i64, storenameends: [16]i64, storefieldcount: i64, storefieldstores: [64]i64, storefieldordinals: [64]i64, storefieldstarts: [64]i64, storefieldends: [64]i64 } -> { roots: [512]i64, slots: [512]i64, kinds: [512]i64, indexexprs: [512]i64 }
+tor leafresolve-all { source: string, exprcount: i64, expropers: [512]i64, exprlefts: [512]i64, exprleafkinds: [512]i64, exprleafstarts: [512]i64, exprleafends: [512]i64, capcount: i64, capnamestarts: [32]i64, capnameends: [32]i64, seedcount: i64, seedcaptures: [128]i64, seedordinals: [128]i64, seedfieldstarts: [128]i64, seedfieldends: [128]i64, storecount: i64, storenamestarts: [16]i64, storenameends: [16]i64, storefieldcount: i64, storefieldstores: [64]i64, storefieldordinals: [64]i64, storefieldstarts: [64]i64, storefieldends: [64]i64 } -> { roots: [512]i64, slots: [512]i64, kinds: [512]i64, indexexprs: [512]i64 }
 leafresolve-all = nege(): zr
     |> nege(): zs
     |> nege(): zi
@@ -843,7 +853,7 @@ leafresolve-all = nege(): zr
 
 // Write-path slot walk: every write row's field segment resolves to its
 // written-order slot inside the already-resolved root capture.
-tor writeslot-all { source: string, writecount: i64, writepathstarts: [64]i64, writepathends: [64]i64, writeroots: [64]i64, seedcount: i64, seedcaptures: [64]i64, seedordinals: [64]i64, seedfieldstarts: [64]i64, seedfieldends: [64]i64 } -> [64]i64
+tor writeslot-all { source: string, writecount: i64, writepathstarts: [64]i64, writepathends: [64]i64, writeroots: [64]i64, seedcount: i64, seedcaptures: [128]i64, seedordinals: [128]i64, seedfieldstarts: [128]i64, seedfieldends: [128]i64 } -> [64]i64
 writeslot-all = zero64j(): z0
     |> capture { slots: z0 }
     ! as a |> for(0..64)
@@ -860,14 +870,14 @@ writeslot-all = zero64j(): z0
 
 // Per-capture field counts and first-seed expression rows, in capture row
 // order. seedexprs carries the ordinal-0 seed row's expression tree root.
-tor stateroot-assemble { capcount: i64, seedcount: i64, seedcaptures: [64]i64, seedordinals: [64]i64, seedexprs: [64]i64 } -> { fieldcounts: [32]i64, seedexprrows: [32]i64 }
+tor stateroot-assemble { capcount: i64, seedcount: i64, seedcaptures: [128]i64, seedordinals: [128]i64, seedexprs: [128]i64 } -> { fieldcounts: [32]i64, seedexprrows: [32]i64 }
 stateroot-assemble = zero32j(): zf
     |> neg32j(): n32
     |> capture { fieldcounts: zf, seedexprrows: n32, seen: zf }
-    ! as a |> for(0..64)
+    ! as a |> for(0..128)
         ! each su |> pass64(n: @as(i64, @intCast(su))): s
-            |> at64(t: seedcaptures, i: s): cap
-            |> at64(t: seedexprs, i: s): xpr
+            |> at128(t: seedcaptures, i: s): cap
+            |> at128(t: seedexprs, i: s): xpr
             |> cap32(n: cap): capc
             |> at32(t: a.fieldcounts, i: capc): cur
             |> at32(t: a.seen, i: capc): saw
@@ -1063,7 +1073,7 @@ merge-write-rows = maxwriteblock-walk(i: 0, writecount: capturewritecount, write
             }
     | captured r -> { r.writecount, r.writenodes, r.writeordinals, r.writeroots, r.writepathkinds, r.writepathslots, r.writeindexexprs, r.writerhsexprs, r.writeblocks, r.writeitems, r.writepathstarts }
 
-pub tor lowerexecution { source: string, mode: i64 } -> { staterootcount: i64, staterootnodes: [32]i64, staterootkinds: [32]i64, storecapacities: [32]i64, staterootfieldcounts: [32]i64, staterootseedexprs: [32]i64, exprcount: i64, exproverflow: i64, expropers: [512]i64, exprlefts: [512]i64, exprrights: [512]i64, exprleafkinds: [512]i64, exprleafstarts: [512]i64, exprleafends: [512]i64, exprleafroots: [512]i64, exprleafslots: [512]i64, exprleafindexexprs: [512]i64, writecount: i64, writenodes: [64]i64, writeordinals: [64]i64, writeroots: [64]i64, writepathkinds: [64]i64, writepathslots: [64]i64, writeindexexprs: [64]i64, writerhsexprs: [64]i64, writeblocks: [64]i64, writeitems: [64]i64, writepathstarts: [64]i64 }
+pub tor lowerexecution { source: string, mode: i64 } -> { staterootcount: i64, staterootnodes: [32]i64, staterootkinds: [32]i64, storecapacities: [32]i64, staterootfieldcounts: [32]i64, staterootseedexprs: [32]i64, exprcount: i64, exproverflow: i64, expropers: [512]i64, exprlefts: [512]i64, exprrights: [512]i64, exprleafkinds: [512]i64, exprleafstarts: [512]i64, exprleafends: [512]i64, exprleafroots: [512]i64, exprleafslots: [512]i64, exprleafindexexprs: [512]i64, writecount: i64, writenodes: [64]i64, writeordinals: [64]i64, writeroots: [64]i64, writepathkinds: [64]i64, writepathslots: [64]i64, writeindexexprs: [64]i64, writerhsexprs: [64]i64, writeblocks: [64]i64, writeitems: [64]i64, writepathstarts: [64]i64, seedrowcount: i64, seedrowcaptures: [128]i64, seedrowordinals: [128]i64, seedrowexprs: [128]i64 }
 lowerexecution = lower(source, mode): l
     |> append-arg-capture-leaves(source, l.argcount, l.argvaluekinds, l.argvaluestarts, l.argvalueends, l.exprcount, l.exproverflow, l.expropers, l.exprlefts, l.exprrights, l.exprleafkinds, l.exprleafstarts, l.exprleafends): ax
     |> leafresolve-all(source, ax.exprcount, ax.expropers, ax.exprlefts, ax.exprleafkinds, ax.exprleafstarts, ax.exprleafends, l.capcount, l.capnamestarts, l.capnameends, l.seedcount, l.seedcaptures, l.seedordinals, l.seedfieldstarts, l.seedfieldends, l.storecount, l.storenamestarts, l.storenameends, l.storefieldcount, l.storefieldstores, l.storefieldordinals, l.storefieldstarts, l.storefieldends): leaves
@@ -1071,4 +1081,4 @@ lowerexecution = lower(source, mode): l
     |> merge-write-rows(source, l.capcount, capturewritecount: l.writecount, capturewriteordinals: l.writeordinals, capturewriteroots: l.writeroots, capturewritepathstarts: l.writepathstarts, capturewritepathslots: wslots, capturewriterhsexprs: l.writerhsexprs, capturewriteblocks: l.writeblocks, l.insertcount, l.insertfieldcount, l.insertfieldinserts, l.insertfieldordinals, l.insertfieldstarts, l.insertfieldends, l.insertfieldexprs, l.insertstores, l.storewritecount, l.storewriteordinals, l.storewriteroots, l.storewritepathstarts, l.storewritepathends, l.storewriteindexexprs, l.storewriterhsexprs, l.storewriteblocks, l.storefieldcount, l.storefieldstores, l.storefieldordinals, l.storefieldstarts, l.storefieldends, capturewriteitems: l.writeitems, l.insertitems, l.storewriteitems): mw
     |> stateroot-assemble(l.capcount, l.seedcount, l.seedcaptures, l.seedordinals, l.seedexprs): roots
     |> store-root-overlay(source, l.capcount, capfieldcounts: roots.fieldcounts, capseedexprs: roots.seedexprrows, l.storecount, l.storecapstarts, l.storecapends, l.storefieldcount, l.storefieldstores): sr
-    |> pass64(n: sr.staterootcount): rootcount -> { staterootcount: rootcount, sr.staterootnodes, sr.staterootkinds, sr.storecapacities, sr.staterootfieldcounts, sr.staterootseedexprs, ax.exprcount, ax.exproverflow, ax.expropers, ax.exprlefts, ax.exprrights, exprleafkinds: leaves.kinds, ax.exprleafstarts, ax.exprleafends, exprleafroots: leaves.roots, exprleafslots: leaves.slots, exprleafindexexprs: leaves.indexexprs, mw.writecount, mw.writenodes, mw.writeordinals, mw.writeroots, mw.writepathkinds, mw.writepathslots, mw.writeindexexprs, mw.writerhsexprs, mw.writeblocks, mw.writeitems, mw.writepathstarts }
+    |> pass64(n: sr.staterootcount): rootcount -> { staterootcount: rootcount, sr.staterootnodes, sr.staterootkinds, sr.storecapacities, sr.staterootfieldcounts, sr.staterootseedexprs, ax.exprcount, ax.exproverflow, ax.expropers, ax.exprlefts, ax.exprrights, exprleafkinds: leaves.kinds, ax.exprleafstarts, ax.exprleafends, exprleafroots: leaves.roots, exprleafslots: leaves.slots, exprleafindexexprs: leaves.indexexprs, mw.writecount, mw.writenodes, mw.writeordinals, mw.writeroots, mw.writepathkinds, mw.writepathslots, mw.writeindexexprs, mw.writerhsexprs, mw.writeblocks, mw.writeitems, mw.writepathstarts, seedrowcount: l.seedcount, seedrowcaptures: l.seedcaptures, seedrowordinals: l.seedordinals, seedrowexprs: l.seedexprs }
