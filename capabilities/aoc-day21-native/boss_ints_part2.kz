@@ -1,0 +1,62 @@
+// Generic host producer fixture for the AoC 2015 Day 21 native lane,
+// part 2. Input mechanics only: read exactly one positive decimal integer
+// triple line of the shape `BH BD BA`, emit hit points, damage, and armor once
+// as integer cells in that order, and terminate done with count 3. Decimal
+// conversion and single-line triple framing are transport mechanics; shop
+// tables, equipment enumeration, battle arithmetic, min/max scans, and all
+// other puzzle semantics are Aburo program logic, never host logic. Malformed
+// input fails loudly. Failure classes: 1 open failure, 2 read failure, 3 empty
+// input, 4 malformed triple text, 5 nonpositive or out-of-range integer.
+
+const std = @import("std");
+
+~pub tor boss-ints-part2 { }
+! cell i64
+| done i64
+| failed i64
+
+~proc boss-ints-part2|zig {
+    const path = "input/day21-part2.txt";
+    const file = std.fs.cwd().openFile(path, .{}) catch |err| {
+        std.debug.print("boss-ints-part2: cannot open {s}: {s}\n", .{ path, @errorName(err) });
+        return .{ .failed = 1 };
+    };
+    defer file.close();
+
+    const content = file.readToEndAlloc(std.heap.page_allocator, std.math.maxInt(usize)) catch |err| {
+        std.debug.print("boss-ints-part2: cannot read {s}: {s}\n", .{ path, @errorName(err) });
+        return .{ .failed = 2 };
+    };
+    defer std.heap.page_allocator.free(content);
+
+    const text = std.mem.trim(u8, content, "\r\n");
+    if (text.len == 0) return .{ .failed = 3 };
+
+    var spaces: usize = 0;
+    var first_at: usize = 0;
+    var second_at: usize = 0;
+    for (text, 0..) |ch, i| {
+        if (ch == ' ') {
+            if (spaces == 0) first_at = i else second_at = i;
+            spaces += 1;
+        } else if (ch < '0' or ch > '9') {
+            return .{ .failed = 4 };
+        }
+    }
+    if (spaces != 2) return .{ .failed = 4 };
+
+    const bh_text = text[0..first_at];
+    const bd_text = text[first_at + 1 .. second_at];
+    const ba_text = text[second_at + 1 ..];
+    if (bh_text.len == 0 or bd_text.len == 0 or ba_text.len == 0) return .{ .failed = 4 };
+
+    const bh = std.fmt.parseInt(i64, bh_text, 10) catch return .{ .failed = 5 };
+    const bd = std.fmt.parseInt(i64, bd_text, 10) catch return .{ .failed = 5 };
+    const ba = std.fmt.parseInt(i64, ba_text, 10) catch return .{ .failed = 5 };
+    if (bh <= 0 or bd <= 0 or ba <= 0) return .{ .failed = 5 };
+
+    cell(bh);
+    cell(bd);
+    cell(ba);
+    return .{ .done = 3 };
+}
