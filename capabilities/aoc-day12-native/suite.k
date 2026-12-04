@@ -14,3 +14,9 @@ koru/regressions:case(aoc2015 day12 part1 native oracle) {
   "category": ["execution", "driver", "host-output", "oracle"],
   "tags": ["aoc2015-day12-native", "byte-stream", "integer-scan", "line-framing", "print-int", "end-to-end"]
 }
+
+koru/regressions:case(aoc2015 day12 part2 native oracle) {
+  "file": "l28_day12_part2_oracle.k",
+  "category": ["execution", "driver", "host-output", "oracle"],
+  "tags": ["aoc2015-day12-native", "byte-stream", "structural-json", "object-red-exclusion", "store-stack", "print-int", "end-to-end"]
+}
