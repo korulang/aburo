@@ -1,0 +1,49 @@
+// Generic host producer fixture for the AoC 2015 Day 24 native lane,
+// part 2. Input mechanics only: read one positive decimal package weight
+// per line and emit each weight as one untagged integer cell in source
+// order — one cell per row, no tag cells, because every row is exactly one
+// positive weight and the done-count terminates the stream, so no sentinel
+// or framing is needed. Positional emission is transport representation
+// only. No group targeting, subset enumeration, bitmask selection,
+// cardinality tracking, quantum-entanglement products, or other puzzle
+// logic lives here. Malformed input fails loudly.
+// Failure classes: 1 open failure, 2 read failure, 3 empty input,
+// 4 malformed or nonpositive weight.
+const std = @import("std");
+
+~pub tor package-ints-part2 { }
+! cell i64
+| done i64
+| failed i64
+
+~proc package-ints-part2|zig {
+    const path = "input/day24-part2.txt";
+    const file = std.fs.cwd().openFile(path, .{}) catch |err| {
+        std.debug.print("package-ints-part2: cannot open {s}: {s}\n", .{ path, @errorName(err) });
+        return .{ .failed = 1 };
+    };
+    defer file.close();
+
+    const content = file.readToEndAlloc(std.heap.page_allocator, std.math.maxInt(usize)) catch |err| {
+        std.debug.print("package-ints-part2: cannot read {s}: {s}\n", .{ path, @errorName(err) });
+        return .{ .failed = 2 };
+    };
+    defer std.heap.page_allocator.free(content);
+
+    const text = std.mem.trim(u8, content, "\r\n");
+    if (text.len == 0) return .{ .failed = 3 };
+
+    var count: i64 = 0;
+    var lines = std.mem.splitScalar(u8, text, '\n');
+    while (lines.next()) |raw_line| {
+        const line = std.mem.trim(u8, raw_line, " \t\r");
+        if (line.len == 0) return .{ .failed = 4 };
+        const weight = std.fmt.parseInt(i64, line, 10) catch return .{ .failed = 4 };
+        if (weight <= 0) return .{ .failed = 4 };
+        cell(weight);
+        count += 1;
+    }
+
+    if (count == 0) return .{ .failed = 3 };
+    return .{ .done = count };
+}
