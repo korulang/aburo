@@ -1,0 +1,127 @@
+// Generic host producer fixture for the AoC 2015 Day 16 native lane,
+// part 1. Input mechanics only: read lines of the statement shape
+// `Sue N: compound: V, ...`, intern compound names as small integer ids,
+// decimal-decode N and V, and emit each Sue as one fixed-width tagged integer
+// tuple: -1, N, then exactly three compound/value pairs. Compound ids are
+// children 1, cats 2, samoyeds 3, pomeranians 4, akitas 5, vizslas 6,
+// goldfish 7, trees 8, cars 9, perfumes 10; an absent slot is id 11 with
+// value 0. Tuple packing is positional transport representation only. Tape
+// values, comparison rules, matching, winner selection, and all other puzzle
+// semantics are Aburo program logic, never host logic. Malformed input fails
+// loudly. Failure classes: 1 open failure, 2 read failure, 3 empty input,
+// 4 malformed Sue line shape, 5 malformed Sue number, 6 unknown compound,
+// 7 malformed or negative value.
+const std = @import("std");
+
+~pub tor sue-ints-part1 { }
+! cell i64
+| done i64
+| failed i64
+
+~proc sue-ints-part1|zig {
+    const path = "input/day16-part1.txt";
+    const file = std.fs.cwd().openFile(path, .{}) catch |err| {
+        std.debug.print("sue-ints-part1: cannot open {s}: {s}\n", .{ path, @errorName(err) });
+        return .{ .failed = 1 };
+    };
+    defer file.close();
+
+    const content = file.readToEndAlloc(std.heap.page_allocator, std.math.maxInt(usize)) catch |err| {
+        std.debug.print("sue-ints-part1: cannot read {s}: {s}\n", .{ path, @errorName(err) });
+        return .{ .failed = 2 };
+    };
+    defer std.heap.page_allocator.free(content);
+
+    const text = std.mem.trim(u8, content, "\r\n");
+    if (text.len == 0) return .{ .failed = 3 };
+
+    var count: i64 = 0;
+    var lines = std.mem.splitScalar(u8, text, '\n');
+    while (lines.next()) |raw_line| {
+        const line = std.mem.trimEnd(u8, raw_line, "\r");
+        if (line.len == 0) return .{ .failed = 4 };
+
+        var fields: [8][]const u8 = undefined;
+        var n: usize = 0;
+        var words = std.mem.tokenizeScalar(u8, line, ' ');
+        while (words.next()) |word| {
+            if (n >= 8) return .{ .failed = 4 };
+            fields[n] = word;
+            n += 1;
+        }
+        if (n < 4 or n % 2 != 0) return .{ .failed = 4 };
+        if (!std.mem.eql(u8, fields[0], "Sue")) return .{ .failed = 4 };
+
+        const numtok = fields[1];
+        if (numtok.len < 2 or numtok[numtok.len - 1] != ':') return .{ .failed = 5 };
+        const sue = std.fmt.parseInt(i64, numtok[0 .. numtok.len - 1], 10) catch return .{ .failed = 5 };
+        if (sue <= 0 or sue > 4095) return .{ .failed = 5 };
+
+        const measurements = (n - 2) / 2;
+        if (measurements < 1 or measurements > 3) return .{ .failed = 4 };
+        var ids = [3]i64{ 11, 11, 11 };
+        var vals = [3]i64{ 0, 0, 0 };
+
+        var mi: usize = 0;
+        while (mi < measurements) : (mi += 1) {
+            const nametok = fields[2 + mi * 2];
+            const valtok = fields[3 + mi * 2];
+            if (nametok.len < 2 or nametok[nametok.len - 1] != ':') return .{ .failed = 4 };
+            const name = nametok[0 .. nametok.len - 1];
+
+            var vtext = valtok;
+            if (mi + 1 < measurements) {
+                if (vtext.len < 2 or vtext[vtext.len - 1] != ',') return .{ .failed = 4 };
+                vtext = vtext[0 .. vtext.len - 1];
+            } else {
+                if (vtext.len == 0 or vtext[vtext.len - 1] == ',') return .{ .failed = 4 };
+            }
+
+            var cid: i64 = 0;
+            if (std.mem.eql(u8, name, "children")) {
+                cid = 1;
+            } else if (std.mem.eql(u8, name, "cats")) {
+                cid = 2;
+            } else if (std.mem.eql(u8, name, "samoyeds")) {
+                cid = 3;
+            } else if (std.mem.eql(u8, name, "pomeranians")) {
+                cid = 4;
+            } else if (std.mem.eql(u8, name, "akitas")) {
+                cid = 5;
+            } else if (std.mem.eql(u8, name, "vizslas")) {
+                cid = 6;
+            } else if (std.mem.eql(u8, name, "goldfish")) {
+                cid = 7;
+            } else if (std.mem.eql(u8, name, "trees")) {
+                cid = 8;
+            } else if (std.mem.eql(u8, name, "cars")) {
+                cid = 9;
+            } else if (std.mem.eql(u8, name, "perfumes")) {
+                cid = 10;
+            } else {
+                return .{ .failed = 6 };
+            }
+
+            const value = std.fmt.parseInt(i64, vtext, 10) catch return .{ .failed = 7 };
+            if (value < 0) return .{ .failed = 7 };
+            ids[mi] = cid;
+            vals[mi] = value;
+        }
+
+        if (measurements > 1 and ids[0] == ids[1]) return .{ .failed = 4 };
+        if (measurements > 2 and (ids[0] == ids[2] or ids[1] == ids[2])) return .{ .failed = 4 };
+
+        cell(-1);
+        cell(sue);
+        cell(ids[0]);
+        cell(vals[0]);
+        cell(ids[1]);
+        cell(vals[1]);
+        cell(ids[2]);
+        cell(vals[2]);
+        count += 1;
+    }
+
+    if (count == 0) return .{ .failed = 3 };
+    return .{ .done = count };
+}
