@@ -1,0 +1,157 @@
+// Host producer fixture for the AoC 2015 Day 7 native lane, part 2.
+// Input mechanics only: parse instruction text, intern output wire names in
+// definition order, and stream each rule as a tagged integer tuple. Operator
+// tags are one-hot masks (1 identity, 2 AND, 4 OR, 8 LSHIFT, 16 RSHIFT,
+// 32 NOT). Operands are packed exactly as in the Koru reference: even=literal
+// p/2, odd=wire-index p/2. The payload is pa | pb<<17 | outid<<34. Tag 768
+// carries the statement output ids d,e,f,g,h,i in nine-bit lanes; tag 1024 is
+// end framing. No gate semantics, dependency ordering, relaxation, or answer
+// arithmetic lives here.
+// Failure classes: 1 open failure, 2 read failure, 3 empty input, 4 malformed
+// instruction text, 5 literal out of range, 6 interner allocation failure,
+// 7 too many interned wires for the lane's 340-row representation,
+// 8 required statement output wire missing.
+
+const std = @import("std");
+
+~pub tor gate-ints-part2 { }
+! cell i64
+| done i64
+| failed i64
+
+~proc gate-ints-part2|zig {
+    const path = "input/day07-part2.txt";
+    const file = std.fs.cwd().openFile(path, .{}) catch |err| {
+        std.debug.print("gate-ints-part2: cannot open {s}: {s}\n", .{ path, @errorName(err) });
+        return .{ .failed = 1 };
+    };
+    defer file.close();
+
+    const content = file.readToEndAlloc(std.heap.page_allocator, std.math.maxInt(usize)) catch |err| {
+        std.debug.print("gate-ints-part2: cannot read {s}: {s}\n", .{ path, @errorName(err) });
+        return .{ .failed = 2 };
+    };
+    defer std.heap.page_allocator.free(content);
+
+    const text = std.mem.trim(u8, content, "\r\n");
+    if (text.len == 0) return .{ .failed = 3 };
+
+    var names = std.StringHashMap(i64).init(std.heap.page_allocator);
+    defer names.deinit();
+    var next_id: i64 = 0;
+
+    // Output-order interning only. This is a naming bijection, not dependency
+    // analysis: every valid wire is defined exactly once.
+    var scan_lines = std.mem.splitScalar(u8, text, '\n');
+    while (scan_lines.next()) |raw_line| {
+        const line = std.mem.trimEnd(u8, raw_line, "\r");
+        if (line.len == 0) continue;
+        var outtok: []const u8 = "";
+        var ntok: usize = 0;
+        var parts = std.mem.tokenizeScalar(u8, line, ' ');
+        while (parts.next()) |part| {
+            outtok = part;
+            ntok += 1;
+        }
+        if (ntok < 3) return .{ .failed = 4 };
+        if (names.get(outtok) == null) {
+            if (next_id >= 340) return .{ .failed = 7 };
+            names.put(outtok, next_id) catch return .{ .failed = 6 };
+            next_id += 1;
+        }
+    }
+
+    var ops: [340]i64 = undefined;
+    var pas: [340]i64 = undefined;
+    var pbs: [340]i64 = undefined;
+    var outs: [340]i64 = undefined;
+    var count: usize = 0;
+
+    var lines = std.mem.splitScalar(u8, text, '\n');
+    while (lines.next()) |raw_line| {
+        const line = std.mem.trimEnd(u8, raw_line, "\r");
+        if (line.len == 0) continue;
+        if (count >= 340) return .{ .failed = 7 };
+
+        var toks: [5][]const u8 = undefined;
+        var ntok: usize = 0;
+        var parts = std.mem.tokenizeScalar(u8, line, ' ');
+        while (parts.next()) |part| {
+            if (ntok >= 5) return .{ .failed = 4 };
+            toks[ntok] = part;
+            ntok += 1;
+        }
+
+        var mask: i64 = 0;
+        var atok: []const u8 = "";
+        var btok: []const u8 = "0";
+        var outtok: []const u8 = "";
+        if (ntok == 3 and std.mem.eql(u8, toks[1], "->")) {
+            atok = toks[0];
+            outtok = toks[2];
+            mask = 1;
+        } else if (ntok == 4 and std.mem.eql(u8, toks[0], "NOT") and std.mem.eql(u8, toks[2], "->")) {
+            mask = 32;
+            atok = toks[1];
+            outtok = toks[3];
+        } else if (ntok == 5 and std.mem.eql(u8, toks[3], "->")) {
+            atok = toks[0];
+            btok = toks[2];
+            outtok = toks[4];
+            if (std.mem.eql(u8, toks[1], "AND")) {
+                mask = 2;
+            } else if (std.mem.eql(u8, toks[1], "OR")) {
+                mask = 4;
+            } else if (std.mem.eql(u8, toks[1], "LSHIFT")) {
+                mask = 8;
+            } else if (std.mem.eql(u8, toks[1], "RSHIFT")) {
+                mask = 16;
+            } else {
+                return .{ .failed = 4 };
+            }
+        } else {
+            return .{ .failed = 4 };
+        }
+
+        var pa: i64 = 0;
+        if (std.fmt.parseInt(i64, atok, 10)) |lit| {
+            if (lit < 0 or lit > 65535) return .{ .failed = 5 };
+            pa = lit * 2;
+        } else |_| {
+            const id = names.get(atok) orelse return .{ .failed = 4 };
+            pa = id * 2 + 1;
+        }
+
+        var pb: i64 = 0;
+        if (std.fmt.parseInt(i64, btok, 10)) |lit| {
+            if (lit < 0 or lit > 65535) return .{ .failed = 5 };
+            pb = lit * 2;
+        } else |_| {
+            const id = names.get(btok) orelse return .{ .failed = 4 };
+            pb = id * 2 + 1;
+        }
+
+        const outid = names.get(outtok) orelse return .{ .failed = 4 };
+        ops[count] = mask;
+        pas[count] = pa;
+        pbs[count] = pb;
+        outs[count] = outid;
+        count += 1;
+    }
+
+    if (count == 0) return .{ .failed = 3 };
+
+    var row: usize = 0;
+    while (row < count) : (row += 1) {
+        cell(0 - ops[row]);
+        cell(pas[row] | (pbs[row] << 17) | (outs[row] << 34));
+    }
+
+    const aid = names.get("a") orelse return .{ .failed = 8 };
+    const bid = names.get("b") orelse return .{ .failed = 8 };
+    cell(-768);
+    cell(aid | (bid << 9));
+    cell(-1024);
+
+    return .{ .done = @as(i64, @intCast(count)) };
+}
