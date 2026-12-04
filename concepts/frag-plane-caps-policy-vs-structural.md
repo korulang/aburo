@@ -37,3 +37,21 @@ most eight field writes (the staging arrays are [8]i64) — a 40-field block
 dies at driver contract validation 23 before evaluation. The honest cell
 plane proof beyond 1024 therefore wants either mass scan insertion (513+
 rows, no fixture carries that) or multi-store resolution fixed upstream.
+
+## Expression plane — structural width, measured stage 3
+
+The expression plane is structural in the strict sense: [256]i64 parallel
+rows cross parse, lowering, execution lowering, and evaluator signatures,
+with width-minus-one clamps and scalar row-validity guards repeating the
+capacity. Widening it to 512 therefore requires one semantic capacity across
+array types, literal sentinel lengths, lookup scans, emission fit gates,
+leaf-resolution sweep bounds, and evaluator row guards; a type-only edit
+recreates the old boundary under correct types. Measured in the
+expression-width-512 lane on the day24 direct oracle, clean local cache:
+baseline 70.96s build+run against 72.30s after the lift, with both binaries
+executing green — the cost of this doubling was within ordinary noise, but
+the correct report is the pair of numbers rather than a zero-cost slogan.
+Plane admission is not downstream completion: the merged Day 11 oracle fits
+the widened plane (driver failure class 7 absent) and then fails later in
+evaluator semantics, which must be reported as a downstream blocker rather
+than read back as expression-capacity evidence.
