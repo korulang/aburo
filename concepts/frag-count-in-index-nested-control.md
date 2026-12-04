@@ -223,3 +223,21 @@ guard/each arms as siblings of the enclosing done arm, which executes loop3's
 guards in loop2's done context where the loop payload is absent (class 6).
 The topology gap is real but lives in expansion recursion and membership
 derivation, not in the contract seam.
+
+RESOLVED 2026-12-04 (lane class23): done-chained nested-loop expansion is
+evaluator recursion plus direct body membership, not contract topology and
+not a reason to weaken the oracle. The ruled indentation discipline is that
+a deeper guard belongs to its nearer control arm while a same-indent guard
+belongs outward; the l16 oracle text itself was therefore mis-indented, and
+repairing that text was pin repair rather than semantic weakening. Lowering's
+parent-edge derivation was correct once given honest indentation. Evaluation
+now completes a done arm's own writes, detects a `for` chained on that done
+arm, expands that nested loop before any dependent continuation, and carries
+the innermost done arm forward as the terminal print continuation. Guard and
+default execution select direct children of the switch arm; descendants of a
+nested control are not flattened into the enclosing body where their loop
+payload is absent. Foggy forest's unweakened l16 oracle prints the required
+all-tree and checkerboard counts through the full driver pipeline. Residual
+scope is explicit: loops chained on guard or each arms are neither ruled nor
+implemented by this vertical; only the done-chained expansion shape pressured
+by L07/l16 is resolved here.
