@@ -1,0 +1,21 @@
+COMPILE-FAIL rc=1
+output_emitted.zig:7215:128: error: expected type '*const [16]i64', found '[16]i64'
+output_emitted.zig:8842:154: error: expected type '*const [64]i64', found '[64]i64'
+output_emitted.zig:10736:186: error: expected type '[64]i64', found '*const [64]i64'
+output_emitted.zig:12052:20: error: cannot assign to constant
+output_emitted.zig:12252:236: error: expected type '[512]i64', found '*const [512]i64'
+output_emitted.zig:12336:33: error: expected type '*const [512]i64', found '[512]i64'
+output_emitted.zig:12423:236: error: expected type '[512]i64', found '*const [512]i64'
+output_emitted.zig:12507:33: error: expected type '*const [512]i64', found '[512]i64'
+output_emitted.zig:12594:236: error: expected type '[512]i64', found '*const [512]i64'
+output_emitted.zig:12678:33: error: expected type '*const [512]i64', found '[512]i64'
+output_emitted.zig:12765:236: error: expected type '[512]i64', found '*const [512]i64'
+output_emitted.zig:12849:33: error: expected type '*const [512]i64', found '[512]i64'
+output_emitted.zig:12936:236: error: expected type '[512]i64', found '*const [512]i64'
+output_emitted.zig:13020:33: error: expected type '*const [512]i64', found '[512]i64'
+output_emitted.zig:13107:236: error: expected type '[512]i64', found '*const [512]i64'
+output_emitted.zig:13191:33: error: expected type '*const [512]i64', found '[512]i64'
+output_emitted.zig:13278:236: error: expected type '[512]i64', found '*const [512]i64'
+output_emitted.zig:109443:98: error: expected type '[8]i64', found '*const [8]i64'
+──────────────────────────
+✗ Backend execution failed
