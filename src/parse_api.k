@@ -771,6 +771,7 @@ cmpop-of = switch()
 | [text.len == 0] -> 0
 | [text[0] == 61] -> 1
 | [text[0] == 62] -> 2
+| [text[0] == 60] -> 3
 | default -> 0
 
 tor guard-shape { line: string } -> { isguard: i64, cmpop: i64, lostart: i64, lotext: string, histart: i64, hitext: string }

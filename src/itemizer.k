@@ -121,6 +121,7 @@ std/parser:grammar(aburo-line)
 ! cmpop o |> std/parser:match(o)
     | `[ \t]*==[ \t]*` x -> x
     | `[ \t]*>[ \t]*` x -> x
+    | `[ \t]*<[ \t]*` x -> x
 ! armblock k |> std/parser:match(k)
     | `captured[ \t]*\{[ \t]*` x -> x
     | `stored[ \t]*\{[ \t]*` x -> x

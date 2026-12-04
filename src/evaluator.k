@@ -1807,6 +1807,7 @@ tor cmp-values { op: i64, a: i64, b: i64 } -> i64
 cmp-values = switch()
 | [op == 1 and a == b] -> 1
 | [op == 2 and a > b] -> 1
+| [op == 3 and a < b] -> 1
 | default -> 0
 
 tor default-arm-hit { source: string, arm: i64, armkinds: [32]i64, namestarts: [32]i64, nameends: [32]i64 } -> i64

@@ -205,3 +205,21 @@ read 5/5/5 (was 5/10/15) with inv=4 evalf=0; pin_bareleaf prints 48/16/5
 PASS BARELEAF-001. Koru surface facts cost two compiles: call parens hug
 arguments (PARSE003), and bare-argument punning is mandatory — a label whose
 value leaf name matches the field is a parse error, not style (PARSE005).
+
+
+REVISED 2026-12-06 (lane class23): the third paragraph's class-23 topology
+reading was never the contract seam refusing chained loops. Measured against
+the exact oracle source with lowering-row evidence: the guard
+`| [0 < k + 1]` used `<`, which the cmpop grammar never spelled, so the line
+failed shape parse, scan-ok zeroed the arm-row write, and the never-written
+zero row read back as a phantom kind-0 outcome arm — validation class 23 was
+the phantom, not the topology. Implementing `<` across grammar, cmpop
+projection, and guard comparison clears derivation entirely (driverf=0,
+evaluation reached). Chained done-to-done loops are NOT contract-refused;
+what remains unsupported is evaluator execution of a loop nested inside
+another loop's done arm — exec-control-loop runs one loop level per arm and
+never recurses — plus indentation-parent derivation reading same-indent
+guard/each arms as siblings of the enclosing done arm, which executes loop3's
+guards in loop2's done context where the loop payload is absent (class 6).
+The topology gap is real but lives in expansion recursion and membership
+derivation, not in the contract seam.
