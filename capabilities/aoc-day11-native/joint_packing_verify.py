@@ -43,18 +43,16 @@ def closed(st, s):
     sap = int(up1 and legal(v + 2))
     bcup = int(b != NIL and b + 1 == v and up1)
 
-    if sb:
-        if pc == 2:
-            return 1
-        if pc == 1:
-            return int(s >= 2 or (s == 1 and not hv))
-        return int(s >= 3)
-
-    if pc == 2:
-        return int(s >= 3 or (s == 2 and (sap or bcup)) or (s == 1 and bcup))
-    if pc == 1:
-        return int(s >= 4 or (s == 3 and (sap or bcup)) or (s == 2 and bcup and not h1))
-    return int(s >= 5 or (s == 4 and (sap or bcup)))
+    q0, q1, q2 = int(pc == 0), int(pc == 1), int(pc == 2)
+    spb = int(bool(sap or bcup))
+    need_no_straight = (
+        q0 * (5 - spb)
+        + q1 * (4 - spb - bcup * (1 - h1))
+        + q2 * (3 - 2 * bcup - sap * (1 - bcup))
+    )
+    need_with_straight = q0 * 3 + q1 * (1 + hv)
+    need = (1 - sb) * need_no_straight + sb * need_with_straight
+    return int(s >= need)
 
 # Enumerate every automaton state reachable from a non-forbidden fixed prefix of
 # length at most eight. The scan never needs longer prefixes because the password
