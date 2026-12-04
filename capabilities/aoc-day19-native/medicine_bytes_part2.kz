@@ -1,0 +1,54 @@
+// Generic host producer fixture for the AoC 2015 Day 19 native lane,
+// part 2. Input mechanics only: read the checked-in statement corpus,
+// frame each line as ordinary positive integer byte values, and emit -2 at
+// each line boundary. Replacement-rule parsing, molecule construction,
+// reverse reduction, and all other puzzle semantics are Aburo program
+// logic, never host logic. Malformed input fails loudly.
+// Failure classes: 1 open failure, 2 read failure, 3 empty input,
+// 4 malformed transport shape, 5 statement-corpus cardinality mismatch.
+// The measured part-two corpus is exactly seven newline-terminated lines
+// including one empty separator line, at most 64 bytes each; this fixture
+// validates that transport shape.
+
+const std = @import("std");
+
+~pub tor medicine-bytes-part2 { }
+! cell i64
+| done i64
+| failed i64
+
+~proc medicine-bytes-part2|zig {
+    const path = "input/day19-part2.txt";
+    const file = std.fs.cwd().openFile(path, .{}) catch |err| {
+        std.debug.print("medicine-bytes-part2: cannot open {s}: {s}\n", .{ path, @errorName(err) });
+        return .{ .failed = 1 };
+    };
+    defer file.close();
+
+    const content = file.readToEndAlloc(std.heap.page_allocator, std.math.maxInt(usize)) catch |err| {
+        std.debug.print("medicine-bytes-part2: cannot read {s}: {s}\n", .{ path, @errorName(err) });
+        return .{ .failed = 2 };
+    };
+    defer std.heap.page_allocator.free(content);
+
+    if (content.len == 0) return .{ .failed = 3 };
+    if (content[content.len - 1] != '\n') return .{ .failed = 4 };
+    const text = std.mem.trimEnd(u8, content, "\n");
+    if (text.len == 0) return .{ .failed = 3 };
+
+    var lines: usize = 0;
+    var empty_lines: usize = 0;
+    var it = std.mem.splitScalar(u8, text, '\n');
+    while (it.next()) |line| {
+        if (line.len > 64) return .{ .failed = 4 };
+        if (line.len == 0) empty_lines += 1;
+        for (line) |b| {
+            if (b == '\r' or b == 0 or b < 32 or b > 126) return .{ .failed = 4 };
+            cell(@as(i64, b));
+        }
+        cell(-2);
+        lines += 1;
+    }
+    if (lines != 7 or empty_lines != 1) return .{ .failed = 5 };
+    return .{ .done = @as(i64, @intCast(lines)) };
+}
