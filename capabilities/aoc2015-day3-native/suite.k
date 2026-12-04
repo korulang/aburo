@@ -4,7 +4,7 @@
 //   /Users/larsde/src/koru-membrane-substrate/zig-out/bin/koruc suite.k test
 
 std/compiler:paths {
-    koru: {{ ENTRY }}/../../../../../koru-libs
+    koru: {{ ENTRY }}/../../../koru-libs
 }
 
 import koru/regressions
