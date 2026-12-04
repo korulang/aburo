@@ -1,0 +1,18 @@
+// Generic print-int host capability — lane L01 world fixture. NOT puzzle
+// logic: a reusable output sink for any Aburo program, symmetric to the
+// input-lines host producer fixture. One invocation writes exactly one
+// host-visible line to fd 1: the decimal digits of the value and a newline,
+// nothing else. The write is a direct unbuffered fd-1 write so stream
+// position is real ordering (no hidden buffer can reorder it against later
+// output). The value is echoed as the plain-int receipt so membrane
+// transport evidence can pin the roundtrip.
+const std = @import("std");
+
+~pub tor print-int { value: i64 } -> i64
+
+~proc print-int|zig {
+    var buf: [32]u8 = undefined;
+    const s = std.fmt.bufPrint(&buf, "{d}\n", .{value}) catch unreachable;
+    std.fs.File.stdout().writeAll(s) catch {};
+    return value;
+}
